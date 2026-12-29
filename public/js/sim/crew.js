@@ -7,8 +7,13 @@ import { KEYS } from '../agc/dsky.js';
 export class Crew {
   constructor(lm, dsky) { this.lm = lm; this.dsky = dsky; this.done = { ...lm.crewDone }; this.queue = []; this.wait = 0; }
 
+  /** Lee el DSKY. KEY REL y OPR ERR parpadean, así que cuentan como encendidas durante todo el ciclo. */
+  look() {
+    const d = this.dsky.read(), t = this.lm.t; for (const k of ['keyRel', 'oprErr']) { if (d[k]) this['on' + k] = t; else if (t - (this['on' + k] ?? -9) < 1.1 && t >= this['on' + k] && !this.queue.length) d[k] = true; }
+    return d;
+  }
   next() {
-    const { lm, done } = this, d = this.dsky.read(), vn = d.verbRaw + d.nounRaw, f = d.flashing;
+    const { lm, done } = this, d = this.look(), vn = d.verbRaw + d.nounRaw, f = d.flashing;
     const act = (id, text, keys, extra) => ({ id, text, keys, ...extra });
     if (lm.destroyed) return null;
     if (lm.scenario === 'ascent') return this.nextAscent(d, vn, f, act);

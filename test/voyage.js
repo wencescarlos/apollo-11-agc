@@ -38,4 +38,6 @@ fly('xsps', 'loi', 700, (c) => (c.fail.sps = true), (c) => c.met > 273450.9 + 30
 fly('redock', 'redock', 900, null, (c) => c.docked, (c) => [c.docked, `contacto a ${c.dockV?.map((x) => x.toFixed(2))}`]);
 fly('tei', 'tei', 400, null, done(25), (c) => [dot(c.v, c.v) / 2 > 4.9028e12 / len(c.r), `escapa a ${len(c.v).toFixed(0)} m/s`]);
 fly('entry', 'entry', 1300, null, (c) => c.landed, (c) => { const [a, b] = c.splash || [], km = Math.hypot((a - c.aim[0]) * 111.2, (b - c.aim[1]) * 109); return [km < 15 && !c.destroyed, `a ${km.toFixed(1)} km del objetivo, pico ${c.peakG.toFixed(1)} g, toca a ${c.touchdown?.vs.toFixed(1)} m/s`]; });
+fly('rte', 'dock', 1800, (c) => (c.phase = 'rte'), done(30), (c) => { const E = dot(c.v, c.v) / 2 - MU_EARTH / len(c.r), h = len(cross(c.r, c.v)), re = R_EARTH + 121920, V = Math.sqrt(2 * (E + MU_EARTH / re)), g = Math.acos(Math.min(1, h / re / V)) * 57.3; return [Math.abs(g - 6.4) < 0.6, `P37 y P40: entrará a ${V.toFixed(0)} m/s y ${(-g).toFixed(2)}°`]; });
+fly('rteentry', 'rteentry', 2000, null, (c) => c.landed, (c) => { const [a, b] = c.splash || [], km = Math.hypot((a - c.aim[0]) * 111.2, (b - c.aim[1]) * 111.2); return [km < 40 && !c.destroyed, `a ${km.toFixed(1)} km de donde dijo P37, pico ${c.peakG.toFixed(1)} g, toca a ${c.touchdown?.vs.toFixed(1)} m/s`]; });
 process.exit(bad ? 1 : 0);

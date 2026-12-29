@@ -11,7 +11,7 @@ export const V_ORBIT = 7793;
 export class FlightCrew extends Crew {
   constructor(craft, dsky) { super(craft, dsky); this.flight = true; }
   next() {
-    const { lm: c, done } = this, d = this.dsky.read(), vn = d.verbRaw + d.nounRaw, f = d.flashing, act = (id, text, keys, extra) => ({ id, text, keys, ...extra });
+    const { lm: c, done } = this, d = this.look(), vn = d.verbRaw + d.nounRaw, f = d.flashing, act = (id, text, keys, extra) => ({ id, text, keys, ...extra });
     if (c.destroyed || c.abortT != null) return null;
     if (d.oprErr) return act('rset', 'OPR ERR. Pulsa RSET.', 'R');
     const lv = c.lv;
@@ -35,9 +35,10 @@ export class FlightCrew extends Crew {
       if (d.prog !== '47') return act('p47', 'V37 E 47 E: P47 mide el empuje de la tercera etapa con los acelerómetros.', 'V37E47E');
       if (!done.n83 && !f) return act('n83', 'V16 N83 ENTR: velocidad ganada en los tres ejes de la nave.', 'V16N83E');
       if (c.ended && c.met > c.ended + 8 && !done.n62) return act('n62', 'V16 N62 ENTR: velocidad total, velocidad vertical y altitud.', 'V16N62E');
-    } else if (c.phase === 'dock') return this.nextDock(d, vn, f, act);
+    } else if (c.phase === 'rte') return c.homing ? this.nextHoming(d, vn, f, act) : this.nextReturn(d, vn, f, act);
+    else if (c.phase === 'dock') return this.nextDock(d, vn, f, act);
     else if (c.phase === 'redock') { if (!c.docked) return act('fly', this.hint(), null, { fly: true }); } else if (c.phase === 'burn') return this.nextBurn(d, vn, f, act);
-    else if (c.phase === 'entry') { if (c.landed && f && vn === '1667' && !done['1667']) return act('1667', 'N67: distancia al objetivo, latitud y longitud según el ordenador. PRO.', 'P'); }
+    else if (c.phase === 'entry') { if (f && vn === '5025' && c.marks.smsep !== undefined) return act('smgo', 'Módulo de servicio fuera. PRO.', 'P'); if (f && d.prog === '62' && vn === '0661') return act('e61b', 'N61 otra vez: el blanco queda fijado. PRO y el ordenador gira la cápsula con el escudo por delante.', 'P'); if (c.landed && f && vn === '1667' && !done['1667']) return act('1667', 'N67: distancia al objetivo, latitud y longitud según el ordenador. PRO.', 'P'); }
     return null;
   }
   nextDock(d, vn, f, act) {
@@ -51,6 +52,37 @@ export class FlightCrew extends Crew {
     if (d.keyRel) return act('krel', 'KEY REL: el ordenador quiere la pantalla.', 'K');
     if (vn === '0618' || c.probe().ang > 25) return act('turn', 'El ordenador da la vuelta a la nave: 180 grados.', null, {});
     return act('fly', this.hint(), null, { fly: true });
+  }
+  /** Regreso de urgencia: P37 calcula la vuelta sin ayuda de tierra y P40 la ejecuta. */
+  nextReturn(d, vn, f, act) {
+    const { lm: c, done } = this;
+    if (c.stack === 'S4') return act('sep', 'El módulo lunar no sirve y la misión se cancela. Separad la nave de la tercera etapa.', null, { do: 'sep' });
+    if (c.t < c.marks.sepT + 16) return act('away', 'Propulsores hacia delante, para alejarse del cohete.', null, { fly: true });
+    if (!done.m1) return act('mode', 'CMC en AUTO.', null, { do: 'auto', mark: 'm1' });
+    if (d.prog === '40' || done.p40) return this.nextBurn(d, vn, f, act);
+    if (d.prog !== '37') return act('p37', 'V37 E 37 E: P37, regreso a la Tierra. El ordenador lo calcula todo él solo.', 'V37E37E');
+    if (!f) return null;
+    if (d.verbRaw === '37') return act('p40', '40 ENTR: P40, encendido del motor principal.', '40E', { mark: 'p40' });
+    if (vn === '0633') return !done.tig ? act('tig', 'N33: hora de encendido. V25 ENTR y 3 horas, 30 minutos, 0 segundos.', 'V25E+00003E+00030E+00000E', { mark: 'tig' }) : done.opt ? act('n33b', 'P37 adelanta la hora para centrar el encendido. PRO.', 'P') : act('n33', 'Hora aceptada. PRO.', 'P');
+    if (vn === '0660') return !done.dv ? act('dv', 'N60: velocidad que estáis dispuestos a gastar. V22 ENTR, 4.200 pies por segundo.', 'V22E+04200E', { mark: 'dv' }) : act('n60', 'N60: velocidad y ángulo de reentrada previstos. PRO.', 'P');
+    if (vn === '0661') return act('n61', 'N61: latitud y longitud donde caeréis. PRO.', 'P');
+    if (vn === '0639') return act('n39', 'N39: horas, minutos y segundos de viaje. PRO.', 'P');
+    if (vn === '0681') { const again = done.n81; return act('n81', again ? 'Solución precisa, integrando la órbita paso a paso. PRO.' : 'N81: el impulso necesario. PRO y el ordenador lo repite con precisión, un par de minutos de cálculo.', 'P'); }
+    if (vn === '0406') return act('opt', 'V04 N06: qué motor. 1, el principal. PRO.', 'P', { mark: 'opt' });
+    if (vn === '1645') return act('n45', 'N45: tiempo que falta para encender. PRO.', 'P');
+    return null;
+  }
+  /** Última hora del regreso: P61 y P62 preparan la reentrada. */
+  nextHoming(d, vn, f, act) {
+    const { lm: c, done } = this;
+    if (!done.m1) return act('mode', 'CMC en AUTO.', null, { do: 'auto', mark: 'm1' });
+    if (!['61', '62'].includes(d.prog)) return act('p61', 'V37 E 61 E: P61 prepara la reentrada.', 'V37E61E');
+    if (!f) return null;
+    if (vn === '0661') return act('e61', 'N61: el punto de amerizaje. PRO.', 'P');
+    if (vn === '0660') return act('e60', 'N60: deceleración máxima, velocidad y ángulo de entrada. PRO.', 'P');
+    if (vn === '0663') return act('e63', 'N63: distancia, velocidad y tiempo hasta la atmósfera. PRO.', 'P');
+    if (vn === '5025') return act('smsep', 'V50 N25, código 41: soltad el módulo de servicio.', null, { do: 'smsep' });
+    return null;
   }
   hint() { const p = this.lm.probe(); return !p ? '' : p.d < 0 ? 'Te has pasado del blanco. Retrocede.' : p.off > 1 ? `Centra la nave: ${p.off.toFixed(1).replace('.', ',')} m de desvío.` : `Blanco a ${p.d.toFixed(1).replace('.', ',')} m. Contacto entre 0,03 y 0,5 m/s, a menos de 30 cm del centro.`; }
   nextBurn(d, vn, f, act) {
@@ -93,6 +125,7 @@ export class FlightCrew extends Crew {
     const c = this.lm; if (a.mark) this.done[a.mark] = true;
     if (a.do === 'sep') { c.separate(); this.done[a.id] = true; return; }
     if (a.do === 'abort') { c.abortLaunch(); this.done[a.id] = true; return; }
+    if (a.do === 'smsep') { c.separateSM(); this.done[a.id] = true; return; }
     if (a.do === 'stage2') { c.stageEarly(); this.done[a.id] = true; return; }
     if (a.do === 'lvguid') { c.lvGuidance(true); this.done[a.id] = true; return; }
     if (a.do === 'cut') { c.lv.manualCutoff(); this.done[a.id] = true; return; }

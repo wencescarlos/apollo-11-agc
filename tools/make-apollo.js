@@ -9,6 +9,7 @@ import { Dsky, KEYS } from '../public/js/agc/dsky.js';
 import { FlightCrew } from '../public/js/sim/flightcrew.js';
 import { fromGimbals, unit, dot, sub, mulS, add, mv, cross, len } from '../public/js/sim/math.js';
 import { platformAt } from '../public/js/sim/saturn.js';
+import { stateVector, send } from '../public/js/sim/uplink.js';
 import { loadAGC, root } from './lib.js';
 const dir = process.argv[2], sym = JSON.parse(readFileSync(root + 'public/data/comanche055.sym.json')), one = (x) => (x & 0o40000 ? -(0o37777 & ~x) : x), RAD = Math.PI / 180;
 const write = (n, c, done = {}) => { const s = c.save(); s.t0 = 0; s.crewDone = done; s.marks = c.keep || {}; writeFileSync(`${root}public/data/${n}.json`, JSON.stringify(s, (k, v) => (typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(14) : v))); console.log(n, 'GET', c.met.toFixed(1)); };
@@ -43,3 +44,10 @@ for (const [n, id, tig, o] of [['06', 'loi', 273450.9, { lem: LM_MASS }], ['13',
   c.target = { kind: 'lm', r: add(c.r, add(mulS(X, PROBE + PORT_LM + 45), add(mulS(b[1], 3.2), mulS(b[2], -2.1)))), v: c.v.slice(), body: T, w: [0, 0, 0], t: 0 };
   c.setMode('hold'); c.advance(1); write('redock', c);
 }
+{ // Regreso de urgencia: P37, P40, la caída hasta la Tierra y una corrección de la navegación por radio (P27)
+  const c = Apollo.restore(new AGC(readFileSync(root + 'public/roms/comanche055.bin')), JSON.parse(readFileSync(root + 'public/data/dock.json'))), w = new FlightCrew(c, new Dsky(c.agc)); c.phase = c.scenario = 'rte';
+  while (!(c.ended && c.met > c.ended + 45)) { c.advance(0.1); w.tick(0.1); } console.log('encendido', c.marks.sps, c.marks.spsoff, 'pantalla', w.dsky.read().prog);
+  const h = () => len(c.r) - 6378137; while (!(h() < 2.6e6 && dot(c.v, c.r) < 0)) c.advance(1);
+  for (const k of stateVector(c, sym)) { send(c.agc, k); c.advance(0.12); } c.advance(20);
+  const e = c.agc.erasable; c.aim = ['LAT(SPL)', 'LNG(SPL)'].map((k) => (one(e[sym[k]]) / 16384 + one(e[sym[k] + 1]) / 268435456) * 360); while (h() > 1.55e6) c.advance(1);
+  Object.assign(c, { homing: true, ended: undefined, marks: {}, news: [], spsOn: false, peakG: 0, dropped: [] }); console.log('objetivo', c.aim); write('rteentry', c); }

@@ -18,7 +18,7 @@ const AERO = [[0, 0, 0.65], [30, 0.576, 0.62], [60, 0.652, 0.54], [90, 0.543, 0.
 const aero = (a) => { let i = 1; while (i < AERO.length - 1 && AERO[i][0] < a) i++; const p = AERO[i - 1], q = AERO[i], f = (a - p[0]) / (q[0] - p[0]); return [p[1] + f * (q[1] - p[1]), p[2] + f * (q[2] - p[2])]; };
 const S_CM = 12.02, clamp = (x, m) => max(-m, min(m, x));
 
-const KEEP = ['phase', 'met', 'pole', 'prime', 'sun', 'moon', 'epoch', 'stack', 'sps', 'smrcs', 'cmrcs', 's1', 's2', 's4', 'lm', 'les', 'inter', 'engines', 'out', 'ignT', 'marks', 'marksT', 'steer', 'target', 'gimbal', 'gcmd', 'trim', 'chute', 'fail', 'abortT', 'fixed', 'peakG', 'aim', 'dvGain', 'lframe', 'docked', 'dockT', 'extracted', 'padr', 'padt', 'at', 'dropped', 'soft', 'splash', 'landed', 'destroyed', 'dead', 'maxQ', 'spsOn', 'throttle', 'thc', 'lem', 'heat', 'alphaTrim', 'uzTrim', 'ullage', 'tliT', 'plane', 'gload', 'ended', 'tower', 'burnDone', 'held', 'refArea', 'holdDown', 'ship'];
+const KEEP = ['phase', 'met', 'pole', 'prime', 'sun', 'moon', 'epoch', 'stack', 'sps', 'smrcs', 'cmrcs', 's1', 's2', 's4', 'lm', 'les', 'inter', 'engines', 'out', 'ignT', 'marks', 'marksT', 'steer', 'target', 'gimbal', 'gcmd', 'trim', 'chute', 'fail', 'abortT', 'fixed', 'peakG', 'aim', 'dvGain', 'lframe', 'docked', 'dockT', 'extracted', 'padr', 'padt', 'at', 'dropped', 'soft', 'splash', 'landed', 'destroyed', 'dead', 'maxQ', 'spsOn', 'throttle', 'thc', 'lem', 'heat', 'alphaTrim', 'uzTrim', 'ullage', 'tliT', 'plane', 'gload', 'ended', 'tower', 'burnDone', 'held', 'homing', 'refArea', 'holdDown', 'ship'];
 
 export class Apollo extends CommandModule {
   constructor(agc, init) {
@@ -143,7 +143,12 @@ export class Apollo extends CommandModule {
   separate() {
     if (this.stack !== 'S4') return; const b = this.body.map((x) => x.slice());
     this.stack = 'CSM'; this.lm = 0; this.target = { kind: 'sivb', r: add(this.r, mulS(b[0], -DOCK_LEN)), v: add(this.v, mulS(b[0], -0.25)), body: b, w: [0, 0, 0], t: this.t };
-    this.mark('sep', 'Nave separada de la tercera etapa'); this.marks.sepT = this.t; this.agc.setInput(0o30, 0o10, 0); this.agc.setInput(0o31, 0o40000, 0); // control de actitud al ordenador
+    this.mark('sep', 'Nave separada de la tercera etapa'); this.marks.sepT = this.t; this.agc.setInput(0o30, 0o10, 0); this.agc.setInput(0o31, 0o40000, 0); /* control de actitud al ordenador */ if (this.phase === 'rte') this.agc.setInput(0o30, 4, 0); // motor principal listo
+  }
+  /** Suelta el módulo de servicio antes de la reentrada: a partir de aquí solo hay cápsula. */
+  separateSM() {
+    if (this.stack !== 'CSM') return; this.drop('SM'); this.stack = 'CM'; this.phase = 'entry'; this.lem = 0; this.target = null; this.uzTrim ??= 0.335; this.jetMask = 0; this.jetOn.fill(0);
+    this.agc.setInput(0o30, 2, 0); this.mark('smsep', 'Módulo de servicio soltado');
   }
   /** Posición de la sonda respecto al cono del módulo lunar, en los ejes del blanco. */
   probe() {
@@ -153,7 +158,7 @@ export class Apollo extends CommandModule {
     return { d: d[0], off: hypot(d[1], d[2]), y: d[1], z: d[2], v, ang, me: mv(this.body, sub(port, tip)), vm: mv(this.body, mulS(rel, -1)), range: len(sub(tip, port)) };
   }
   stepTarget(dt) {
-    const T = this.target; if (T.kind === 'saturn') { const a = this.t - T.t < 0.1 ? [0, 0, 0] : [0, 0, 0]; T.v = add(T.v, mulS(add(this.g(T.r), a), dt)); T.r = add(T.r, mulS(T.v, dt)); return; }
+    const T = this.target; if (this.phase === 'rte' && len(sub(this.r, T.r)) > 4000) { this.target = null; return; } if (T.kind === 'saturn') { const a = this.t - T.t < 0.1 ? [0, 0, 0] : [0, 0, 0]; T.v = add(T.v, mulS(add(this.g(T.r), a), dt)); T.r = add(T.r, mulS(T.v, dt)); return; }
     if (this.docked && !this.extracted && this.t > this.dockT + 14 && T.kind === 'sivb') { // los muelles sueltan el módulo lunar
       this.extracted = true; this.lem = LM_MASS; T.v = add(this.v, mulS(T.body[0], -0.35)); this.mark('extract', 'Módulo lunar extraído'); }
     if (this.docked && !this.extracted) { T.v = this.v.slice(); T.r = add(T.r, mulS(T.v, dt)); return; }

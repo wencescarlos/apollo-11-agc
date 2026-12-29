@@ -47,6 +47,10 @@ export const SCENARIOS = {
     text: 'El interruptor TLI INHIBIT cancela el encendido. El LVDC cierra válvulas, vuelve a la órbita y recalcula la siguiente oportunidad.' },
   tli2: { ...C, file: 'tli2', title: 'La segunda oportunidad', when: 'Una vuelta después, 1 min antes del encendido',
     text: 'El Saturn llevaba dos ventanas grabadas para salir hacia la Luna. Ninguna misión usó la segunda después de cancelar la primera.' },
+  rte: { ...C, file: 'dock', phase: 'rte', title: 'Media vuelta: volver a casa ya', when: 'A 12.000 km de la Tierra, rumbo a la Luna',
+    text: 'P37 calcula el regreso a bordo, sin Houston. Seis minutos de motor para dar la vuelta. Se entrenaba, pero nunca hizo falta.' },
+  rteentry: { ...C, file: 'rteentry', title: 'Llegada del regreso de urgencia', when: '6 min antes de la atmósfera, tras el viaje de vuelta',
+    text: 'P61 y P62 preparan la reentrada, sueltas el módulo de servicio y caes donde P37 dijo que caerías.' },
   xsecond: { ...C, file: 'launch', at: [[220, 'engineOut']], title: 'Falla un motor J-2', when: 'Segunda etapa, minuto 3:40',
     text: 'Le pasó al Apolo 13. El guiado alarga el encendido de los demás y busca la órbita igualmente.' },
   xlightning: { ...C, file: 'launch', at: [[36.5, 'powerGlitch'], [52, 'powerGlitch']], title: 'Dos rayos en la subida', when: 'Como el Apolo 12, a los 36 y 52 s',
@@ -90,6 +94,7 @@ export function build(id, rope, snap, image) {
     if (s.rr) craft.rrSteal = true;
     if (s.what) craft.what = { ...s.what };
     if (s.fail) Object.assign(craft.fail, s.fail);
+    if (s.phase) craft.phase = s.phase;
     if (s.at) craft.at = s.at.map((x) => x.slice());
     if (s.prop) craft.mass.descProp = s.prop;
     if (s.noV57) craft.noV57 = true;
