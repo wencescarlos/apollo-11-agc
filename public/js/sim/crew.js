@@ -17,6 +17,7 @@ export class Crew {
     const act = (id, text, keys, extra) => ({ id, text, keys, ...extra });
     if (lm.destroyed) return null;
     if (lm.scenario === 'ascent') return this.nextAscent(d, vn, f, act);
+    if (lm.scenario === 'pc2') return this.nextReturn(d, vn, f, act);
     // Decisiones de aborto: lo que harían Armstrong y Aldrin, o Houston
     if (!lm.landed && !lm.staged && !lm.orbit) {
       if (lm.fail.engine && lm.ignited && lm.thrust === 0) return act('ab-engine', 'El motor de descenso no responde. ABORT STAGE: soltar la etapa inferior y volver a órbita con P71.', null, { do: 'stageabort', fast: true });
@@ -68,6 +69,38 @@ export class Crew {
     return null;
   }
 
+  /** Apolo 13: P30 recibe el impulso que ha calculado Houston y P40 lo da con el motor de descenso, empujando a las dos naves. */
+  nextReturn(d, vn, f, act) {
+    const { lm, done } = this, b = lm.burn, on = b?.on != null;
+    if (d.oprErr) return act('rset', 'OPR ERR. Pulsa RSET.', 'R');
+    if (on && b.off != null && d.prog === '00') lm.crewOver ??= lm.t;
+    if (on && b.off == null) {
+      if (lm.t > b.on + 5 && !lm.manualThrottle && lm.t < b.on + 25) return act('t40', 'Cinco segundos al 10 %. Lovell sube el mando a mano hasta el 40 %.', null, { do: 'throttle40', fast: true });
+      return act('burning', lm.t < b.on + 26 ? 'Al 40 %, para que la tobera encuentre el centro de masas de las dos naves.' : 'El ordenador ha subido a toda potencia y corta él solo cuando se gane la velocidad pedida.', null);
+    }
+    if (d.prog !== '40' && !on) {
+      if (d.prog !== '30' && !done.p30) return act('p30', 'V37 E 30 E: P30 recibe por teclado la maniobra que ha dictado Houston.', 'V37E30E');
+      if (done.p30 && !f && d.prog !== '30') return act('p40', 'V37 E 40 E: P40, encendido del motor de descenso.', 'V37E40E');
+      if (f && vn === '0633') return done.tig ? act('n33b', 'La hora está bien: 79 horas, 27 minutos y 38,30 segundos. PRO.', 'P') : act('tig', 'N33, hora de encendido. V25 ENTR: 79 horas, 27 minutos y 38,30 segundos.', 'V25E+00079E+00027E+03830E');
+      if (f && vn === '0681') return done.dv ? act('n81b', 'N81 correcto: +833,0, −50,9 y −213,9 pies por segundo. PRO.', 'P') : act('dv', 'N81, el impulso. V25 ENTR: +833,0 hacia delante, −50,9 de lado y −213,9 hacia fuera, en pies por segundo.', 'V25E+08330E-00509E-02139E');
+      if (f && vn === '0642') return act('n42', 'N42: el tercer número es el impulso total, 861,5 pies por segundo, el mismo que leyó Houston. PRO.', 'P', { slow: true });
+      if (f && vn === '1645') return act('n45', 'N45: tiempo que falta para el encendido. PRO.', 'P', { slow: true });
+      if (f && d.verbRaw === '37') return act('p40b', '40 ENTR: P40, encendido del motor de descenso.', '40E');
+      return null;
+    }
+    if (!lm.armed && !on) return act('arm', 'Arma el motor de descenso.', null, { do: 'arm' });
+    if (!f) return on && done.n85 && d.prog === '40' && b.off != null && lm.t > b.off + 45 ? act('p00', 'V37 E 00 E: maniobra terminada. Toca apagar todo lo posible.', 'V37E00E') : null;
+    if (vn === '5018') return done.turn && lm.t > done.turn + 20 ? act('5018e', 'Las dos naves ya apuntan bien. ENTR.', 'E') : done.turn ? null : act('5018', 'V50 N18: PRO y el Aquarius gira arrastrando al Odyssey.', 'P', { turn: true });
+    if (vn === '5025') return act('5025', 'V50 N25: tarea de la lista de comprobación. ENTR.', 'E');
+    if (vn === '9940') return act('9940', 'V99 parpadea: el ordenador pide permiso para encender. PRO.', 'P', { fast: true });
+    if (vn === '9740') return act('9740', 'V97: el ordenador no nota el empuje. PRO para insistir.', 'P');
+    if (vn === '0640' || vn === '1640') return act('0640', 'Motor apagado. PRO para ver lo que ha faltado.', 'P');
+    if (vn === '1685') return act('n85', 'V16 N85: la velocidad que ha faltado en cada eje. PRO.', 'P', { slow: true });
+    if (vn === '0509') return act('0509', 'Alarma de programa. RSET.', 'R');
+    if (d.verbRaw === '37') return on ? act('00', '00 ENTR: el ordenador queda en reposo.', '00E') : null;
+    return null;
+  }
+
   /** Ejecuta en tiempo simulado lo que toque; se llama tras cada avance de la simulación. */
   tick(dt) {
     this.release -= dt;
@@ -87,8 +120,9 @@ export class Crew {
   }
   perform(a) {
     const { lm } = this;
-    this.done[a.id] = true;
-    if (a.id === 'n68') { this.n68 = (this.n68 || 0) + 1; this.n68T = lm.t + 30; }
+    this.done[a.id] = true; if (a.turn) this.done.turn = lm.t;
+    if (a.do === 'throttle40') lm.manualThrottle = 0.3;
+    if (a.id === 'n68') { this.n68 = (this.n68 || 0) + 1; this.n68T = lm.t + 22; }
     if (a.alarm) this.alarmT = lm.t + 8;
     if (a.do === 'auto') lm.setMode('auto');
     else if (a.do === 'arm') lm.arm(true);

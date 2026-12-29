@@ -41,8 +41,19 @@ export class FlightCrew extends Crew {
       if (c.ended && c.met > c.ended + 8 && !done.n62) return act('n62', 'V16 N62 ENTR: velocidad total, velocidad vertical y altitud.', 'V16N62E');
     } else if (c.phase === 'rte') return c.homing ? this.nextHoming(d, vn, f, act) : this.nextReturn(d, vn, f, act);
     else if (c.phase === 'dock') return this.nextDock(d, vn, f, act);
+    else if (c.tank?.bang) {
+      if (d.restart && c.t > c.tank.bang + 14) return act('rst', 'Luz RESTART: la sacudida ha rearrancado el ordenador, y sigue gobernando la nave. RSET.', 'R');
+      if (!done.n20 && !d.restart && c.t > c.tank.bang + 30) return act('n20', 'V16 N20 ENTR: los tres ángulos de la plataforma. Hay que evitar que se bloquee.', 'V16N20E');
+    }
     else if (c.phase === 'redock') { if (!c.docked) return act('fly', this.hint(), null, { fly: true }); } else if (c.phase === 'burn') return this.nextBurn(d, vn, f, act);
-    else if (c.phase === 'entry') { if (f && vn === '5025' && c.marks.smsep !== undefined) return act('smgo', 'Módulo de servicio fuera. PRO.', 'P'); if (f && d.prog === '62' && vn === '0661') return act('e61b', 'N61 otra vez: el blanco queda fijado. PRO y el ordenador gira la cápsula con el escudo por delante.', 'P'); if (c.landed && f && vn === '1667' && !done['1667']) return act('1667', 'N67: distancia al objetivo, latitud y longitud según el ordenador. PRO.', 'P'); }
+    else if (c.phase === 'entry') {
+      if (d.prog === '00' && !c.landed) return act('p61', 'V37 E 61 E: P61 prepara la reentrada.', 'V37E61E');
+      if (f && d.prog === '61' && vn === '0661') return act('e61', 'N61: el punto de amerizaje que leyó Houston, 21,65 sur y 165 oeste. PRO.', 'P');
+      if (f && d.prog === '61' && vn === '0660') return act('e60', 'N60: deceleración máxima, velocidad y ángulo de entrada. PRO.', 'P');
+      if (f && d.prog === '61' && (vn === '0663' || vn === '1663')) return act('e63', 'N63: distancia, velocidad y tiempo hasta la atmósfera. PRO.', 'P');
+      if (f && d.prog === '62' && vn === '5025' && c.marks.smsep === undefined) return act('smya', 'V50 N25, código 41: soltar el módulo de servicio. Lo hicisteis hace cuatro horas y media. PRO.', 'P');
+      if (f && vn === '5025' && c.marks.smsep !== undefined) return act('smgo', 'Módulo de servicio fuera. PRO.', 'P'); if (f && d.prog === '62' && vn === '0661') return act('e61b', 'N61 otra vez: el blanco queda fijado. PRO y el ordenador gira la cápsula con el escudo por delante.', 'P'); if (c.landed && f && vn === '1667' && !done['1667']) return act('1667', 'N67: distancia al objetivo, latitud y longitud según el ordenador. PRO.', 'P');
+    }
     return null;
   }
   nextDock(d, vn, f, act) {

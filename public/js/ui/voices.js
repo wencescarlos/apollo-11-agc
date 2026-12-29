@@ -1,9 +1,10 @@
 import { VOICES } from './voices-data.js';
+import { BANG } from '../sim/apollo.js';
 /*
- * Las voces de julio de 1969, en el momento equivalente del vuelo simulado. Solo suenan si lo que dicen está pasando:
+ * Las voces originales de cada vuelo, en el momento equivalente del vuelo simulado. Solo suenan si lo que dicen está pasando:
  * las alarmas, cuando el ordenador las da; los avisos de combustible, cuando de verdad queda ese combustible.
  */
-const PLAN = VOICES.map((v) => { const w = v[2], k = w[0]; return { id: v[0], len: v[1], kind: k, at: k === 'e' ? w.slice(2) : +w.slice(1), v }; }), FT = 3.28084;
+const PLAN = VOICES.map((v) => { const w = v[2], k = w[0]; return { id: v[0], len: v[1], kind: k, at: k === 'e' ? w.slice(2) : +w.slice(1), flight: v[6] || 11, v }; }), FT = 3.28084;
 export class Voices {
   constructor(sound, caption) { Object.assign(this, { sound, caption, on: true, cache: {}, queue: [], said: new Set(), playing: null }); try { this.on = localStorage.getItem('voces') !== 'no'; } catch { /* sin almacenamiento */ } }
   toggle() { this.on = !this.on; try { localStorage.setItem('voces', this.on ? 'si' : 'no'); } catch { /* */ } if (!this.on) this.stop(); }
@@ -21,11 +22,20 @@ export class Voices {
   solo(id) { this.stop(); this.said.delete(id); this.sound.unlock(); this.say(id, true); }
   /** Llamar unas diez veces por segundo. */
   update(c, d, speed) {
-    if (c.flight && c.flight !== 11) return;               // las grabaciones son del Apolo 11
+    const F = c.flight || 11;
     if (speed !== 1 || c.destroyed) { if (this.playing && (speed > 1 || c.destroyed)) this.stop(); this.fresh = true; if (speed !== 1) return; }
     if (c.destroyed) return; const say = (id, keep) => { if (!this.fresh) this.say(id, keep); else this.said.add(id); };
-    const upto = (kind, x, down) => { for (const p of PLAN) if (p.kind === kind && !this.said.has(p.id) && (down ? x <= p.at : x >= p.at)) { const late = down ? p.at - x > 90 + p.at * 0.02 : x - p.at > 4; if (this.fresh || late) this.said.add(p.id); else this.say(p.id); } };
-    if (c.stage && c.scenario !== 'ascent') this.eagle(c, d, say, upto); else if (c.apollo && !c.stage) this.columbia(c, say, upto); this.fresh = false; this.next();
+    const upto = (kind, x, down) => { for (const p of PLAN) if (p.flight === F && p.kind === kind && !this.said.has(p.id) && (down ? x <= p.at : x >= p.at)) { const late = down ? p.at - x > 90 + p.at * 0.02 : x - p.at > 4; if (this.fresh || late) this.said.add(p.id); else this.say(p.id); } };
+    if (F !== 11) this.others(c, F, say, upto); else if (c.stage && c.scenario !== 'ascent') this.eagle(c, d, say, upto); else if (c.apollo && !c.stage) this.columbia(c, say, upto); this.fresh = false; this.next();
+  }
+  /** Los demás vuelos: menos grabaciones, con las mismas reglas. */
+  others(c, F, say, upto) {
+    const ev = (name) => { for (const p of PLAN) if (p.flight === F && p.kind === 'e' && p.at === name) say(p.id, true); }, m = c.marks;
+    if (c.tank) { upto('x', c.met - BANG); return; }
+    if (c.stage) { if (c.contact && !c.staged && c.scenario === 'descent') ev('contacto'); return; }
+    if (c.abortT != null || c.dead || c.held || c.lv?.lvfail) { this.queue = []; return; }
+    if (c.phase === 'launch') { if (!c.ended) upto('m', c.met); if (m.seco !== undefined) ev('seco'); }
+    if (c.phase === 'tli' && !this.fresh && m.reign === undefined && (this.wait = (this.wait || 0) + 1) > 25) ev('tli');
   }
   eagle(c, d, say, upto) {
     const h = c.altitude() * FT, tig = this.tig, calm = !c.staged && !c.abort && !c.fail.engine && c.fail.gravity === 1 && c.fail.power === 1 && c.fail.jet < 0 && !c.fail.radar && !c.noV57 && d.prog !== '70' && d.prog !== '71';

@@ -1,5 +1,5 @@
-"""Corta las grabaciones originales del Apolo 11 (NASA, dominio público) que recopila NASSP y escribe public/audio y public/js/ui/voices-data.js.
-Uso: python3 tools/make-voices.py ruta/NASSP/Sound/ProjectApollo/Apollo11   (necesita ffmpeg). El audio no se altera: solo se corta y se iguala el volumen."""
+"""Corta las grabaciones originales de los Apolos (NASA, dominio público) que recopila NASSP y escribe public/audio y public/js/ui/voices-data.js.
+Uso: python3 tools/make-voices.py ruta/NASSP/Sound/ProjectApollo   (necesita ffmpeg). El audio no se altera: solo se corta y se iguala el volumen."""
 import json, os, re, subprocess, sys
 src = sys.argv[1]; pub = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public')
 L = lambda n: 'ap11landingmono%02d' % n
@@ -79,15 +79,47 @@ V = [
  ('igntli', 'tli-start', 0, None, 'e:reign', A + ' y Houston', 'Ignition. — We confirm ignition, and the thrust is Go.', 'Encendido. — Confirmamos encendido, y el empuje es correcto.'),
  ('paso', 'LEVA', 0, None, '', A, 'That\'s one small step for man, one giant leap for mankind.', 'Es un pequeño paso para un hombre, un gran salto para la humanidad.'),
 ]
+# Los demás vuelos: número, y lo mismo que arriba.   x: segundos desde la explosión del Apolo 13. Lo que no se entiende va con puntos suspensivos
+H = 'Houston'; W = [
+ (8, 'a8torre', 'saturn-launch', 0, None, 'm0.3', P, 'Zero. We have commit… We have liftoff… We have cleared the tower.', 'Cero. Suelta… Despegue… Hemos librado la torre.'),
+ (10, 'a10gotli', 'go-for-tli', 0, None, 'e:tli', H, 'Roger, 10. You\'re Go for TLI. The S-IVB is looking as planned.', 'Recibido, Diez. Adelante para salir hacia la Luna. La tercera etapa va como estaba previsto.'),
+ (10, 'a10seco', 'seco', 0, None, 'e:seco', 'Stafford y ' + H, 'SECO! — Roger, SECO.', '¡Motor apagado! — Recibido, apagado.'),
+ (12, 'a12torre', 'saturn-launch', 14.3, 18.75, 'm14.3', 'Conrad', 'I\'ve got a pitch and a roll program, and this baby\'s really going.', 'Tengo cabeceo y alabeo, y esta criatura va lanzada.'),
+ (12, 'a12luces', 'saturn-launch', 70.7, 78.7, 'm70.7', 'Conrad', 'I got three fuel cell lights, an AC bus light, a fuel cell disconnect, AC bus overload 1 and 2, main bus A and B out.', 'Tengo tres luces de células de combustible, una del bus de alterna, células desconectadas, sobrecarga en los buses 1 y 2, y los buses principales A y B fuera.'),
+ (12, 'a12sce', 'saturn-launch', 95.4, 105.1, 'm95.4', 'Carr y Conrad', 'Apollo 12, Houston. Try SCE to auxiliary. Over. — NCE to auxiliary… — SCE. SCE to auxiliary.', 'Apolo 12, aquí Houston. Probad el SCE en auxiliar. — ¿NCE en auxiliar…? — SCE. SCE en auxiliar.'),
+ (12, 'a12contacto', 'Contact', 0, None, 'e:contacto', 'Bean y Conrad', 'Contact light! … Outstanding! … Beautiful!', '¡Luz de contacto! … ¡Magnífico! … ¡Precioso!'),
+ (13, 'a13treinta', 'saturn-launch', 30, 35.7, 'm30', 'Kerwin y Lovell', '13, Houston. Go at 30 seconds. — Roll complete, and we\'re pitching.', 'Trece, aquí Houston. Todo bien a los 30 segundos. — Alabeo completo, y cabeceando.'),
+ (13, 'a13central', 'sii-cutoff', 0, None, 'm337', P + ', Lovell y Kerwin', 'Booster reports that the inboard engine shutdown was a bit early. We\'re continuing to burn on the four outboard engines. — Houston, what\'s the story on engine 5? — Jim, Houston. We don\'t have a story on why the inboard out was early, but the other engines are Go and you\'re Go.', 'El motor central se ha parado un poco antes de tiempo. Seguimos con los cuatro exteriores. — Houston, ¿qué pasa con el motor 5? — Jim, aquí Houston. No sabemos por qué se ha parado antes, pero los demás van bien y podéis seguir.'),
+ (13, 'a13tanques', 'cryo-stir', 0, None, 'x-115', 'Lousma', '13, we\'ve got one more item for you when you get a chance. We\'d like you to stir up your cryo tanks.', 'Trece, una cosa más, cuando podáis. Queremos que remováis los tanques criogénicos.'),
+ (13, 'a13problema', 'we-have-a-problem', 0, 6.7, 'x42', 'Lovell y Lousma', 'Houston, we\'ve had a problem. We\'ve had a main B bus undervolt. — Roger. Main B undervolt.', 'Houston, hemos tenido un problema. Tensión baja en el bus principal B. — Recibido. Tensión baja en el B.'),
+ (13, 'a13golpe', 'we-have-a-problem', 7, 12.65, 'x80', 'Haise', 'We had a pretty large bang associated with the caution and warning there.', 'Hemos oído un estallido bastante fuerte a la vez que saltaban las alarmas.'),
+ (13, 'a13busa', 'we-have-a-problem', 12.75, 16.3, 'x212', 'Haise', 'We got a main bus A undervolt now, too, showing.', 'Ahora también marca tensión baja en el bus principal A.'),
+ (13, 'a13gas', 'we-have-a-problem', 16.4, None, 'x226', 'Lovell y Lousma', 'We are venting something out into space. — Roger. We copy your venting.', 'Estamos soltando algo al espacio. — Recibido. Estáis perdiendo gas.'),
+ (13, 'a13kranz', 'kranz', 8.2, 19, 'x240', 'Kranz', 'Okay, now, let\'s everybody keep cool. We got LM still attached. LM spacecraft\'s good, so if we need to get back home, we got a LM to do a good portion of it with.', 'Bien, que todo el mundo mantenga la calma. Seguimos con el módulo lunar acoplado y está sano: si hay que volver a casa, puede hacer buena parte del camino.'),
+ (13, 'a13peor', 'kranz', 37.2, None, 'x262', 'Kranz', 'Let\'s solve the problem, but let\'s not make it any worse by guessing.', 'Resolvamos el problema, pero sin empeorarlo por andar adivinando.'),
+ (14, 'a14despegue', 'saturn-launch', 0, 9.4, 'm0.3', P, 'Zero. Launch commit. Liftoff! We have liftoff with Apollo 14, three minutes past the hour.', 'Cero. Suelta. ¡Despegue! El Apolo 14 ha despegado, tres minutos después de la hora.'),
+ (14, 'a14orbita', 'go-for-orbit', 0, None, 'e:seco', H + ' y Shepard', '14, Houston. The booster is safe and your orbit is Go. — Roger. Good show. Go orbit; booster\'s safe.', 'Catorce, aquí Houston. El cohete está asegurado y vuestra órbita es buena. — Recibido, estupendo.'),
+ (14, 'a14contacto', 'Contact', 0, None, 'e:contacto', 'Mitchell, Shepard y ' + H, 'Contact! … Stop. … We\'re on the surface. … That was a beautiful one.', '¡Contacto! … Parado. … Estamos en la superficie. … Ha sido precioso.'),
+ (14, 'a14paso', 'LEVA', 0, None, '', H + ' y Shepard', '… And it\'s been a long way, but we\'re here.', '… Ha sido un camino muy largo, pero aquí estamos.'),
+ (15, 'a15despegue', 'saturn-launch', 0, 15.6, 'm0.3', P + ' y Scott', 'All engines running. Launch commit. Liftoff! We have liftoff at 9:34 AM Eastern Daylight Time. The tower\'s clear. — And we have a roll program.', 'Todos los motores en marcha. Suelta. ¡Despegue! Son las 9:34 en la costa este. La torre queda atrás. — Y tenemos alabeo.'),
+ (15, 'a15contacto', 'Contact', 0, None, 'e:contacto', 'Irwin, Scott y Mitchell', 'Contact! — Bam! … Okay, Houston. The Falcon is on the Plain at Hadley. — Roger. Roger, Falcon.', '¡Contacto! — ¡Pum! … Houston, el Falcon está en la llanura de Hadley. — Recibido, Falcon.'),
+ (15, 'a15paso', 'LEVA', 0, None, '', 'Scott', 'As I stand out here in the wonders of the unknown at Hadley, I sort of realize there\'s a fundamental truth to our nature. Man must explore.', 'Aquí de pie, entre las maravillas de lo desconocido de Hadley, comprendo una verdad fundamental de nuestra naturaleza. El ser humano tiene que explorar.'),
+ (16, 'a16despegue', 'saturn-launch', 0, 10.6, 'm0.3', P, 'We have a launch commit, and we have a liftoff. The swing arms moving back, the Saturn V lifting off the pad, building up thrust. We\'ve cleared the tower.', 'Suelta y despegue. Los brazos se apartan, el Saturn V se levanta de la rampa y gana empuje. Hemos librado la torre.'),
+ (16, 'a16contacto', 'Contact', 0, None, 'e:contacto', 'Young y Duke', 'Contact! Stop! … Fantastic! Percy Precision has planted one on the Plains at Descartes! … Just like flying the LLTV. Piece of cake.', '¡Contacto! ¡Parado! … ¡Fantástico! ¡Don Precisión la ha clavado en las llanuras de Descartes! … Igual que en el simulador volante. Pan comido.'),
+ (17, 'a17despegue', 'saturn-launch', 0, 13.3, 'm0.3', P, 'We have a liftoff, and it\'s lighting up the area. It\'s just like daylight here at Kennedy Space Center as the Saturn V is moving off the pad. It has now cleared the tower.', 'Despegue, y lo ilumina todo. Parece de día aquí, en el Centro Espacial Kennedy, mientras el Saturn V se aleja de la rampa. Ya ha librado la torre.'),
+ (17, 'a17bravo', 'saturn-launch', 60.4, None, 'm60.4', H + ' y Cernan', 'Mark. Mode 1 Bravo. — Roger, 1 Bravo. We\'re Go at 1 minute. — Roger, Gene. You\'re looking great, right on the line.', 'Ya. Modo de aborto 1 Bravo. — Recibido, 1 Bravo. Todo bien al minuto. — Vais estupendamente, Gene, justo en la línea.'),
+ (17, 'a17contacto', 'Contact', 0, None, 'e:contacto', 'Schmitt y Cernan', 'Contact! — Stop, push. Engine stop. Engine arm… Okay, Houston, the Challenger has landed!', '¡Contacto! — Parada, pulsado. Motor parado. Armado… Houston, ¡el Challenger ha aterrizado!'),
+]
+V = [(*v, 11) for v in V] + [(*w[1:], w[0]) for w in W]
 os.makedirs(pub + '/audio', exist_ok=True)
 for f in os.listdir(pub + '/audio'): os.remove(pub + '/audio/' + f)
 out = []; tot = 0
-for n, f, a, b, w, who, en, es in V:
-    p = f'{src}/{f}.wav'; cut = ['-ss', str(a)] + (['-to', str(b)] if b else [])
+for n, f, a, b, w, who, en, es, fl in V:
+    p = f'{src}/Apollo{fl}/{f}.wav'; cut = ['-ss', str(a)] + (['-to', str(b)] if b else [])
     r = subprocess.run(['ffmpeg', '-v', 'info', *cut, '-i', p, '-af', 'volumedetect', '-f', 'null', '-'], capture_output=True, text=True).stderr
     gain = min(14, -1.5 - float(re.search(r'max_volume: (-?[\d.]+)', r)[1])); o = f'{pub}/audio/{n}.mp3'
     subprocess.run(['ffmpeg', '-y', '-v', 'error', *cut, '-i', p, '-af', f'volume={gain}dB', '-ar', '16000', '-ac', '1', '-b:a', '32k', '-map_metadata', '-1', o], check=True)
     d = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', o], capture_output=True, text=True).stdout); tot += d
-    out.append([n, round(d, 1), w, who, en, es])
-open(pub + '/js/ui/voices-data.js', 'w').write('// Lo escribe tools/make-voices.py. [archivo, segundos, cuándo suena, quién habla, original, traducción]\nexport const VOICES = [\n' + ',\n'.join('  ' + json.dumps(x, ensure_ascii=False) for x in out) + ',\n];\n')
+    out.append([n, round(d, 1), w, who, en, es] + ([fl] if fl != 11 else []))
+open(pub + '/js/ui/voices-data.js', 'w').write('// Lo escribe tools/make-voices.py. [archivo, segundos, cuándo suena, quién habla, original, traducción, vuelo si no es el 11]\nexport const VOICES = [\n' + ',\n'.join('  ' + json.dumps(x, ensure_ascii=False) for x in out) + ',\n];\n')
 print(len(out), 'cortes,', round(tot), 's')

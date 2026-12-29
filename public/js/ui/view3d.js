@@ -169,6 +169,22 @@ export function csmModel(M) {
   return k.build();
 }
 
+/** El costado del Apolo 13: falta el panel del sector 4 y se ven las tripas. */
+export function brokenBay(M) {
+  const k = new Kit(), a = 5 * PI / 4, arc = 0.52; k.add(new T.MeshBasicMaterial({ color: 0x0a0908 }), new T.CylinderGeometry(1.962, 1.962, 4.3, 10, 1, true, a - arc, 2 * arc), [0, -0.35, 0]);
+  const at = (r, t) => [sin(a + t) * r, cos(a + t) * r]; for (const [t, y, r, m] of [[-0.2, 0.9, 0.3, M.alu], [0.2, 0.9, 0.3, M.alu], [0.12, -0.35, 0.36, M.chrome], [-0.05, -1.7, 0.38, M.gold]]) { const [x, z] = at(1.83, t); k.add(m, ball(r), [x, y, z], [0, 0, 0], [1, 1, 1]); }
+  for (let i = 0; i < 9; i++) { const t = (i / 8 - 0.5) * 2 * arc, [x, z] = at(1.98, t), y = -0.35 + (i % 2 ? 2.15 : -2.15); k.add(M.amber, box(0.22, 0.12 + (i % 3) * 0.12, 0.03), [x, y, z], [0.3, a + t, 0.2 * (i % 3)]); }
+  return k.build();
+}
+/** La Luna entera, vista desde lejos: mares, cráteres y su fase real. */
+export function moonBall() {
+  const m = new T.Mesh(ball(1, 64, 40), new T.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { s: { value: new T.Vector3(1, 0, 0) } }, vertexShader: 'varying vec3 n,p; void main(){ p=position; n=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `precision highp float; uniform vec3 s; varying vec3 n,p; float h(vec3 q){return fract(sin(dot(q,vec3(41.3,289.1,97.7)))*4375.5);} float v(vec3 q){vec3 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+1.),f.x),f.y),f.z);}
+      vec2 cr(vec3 q,float k){ vec3 i=floor(q),f=fract(q); float b=0.,r=0.; for(int x=-1;x<2;x++)for(int y=-1;y<2;y++)for(int z=-1;z<2;z++){ vec3 g=vec3(x,y,z),c=g+vec3(h(i+g),h(i+g+7.),h(i+g+13.))-f; float R=.12+.33*h(i+g+3.),d=length(c)/R; if(d<1.35){ b+=dot(c,s)/R*smoothstep(1.,.6,d)*k; r+=(smoothstep(.8,1.,d)-smoothstep(1.,1.35,d))*.12*k; } } return vec2(b,r); }
+      void main(){ float d=dot(normalize(n),s),f=v(p*2.3)*.6+v(p*5.)*.28+v(p*11.)*.12,mar=smoothstep(.5,.62,f); vec2 c=cr(p*5.,.5)+cr(p*11.,.6)+cr(p*23.,.6); float a=mix(.62,.34,mar)*(.86+.28*v(p*38.)); float t=max(0.,d+c.x*.32*smoothstep(0.,.15,d+.1)); gl_FragColor=vec4(vec3(1.,.97,.92)*(a+c.y)*pow(t,.75)*smoothstep(-.04,.08,d),1.); }` }));
+  m.renderOrder = -7; m.frustumCulled = false; return m;
+}
+
 // ---- Efectos ------------------------------------------------------------------------------------
 const plumeMat = (c) => new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { k: { value: 0 }, t: { value: 0 }, c: { value: new T.Color(c) } },
   vertexShader: 'varying float y; varying vec3 n,v; void main(){ y=uv.y; vec4 p=modelViewMatrix*vec4(position,1.); n=normalize(normalMatrix*normal); v=normalize(-p.xyz); gl_Position=projectionMatrix*p; }',
@@ -251,7 +267,7 @@ export class View3D {
     const w = this.c.clientWidth, h = this.c.clientHeight; this.o.fit(); this.w = w; this.h = h;
     if (this.lw !== w || this.lh !== h || this.lp !== this.pr) { this.lw = w; this.lh = h; this.lp = this.pr; this.r.setPixelRatio(this.pr); this.r.setSize(w, h, false); }
   }
-  reset() { this.last = null; this.hitT = null; this.baseS = null; this.gcam = null; this.foil.m.visible = this.ejecta.m.visible = false; this.glow = null; this.zoom = 1; this.earth?.reset(); }
+  reset() { this.last = null; if (this.far) this.far.visible = false; this.hitT = null; this.baseS = null; this.gcam = null; this.foil.m.visible = this.ejecta.m.visible = false; this.glow = null; this.zoom = 1; this.earth?.reset(); }
 
   draw(craft) {
     this.fit(); const o = this.o, bench = !!craft.bench; this.c.style.visibility = bench ? 'hidden' : 'visible';
@@ -292,6 +308,9 @@ export class View3D {
     if (crashT >= 0) this.dk = 0;
     const dv = crashT >= 0 ? 1.1 * exp(-crashT * 0.75) : dk; this.dust.visible = dv > 0.01; this.dust.position.y = gnd + 0.15; this.dust.material.uniforms.k.value = dv; this.dust.material.uniforms.t.value = t;
     this.fire.intensity = th && !dead ? 30 * k + 6 : 0; this.fire.position.copy(new T.Vector3(0, -3.4, 0).applyQuaternion(tq));
+    // lejos de la Luna no hay suelo: se ve entera, y el CSM va acoplado delante del Aquarius
+    const away = alt > 1.5e6; this.ground.visible = !away; if (away) { this.far ??= (this.s.add(this.farM = moonBall()), this.farM); this.far.visible = true; this.far.position.set(0, -7000, 0); this.far.scale.setScalar(7000 * R / len(r)); this.far.material.uniforms.s.value.copy(this.sun.position).sub(this.sun.target.position).normalize(); this.rocks.visible = this.rockSh.visible = false; } else if (this.far) this.far.visible = false;
+    if (craft.docked && !csm) { if (!this.mate) { this.mate = csmModel(this.M); this.mate.add(brokenBay(this.M)); this.mate.rotation.x = PI; this.mate.position.y = 10.25; this.lm.add(this.mate); } } if (this.mate) this.mate.visible = !!craft.docked;
     this.effects(craft, crashT, gnd, gy, gz, G);
     this.r.render(this.s, this.cam);
     if (camInfo.coas) reticle(o.g, this.w, this.h, craft.probe()); else if (camInfo.window) { o.w = this.w; o.h = this.h; o.f = camInfo.f; o.frame(); }
@@ -338,10 +357,10 @@ export class View3D {
       if (!this.gcam || hypot(this.gcam[0] - gy, this.gcam[1] - gz) > max(700, alt * 1.2)) { const v = c.groundVelocity(), k = !c.landed && c.scenario === 'descent' ? min(26, alt / 9) : 0; this.gcam = [gy + 30 + v[1] * k, gz + 14 + v[2] * k * 0.55]; }
       const p = new T.Vector3(this.gcam[0] - gy, -alt + 1.7 + this.rh(this.gcam[0], this.gcam[1]), -(this.gcam[1] - gz)), d = p.length(); cam.position.copy(p); cam.fov = max(1.2, min(52, 2 * Math.atan(7.5 / d) * 180 / PI * 1.6)); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); return {};
     }
-    let D = (csm ? (pr && !c.docked ? 25 + pr.range * 1.05 : c.lem ? 34 : 25) : 15.5) * this.zoom * max(W / H < 1.2 ? 1.12 : 1, 1.12 * H / W) * (1 + (this.inset || 0) / H); if (c.destroyed) D *= 1 + 1.5 * min(1, crashT / 5); if (c.staged && c.sep && c.t - c.sep < 6) D *= 1.5;
+    let D = (csm ? (pr && !c.docked ? 25 + pr.range * 1.05 : c.lem ? 34 : 25) : c.docked ? 36 : 15.5) * this.zoom * max(W / H < 1.2 ? 1.12 : 1, 1.12 * H / W) * (1 + (this.inset || 0) / H); if (c.destroyed) D *= 1 + 1.5 * min(1, crashT / 5); if (c.staged && c.sep && c.t - c.sep < 6) D *= 1.5;
     if (!this.touched && c.destroyed) this.az += dt * 0.03;
     const e = new T.Vector3(sin(this.az) * cos(this.el), sin(this.el), cos(this.az) * cos(this.el)).multiplyScalar(D);
-    e.y = max(e.y, -alt + 0.9); const foc = pr && !c.docked ? V(B[0]).multiplyScalar(pr.range * 0.5 + 6) : new T.Vector3(0, c.destroyed ? -1.5 : 0, 0); cam.position.copy(e).add(pr ? foc : new T.Vector3()); cam.fov = 42; cam.lookAt(foc);
+    e.y = max(e.y, -alt + 0.9); const foc = c.docked && !csm ? V(B[0]).multiplyScalar(5.2) : pr && !c.docked ? V(B[0]).multiplyScalar(pr.range * 0.5 + 6) : new T.Vector3(0, c.destroyed ? -1.5 : 0, 0); cam.position.copy(e).add(pr || (c.docked && !csm) ? foc : new T.Vector3()); cam.fov = 42; cam.lookAt(foc);
     const sh = crashT >= 0 ? 0.9 * exp(-crashT * 2.2) : (c.thrust > 0 ? 0.012 * min(1, c.thrust / 43904) : 0) + (c.landed && c.touchdown ? 0.25 * exp(-(c.t - c.touchdown.t) * 5) : 0);
     if (sh > 0.002) { const w = performance.now() / 1000; cam.position.x += sin(w * 61) * sh; cam.position.y += sin(w * 73) * sh; cam.rotateZ(sin(w * 47) * sh * 0.02); }
     const cx = W < 600 ? (W < H * 0.8 ? 0.03 : 0.12) : 0.07; cam.setViewOffset(W, H, -cx * W, -0.45 * (this.inset || 0), W, H); cam.updateProjectionMatrix(); return {};

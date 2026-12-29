@@ -13,10 +13,12 @@ const orbit = (c, mu, R) => { const E = dot(c.v, c.v) / 2 - mu / len(c.r), h = l
 for (const [id, s] of Object.entries(SCENARIOS)) {
   if (!s.flight || s.manual || (only && !new RegExp(only).test(id))) continue;
   const snap = JSON.parse(readFileSync(`${pub}data/${s.file}.json`)), im = snap.lvs && JSON.parse(readFileSync(`${pub}data/as${495 + s.flight}.json`)), c = ground(build(id, readFileSync(`${pub}roms/${s.rom}.bin`), snap, im)), d = new Dsky(c.agc), w = c.stage ? new Crew(c, d) : new FlightCrew(c, d), t0 = c.t;
-  const over = () => c.destroyed || c.landed && c.scenario !== 'ascent' || (c.apollo && c.ended && c.met > c.ended + 25) || (c.scenario === 'ascent' && c.staged && c.t > 300 && c.thrust === 0) || c.t - t0 > 1500;
+  const over = () => c.destroyed || c.landed && c.scenario !== 'ascent' || (c.apollo && c.ended && c.met > c.ended + 25) || (c.crewOver && c.t > c.crewOver + 5) || (c.scenario === 'ascent' && c.staged && c.t > 300 && c.thrust === 0) || c.t - t0 > 1500;
   while (!over()) { c.advance(0.1); w.tick(0.1); }
   let ok, text; const x = d.read();
   if (c.stage && c.scenario === 'ascent') { const o = orbit(c, 4.902778e12, c.moonRadius); ok = o[1] > 12 && o[0] < 120; text = `órbita lunar ${o} km`; }
+  else if (c.docked && c.stage) { const b = c.burn, ft = b.dv / 0.3048, s = b.off - b.on; ok = Math.abs(ft - 861.5) < 5 && Math.abs(s - 264) < 6 && !c.agc.restarts; text = `${ft.toFixed(1)} pies/s en ${s.toFixed(0)} s (real: 861,5 y 264)`; }
+  else if (c.tank) { ok = c.agc.restarts === 1 && len(c.w) < 0.01 && c.tank.cells === 1; text = `el ordenador se rearranca y sujeta la nave, gasta ${(520 - c.smrcs).toFixed(0)} kg`; }
   else if (c.stage) { ok = c.landed && c.touchdown.ok; text = `toca a ${(c.touchdown?.vs ?? 0).toFixed(1)} m/s, ${(c.touchdown?.hs ?? 0).toFixed(1)} de lado, quedan ${c.mass.descProp.toFixed(0)} kg`; }
   else if (c.phase === 'launch') { const o = orbit(c, MU_EARTH, R_EARTH), low = s.flight > 14 ? 160 : 178; ok = o[1] > low && o[0] < low + 14; text = `órbita ${o} km`; }
   else if (c.phase === 'tli') { ok = Math.abs(len(c.v) - 10830) < 120; text = `${len(c.v).toFixed(0)} m/s, ${(c.marks.cut - c.marks.reign).toFixed(0)} s`; }

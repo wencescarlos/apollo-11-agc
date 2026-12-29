@@ -41,6 +41,22 @@ Situaciones previstas que nunca se dieron, comprobadas en las pruebas:
 | Dos motores menos en la primera etapa | El EDS aborta solo |
 | TLI INHIBIT a un minuto del encendido | Secuencia 6C, vuelta a la órbita y segunda oportunidad 1 h 29 min después |
 
+## El relieve
+
+`tools/make-terrain.py` escribe `public/data/luna11.bin` a `luna17.bin`: alturas y albedo con las sombras del Sol de cada fecha, en niveles de 2.000, 250 o 125 y, en Hadley y Taurus-Littrow, 16 metros. La imagen, el contacto con el suelo y el radar de aterrizaje usan el mismo terreno. Los datos son de la NASA y sus socios (LOLA, SELENE y LROC, NASA/GSFC/ASU/JAXA), tomados de [Perilune](https://github.com/AlexCMarty/Perilune) y [moon-rover](https://github.com/vanguar/moon-rover).
+
+## El regreso del Apolo 13
+
+`tools/make-apollo13.js` crea los tres capítulos a partir de la carga de memoria de la misión y de los datos leídos por radio.
+
+| Capítulo | Programa | En la simulación | En 1970 |
+|---|---|---|---|
+| Explosión, 55:54:53 | Manche 72 | Se rearranca una vez y sujeta la nave contra el escape | Se rearrancó una vez |
+| Encendido PC+2, 79:27:38 | Luminary 131, P30 y P40 | 859,7 pies/s en 266 s | 861,5 pies/s en 264 s |
+| Reentrada | Manche 72, P61 a P67 | N63 marca 36.293 pies/s y cae a unos 2 km del objetivo | 36.292 pies/s en el aviso de Houston |
+
+Son estimaciones la fuerza del escape de oxígeno, la caída de presión del tanque 1 y las inercias de las dos naves acopladas. El encendido solo cuenta la gravedad de la Luna.
+
 ## Las voces
 
 Los cortes salen de las grabaciones de la NASA (dominio público) que recopila NASSP, con `tools/make-voices.py`: solo se cortan y se iguala el volumen. Su contenido se ha contrastado con reconocimiento de voz y con la transcripción del *Apollo Lunar Surface Journal*. `node test/voices.js` comprueba cuándo suena cada una.
@@ -88,7 +104,7 @@ La pestaña «Programas» reúne los que acepta V37 en Comanche 055, y la tripul
 | Retroceder | Un punto de retorno cada 10 segundos de vuelo |
 | Gráficos | Escena 3D con cráteres calculados en la tarjeta gráfica, sombras, polvo, choques y separación de etapas |
 | Sonido | Motor, propulsores, teclas y relés sintetizados; alarma maestra con las frecuencias de cada nave |
-| Voces | 72 grabaciones de julio de 1969, que suenan cuando en el vuelo simulado ocurre lo que dicen |
+| Voces | 100 grabaciones originales (72 del Apolo 11 y 28 de los demás), que suenan cuando en el vuelo simulado ocurre lo que dicen |
 | Código | 60.000 líneas del fuente original de cada nave, sincronizadas con la ejecución, con búsqueda y paso a paso |
 | Telemetría | El enlace descendente que recibía Houston, descodificado |
 | Referencia | Verbos, nombres, programas, alarmas e instrucciones; se teclean con un toque |
@@ -148,7 +164,7 @@ El robo se aplica desde el encendido del motor, no antes.
 
 ## Simplificaciones
 
-- La Luna es una esfera sin relieve, sin achatamiento ni concentraciones de masa.
+- La Luna tiene relieve en los siete lugares de alunizaje y es una esfera lisa en el resto, sin achatamiento ni concentraciones de masa.
 - Los daños de un choque son una estimación sencilla: a partir de 7 m/s de caída, 5 de lado o 35° la nave se destruye.
 - El motor empuja sin desalineación y el combustible no chapotea.
 - El radar de encuentro solo existe como fuente de la avería.

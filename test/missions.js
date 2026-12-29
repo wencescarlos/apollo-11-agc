@@ -24,12 +24,12 @@ for (const [id, want] of [['xengine', 'orbit'], ['xfuel', 'orbit'], ['xradar', '
   check(id, got === want, `${got} t=${lm.t.toFixed(0)} h=${up.toFixed(0)} v=${Math.hypot(...lm.v).toFixed(0)} P${dsky.read().prog} desc=${lm.mass.descProp.toFixed(0)} asc=${lm.mass.ascProp.toFixed(0)} rcs=${lm.mass.rcs.toFixed(0)} rearranques=${lm.agc.restarts} ${lm.touchdown ? lm.touchdown.vs.toFixed(2) + ' ' + lm.touchdown.hs.toFixed(2) + ' tilt ' + lm.touchdown.tilt.toFixed(1) : ''}`);
 }
 { // «Aterriza tú»: un piloto sencillo que solo usa la palanca y el interruptor ROD
-  const lm = open('final'), clamp = (v, m) => Math.max(-m, Math.min(m, v)); let n = 0;
+  const lm = open('final'), clamp = (v, m) => Math.max(-m, Math.min(m, v)); let n = 0, cmd; // recuerda la velocidad pedida: cada toque son 0,3 m/s
   while (!lm.landed && lm.t < 500) {
     const up = lm.r.map((x) => x / Math.hypot(...lm.r)), d = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], gv = lm.groundVelocity(), vv = d(gv, up);
     const vb = lm.body.map((b) => d(b, gv)), tl = lm.body.map((b) => d(b, up)), h = lm.altitude(), q = (x) => (Math.abs(x) < 0.02 ? 0 : clamp(x, 0.5));
     lm.setRHC(q(2 * (clamp(0.05 * vb[2], 0.2) - tl[2]) - lm.w[1] * 3), 0, q(-2 * (clamp(0.05 * vb[1], 0.2) - tl[1]) - lm.w[2] * 3));
-    if (++n % 15 === 0) { const vh = Math.hypot(vb[1], vb[2]), want = vh > 1 && h < 25 ? 0 : -Math.max(0.8, Math.min(2.5, h / 25)); if (vv < want - 0.35) lm.rod(1); else if (vv > want + 0.35) lm.rod(-1); }
+    if (++n % 15 === 0) { const vh = Math.hypot(vb[1], vb[2]), want = vh > 1 && h < 25 ? 0 : -Math.max(0.8, Math.min(2.5, h / 25)); cmd ??= vv; if (cmd < want - 0.2) { lm.rod(1); cmd += 0.305; } else if (cmd > want + 0.2) { lm.rod(-1); cmd -= 0.305; } }
     lm.advance(0.1);
   }
   check('final a mano', lm.touchdown?.ok, `t=${lm.t.toFixed(0)} s ${lm.touchdown?.vs.toFixed(2)} ${lm.touchdown?.hs.toFixed(2)} tilt ${lm.touchdown?.tilt.toFixed(1)} quedan ${lm.mass.descProp.toFixed(0)} kg`);

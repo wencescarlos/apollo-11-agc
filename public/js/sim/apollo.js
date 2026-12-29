@@ -17,8 +17,15 @@ const AERO = [[0, 0, 0.65], [30, 0.576, 0.62], [60, 0.652, 0.54], [90, 0.543, 0.
 const aero = (a) => { let i = 1; while (i < AERO.length - 1 && AERO[i][0] < a) i++; const p = AERO[i - 1], q = AERO[i], f = (a - p[0]) / (q[0] - p[0]); return [p[1] + f * (q[1] - p[1]), p[2] + f * (q[2] - p[2])]; };
 const S_CM = 12.02, clamp = (x, m) => max(-m, min(m, x));
 
-const KEEP = ['phase', 'met', 'pole', 'prime', 'sun', 'moon', 'epoch', 'stack', 'sps', 'smrcs', 'cmrcs', 's1', 's2', 's4', 'lm', 'les', 'inter', 'engines', 'out', 'ignT', 'marks', 'marksT', 'steer', 'target', 'gimbal', 'gcmd', 'trim', 'chute', 'fail', 'abortT', 'fixed', 'peakG', 'aim', 'dvGain', 'lframe', 'docked', 'dockT', 'extracted', 'padr', 'padt', 'at', 'dropped', 'soft', 'splash', 'landed', 'destroyed', 'dead', 'maxQ', 'spsOn', 'throttle', 'thc', 'lem', 'heat', 'alphaTrim', 'uzTrim', 'ullage', 'tliT', 'plane', 'gload', 'ended', 'tower', 'burnDone', 'held', 'homing', 'refArea', 'holdDown', 'ship', 'veh', 'flight'];
+const KEEP = ['tank', 'phase', 'met', 'pole', 'prime', 'sun', 'moon', 'epoch', 'stack', 'sps', 'smrcs', 'cmrcs', 's1', 's2', 's4', 'lm', 'les', 'inter', 'engines', 'out', 'ignT', 'marks', 'marksT', 'steer', 'target', 'gimbal', 'gcmd', 'trim', 'chute', 'fail', 'abortT', 'fixed', 'peakG', 'aim', 'dvGain', 'lframe', 'docked', 'dockT', 'extracted', 'padr', 'padt', 'at', 'dropped', 'soft', 'splash', 'landed', 'destroyed', 'dead', 'maxQ', 'spsOn', 'throttle', 'thc', 'lem', 'heat', 'alphaTrim', 'uzTrim', 'ullage', 'tliT', 'plane', 'gload', 'ended', 'tower', 'burnDone', 'held', 'homing', 'refArea', 'holdDown', 'ship', 'veh', 'flight'];
 
+/** Apolo 13: cronología oficial del accidente, en segundos desde la explosión (55:54:53). Presiones en psi y tensiones en voltios. */
+export const BANG = 55 * 3600 + 54 * 60 + 53;
+const P2 = [[-94, 887], [-93, 879], [-87, 875], [-53, 953.8], [-38, 953.8], [-8, 1008.3], [0, 995.7]], VA = [[0, 29.4], [3, 28.5], [16, 29], [170, 28.6], [194, 26.25], [212, 25.5]], VB = [[0, 29.9], [3, 29], [16, 28.8], [160, 28.4], [167, 26.25], [175, 4], [180, 0]];
+const TOLD = [[-100, 'Houston pide remover los tanques criogénicos'], [-94, 'Swigert enciende los ventiladores del tanque de oxígeno 2'], [-53, 'La presión del tanque 2 sube sin control. Nadie lo nota todavía'], [0, '¡Explosión! El tanque de oxígeno 2 ha reventado', 1], [8, 'El oxígeno ya no llega a las células 1 y 3', 1], [167, 'El bus principal B se queda sin tensión', 1], [172, 'La célula de combustible 3 ha muerto', 1], [194, 'El bus A también cae: menos de 26,25 voltios', 1], [250, 'El tanque 1 se vacía al espacio. Queda un sitio con oxígeno y corriente: el Aquarius', 1]];
+/** Hacia dónde sale el oxígeno, en ejes de la nave. */
+const VENT = [0, -0.707, 0.707];
+const at = (T, x) => { let i = T.findIndex((q) => q[0] > x); if (i < 0) return T.at(-1)[1]; if (!i) return T[0][1]; const [a, u] = T[i - 1], [b, v] = T[i]; return u + (v - u) * (x - a) / (b - a); };
 export class Apollo extends CommandModule {
   constructor(agc, init) {
     super(agc, init);
@@ -77,8 +84,15 @@ export class Apollo extends CommandModule {
     if (this.lv) { // agujas de error del AGC: los mismos contadores gobiernan el Saturn cuando se le cede el mando
       const n = this.lv.needle; if (ch >= 0o174 && ch <= 0o176 && (this.agc.io[0o12] & 0o40) && !(this.agc.io[0o12] & 0o10)) { const d = (v & 0o777) * (v & 0o40000 ? -1 : 1), i = ch - 0o174; n[i] = clamp(n[i] + NS[i] * d, 384); } else if (ch === 0o12 && !(v & 0o40)) n.fill(0);
     } if (ch === 0o11) { const on = !!(v & 0o10000); this.spsOn = on; } }
+  /** El accidente del Apolo 13: presiones, tensiones, la sacudida y el chorro de oxígeno que empuja la nave. */
+  accident(dt) {
+    const k = this.tank, x = this.met - BANG, was = x - dt; for (const [t, m, bad] of TOLD) if (was < t && x >= t) this.news.push([m, !!bad]);
+    k.o2 = x < 0 ? at(P2, x) : null; k.o1 = x < 0 ? 879 : x < 3 ? 874 : 781.9 * exp(-(x - 3) / 2600); k.a = x < 0 ? 29.4 : at(VA, x); k.b = x < 0 ? 29.9 : at(VB, x); k.cells = x < 172 ? 3 : x < 194 ? 2 : 1;
+    if (x >= 0 && !k.bang) { k.bang = this.t; const q = [0.35, -0.55, 0.42].map((v) => v * RAD); this.w = add(this.w, q); this.v = add(this.v, tmv(this.body, mulS(VENT, -0.15))); this.powerGlitch(); }
+    if (x >= 300 && !this.ended) this.ended = this.met;
+  }
   step(dt) {
-    this.met += dt; this.optics.tick(dt);
+    this.met += dt; if (this.tank) this.accident(dt); this.optics.tick(dt);
     if (this.at?.length && this.met > this.at[0][0]) { const [, f] = this.at.shift(); this[f](); if (f === 'powerGlitch') this.news.push(['¡Rayo! El ordenador se rearranca', true]); }
     if (this.destroyed) { this.t += dt; return; }
     if (this.proUntil && this.t > this.proUntil) { this.agc.pro(false); this.proUntil = 0; }
@@ -125,6 +139,7 @@ export class Apollo extends CommandModule {
     let F = [0, 0, 0], T = [0, 0, 0], used = 0;
     if (this.smrcs > 0) for (let i = 0; i < 16; i++) { const k = this.jetLevel[i]; if (k) { T = add(T, mulS(SM_JETS[i][1], k)); F = add(F, mulS(SM_JETS[i][2], k)); used += k; } }
     this.smrcs = max(0, this.smrcs - used * 0.162 * dt);
+    if (this.tank?.bang) { const f = mulS(VENT, -95 * exp(-(this.t - this.tank.bang) / 1500)); F = add(F, f); T = add(T, cross(add([-5.6, 0, 0], mulS(VENT, 1.9)), f)); }   // el oxígeno escapa por el sector 4
     const lever = this.lem ? 6.4 : 2.9, on = this.spsOn && this.sps > 0 && !this.fail.sps;
     this.throttle += ((on ? 1 : 0) - this.throttle) * min(1, dt / (on ? 0.35 : 0.25)); if (this.throttle < 0.004) this.throttle = 0;
     for (let i = 0; i < 2; i++) { const c = this.agc.io[0o12] & 2 ? this.gcmd[i] : 0; if (!(this.agc.io[0o12] & 2)) this.gcmd[i] = 0; this.gimbal[i] += clamp((c - this.gimbal[i]) * 12, 0.3) * dt; this.gimbal[i] = clamp(this.gimbal[i], 4.5 * RAD); }
