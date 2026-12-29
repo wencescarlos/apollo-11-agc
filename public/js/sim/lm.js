@@ -3,7 +3,7 @@ import { IMU } from './imu.js';
 import { add, sub, mulS, dot, cross, len, unit, mv, tmv, rotateBasis, orthonormalize, RAD } from './math.js';
 
 export const MU_MOON = 4.902778e12;
-const OMEGA = [3.32e-8, 2.6627e-6, -4.52e-8];   // rotación lunar en ejes de plataforma (WM del propio LGC)
+export const OMEGA = [3.32e-8, 2.6627e-6, -4.52e-8];   // rotación lunar en ejes de plataforma (WM del propio LGC)
 const FT = 0.3048, G0 = 9.80665, LBF = 4.4482216;
 const RCS_THRUST = 100 * LBF, RCS_FLOW = RCS_THRUST / (280 * G0);
 const DPS_MAX = 10500 * LBF, DPS_FTP = 9870 * LBF, APS = 3500 * LBF;
@@ -36,6 +36,7 @@ export class LunarModule {
     this.auto = 0; this.thrust = 0; this.engineOn = false; this.manualThrottle = 0;
     this.antenna = 24;
     this.rhc = [0, 0, 0]; this.mode = init.mode || 'hold'; this.armed = !!init.armed;
+    this.fired = 0;                          // propulsores usados desde el último fotograma
     this.jetMask = 0; this.jetSince = 0; this.jetOn = new Float64Array(16); this.jetLevel = new Float64Array(16);
     this.tape = { alt: 0, rate: 0 };
     this.rrSteal = false; this.scenario = init.scenario || 'descent';
@@ -178,6 +179,7 @@ export class LunarModule {
       const k = m.rcs > 0 ? Math.min(1, this.jetOn[i] / cyc) : 0;
       this.jetLevel[i] = k; this.jetOn[i] = 0;
       if (!k) continue;
+      this.fired |= 1 << i;
       const j = JETS[i], f = mulS(j.f, RCS_THRUST * k);
       F = add(F, f);
       T = add(T, cross([6.45 - cgx, j.pos[1], j.pos[2]], f));

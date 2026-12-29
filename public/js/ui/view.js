@@ -1,4 +1,5 @@
-import { unit, dot, cross, mulS, add, sub, len } from '../sim/math.js';
+import { OMEGA } from '../sim/lm.js';
+import { rotateBasis, tmv, unit, dot, cross, mulS, add, sub, len } from '../sim/math.js';
 
 // ---- Modelos de alambre con caras planas ----------------------------------------------------
 const box = (x0, x1, y0, y1, z0, z1, c) => {
@@ -72,7 +73,9 @@ export class View {
     // Marco local: u arriba; n y a siguen los ejes Y y Z de la plataforma
     const a = unit(cross([0, 1, 0], u)).map((x) => -x), n = cross(a, u), loc = (v) => [dot(v, u), dot(v, n), dot(v, a)];
     const B = craft.body.map(loc);
-    this.gz = R * Math.atan2(r[2], r[0]); this.gy = R * Math.asin(u[1]);
+    // Los cráteres giran con la Luna: se sitúan en coordenadas fijas a la superficie
+    const s = tmv(rotateBasis([[1, 0, 0], [0, 1, 0], [0, 0, 1]], mulS(OMEGA, -craft.t)), u);
+    this.gz = R * Math.atan2(s[2], s[0]); this.gy = R * Math.asin(s[1]);
     const window = craft.scenario !== 'csm' && (this.mode === 'window' || (this.mode === 'auto' && !craft.landed && craft.scenario === 'descent' && this.prog === '64'));
     this.window = window;
     const toLocal = (b) => add(add(mulS(B[0], b[0]), mulS(B[1], b[1])), mulS(B[2], b[2]));
@@ -175,7 +178,7 @@ export class View {
     const puff = (p, d, k) => { const a = this.proj(toLocal(p)), b = this.proj(toLocal(add(p, mulS(d, 1.6)))); if (a && b) { g.strokeStyle = `rgba(255,255,255,${0.75 * k})`; g.lineWidth = 0.22 * this.f / a[2]; g.lineCap = 'round'; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); } };
     const lvl = craft.jetLevel, o = key === 'asc' ? -0.25 : 0.95;
     if (key !== 'csm') ['4U','4D','3U','3D','2U','2D','1U','1D','3A','4F','1F','2A','2L','3R','4R','1L'].forEach((n, i) => {
-      const k = Math.max(lvl[i], (this.glow?.[i] || 0) * 0.86); (this.glow ??= [])[i] = k;
+      const k = Math.max(lvl[i], (craft.fired >> i) & 1 ? 0.6 : 0, (this.glow?.[i] || 0) * 0.86); (this.glow ??= [])[i] = k;
       if (k > 0.05) { const y = n[0] > 2 ? 1.68 : -1.68, z = n[0] === '1' || n[0] === '4' ? 1.68 : -1.68, d = { U: [1, 0, 0], D: [-1, 0, 0], F: [0, 0, 1], A: [0, 0, -1], L: [0, -1, 0], R: [0, 1, 0] }[n[1]]; puff(add([o, y, z], mulS(d, 0.2)), d, Math.min(1, k * 2)); }
     });
   }

@@ -3,6 +3,7 @@ import { Dsky, KEYS } from './agc/dsky.js';
 import { Downlink } from './agc/telemetry.js';
 import { Crew } from './sim/crew.js';
 import { View, drawBall } from './ui/view.js';
+import { Sound } from './ui/sound.js';
 import { len, dot, unit, sub, mulS } from './sim/math.js';
 import { NOUNS, PROGRAM_NAMES, ALARMS } from './ui/reference.js';
 import { flightPanel, commandsPanel, codePanel, cpuPanel, telemetryPanel, guidePanel } from './ui/panels.js';
@@ -17,6 +18,7 @@ export const num = (v, d = 0) => (Number.isFinite(v) ? v.toLocaleString('es-ES',
 
 export const app = { craft: null, dsky: null, crew: null, id: null, speed: 1, auto: true, trail: [], prof: new Map(), samples: 0, profTime: 0 };
 const view = new View($('#view'));
+const sound = new Sound();
 
 // ---- DSKY ------------------------------------------------------------------------------------
 const LAMPS = [['uplink', 'UPLINK ACTY'], ['temp', 'TEMP', 1], ['noAtt', 'NO ATT'], ['gimbal', 'GIMBAL LOCK', 1], ['stby', 'STBY'], ['progAlarm', 'PROG', 1], ['keyRel', 'KEY REL'], ['restart', 'RESTART', 1],
@@ -36,9 +38,10 @@ function digits(n, signed) {
   for (let i = 0; i < n; i++) { const c = {}; for (const k in SEG) c[k] = path(SEG[k], w + i * 36); cells.push(c); }
   let old = null;
   return { svg, set(t) {
-    if (t === old) return; old = t; let s = t;
+    if (t === old) return false; old = t; let s = t;
     if (signed) { const q = t[0]; sg.h.classList.toggle('on', q !== ' '); sg.v.forEach((v) => v.classList.toggle('on', q === '+')); s = t.slice(1); }
     cells.forEach((c, i) => { const m = MAP[s[i]] ?? ''; for (const k in c) c[k].classList.toggle('on', m.includes(k)); });
+    return true;
   } };
 }
 const D = { prog: digits(2), verb: digits(2), noun: digits(2), r1: digits(5, 1), r2: digits(5, 1), r3: digits(5, 1) };
@@ -57,7 +60,7 @@ $('#keys').append(...[
 const queue = []; let qWait = 0;
 export function press(k) {
   if (!app.craft) return;
-  const b = keyEls[k]; b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 130); navigator.vibrate?.(8);
+  const b = keyEls[k]; b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 130); navigator.vibrate?.(8); sound.key();
   if (k === 'P') { app.craft.agc.pro(true); app.craft.proUntil = app.craft.t + 0.2; } else app.craft.agc.key(KEYS[k]);
 }
 export function type(s) { if (!app.speed) setSpeed(1); queue.push(...s); if (innerWidth < 760) $('.dsky').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
@@ -82,6 +85,8 @@ export function setSpeed(s) { app.speed = s; for (const b of $('#speed').childre
 $('#speed').addEventListener('click', (e) => e.target.dataset.s && setSpeed(+e.target.dataset.s));
 const CAM = { auto: ['window', 'Vista: ventanilla'], window: ['outside', 'Vista: exterior'], outside: ['auto', 'Vista: automática'] };
 $('#cam').onclick = () => { const [m, t] = CAM[view.mode]; view.mode = m; $('#cam').textContent = t; };
+const sndText = () => { $('#snd').textContent = sound.on ? 'Sonido: sí' : 'Sonido: no'; $('#snd').setAttribute('aria-pressed', sound.on); };
+$('#snd').onclick = () => { sound.toggle(); sndText(); }; sndText();
 $('#auto').onchange = (e) => { app.auto = e.target.checked; };
 let suggested = null;
 $('#do').onclick = () => { if (!suggested || !app.crew) return; if (!app.speed) setSpeed(1); app.crew.perform(suggested); suggested = null; };
@@ -128,7 +133,7 @@ function crewStep(dt) {
   const { crew, craft } = app;
   if (queue.length && (qWait -= dt) <= 0) { press(queue.shift()); qWait = 0.3; }
   if (!crew) return;
-  if (app.auto && !queue.length) { const a = crew.tick(dt); if (a) { app.lastAct = { ...a, t: craft.t }; if (a.keys) [...a.keys].forEach((k, i) => setTimeout(() => { keyEls[k].classList.add('hit'); setTimeout(() => keyEls[k].classList.remove('hit'), 130); }, i * 350 / Math.max(1, app.speed))); } }
+  if (app.auto && !queue.length) { const a = crew.tick(dt); if (a) { app.lastAct = { ...a, t: craft.t }; if (a.keys) [...a.keys].forEach((k, i) => setTimeout(() => { sound.key(); keyEls[k].classList.add('hit'); setTimeout(() => keyEls[k].classList.remove('hit'), 130); }, i * 350 / Math.max(1, app.speed))); } }
   else if (crew.queue.length) { crew.wait -= dt; if (crew.wait <= 0) { crew.type(crew.queue.shift()); crew.wait = 0.35; } }
 }
 function tick(now) {
@@ -140,10 +145,11 @@ function tick(now) {
     while (left > 0.001 && performance.now() - t0 < 26) { const d = Math.min(0.05, left); craft.advance(d); crewStep(d); left -= d; }
   }
   frame++;
+  sound.update(craft, !app.speed);
   drawDsky();
   const d = app.dsky.read(); view.prog = d.prog;
   view.lpd = d.prog === '64' && d.nounRaw === '64' && /^\d\d$/.test(d.r1.slice(4)) ? +d.r1.slice(4) : null;
-  if (frame % 2 === 0 || app.speed === 0) view.draw(craft);
+  if (frame % 2 === 0 || app.speed === 0) { view.draw(craft); craft.fired = 0; }
   if (frame % 6 === 0) { status(d); events(d); }
   if (frame % (app.tab === 'flight' ? 3 : 12) === 0) live[app.tab]?.update?.();
 }
@@ -151,7 +157,8 @@ function drawDsky() {
   const d = app.dsky.read();
   LAMPS.forEach(([k], i) => k && lampEls[i].classList.toggle('on', d[k]));
   comp.classList.toggle('on', d.comp);
-  for (const k in D) D[k].set(d[k]);
+  let moved = false; for (const k in D) moved = D[k].set(d[k]) || moved;
+  if (moved) sound.relay();
 }
 export function flightData(c) {
   const up = unit(c.r), gv = c.groundVelocity(), vv = dot(gv, up);
@@ -194,18 +201,18 @@ function idle(d, c) {
 }
 function events(d) {
   const { craft: c, said, sym } = app;
-  const once = (k, t, bad) => { if (!said[k]) { said[k] = 1; banner(t, bad); } };
+  const once = (k, t, bad) => { if (!said[k]) { said[k] = 1; banner(t, bad); k === 'land' ? sound.thud() : sound.quindar(); } };
   if (c.stage) {
     if (c.thrust > 1000 && !c.landed) once('ign', c.staged ? 'Despegue desde la Base Tranquilidad' : 'Encendido del motor de descenso');
     if (c.contact && !c.staged && c.scenario !== 'ascent' && !c.landed) once('contact', 'Luz de contacto');
     if (c.touchdown && c.landed) once('land', c.touchdown.ok ? `El Eagle ha alunizado. ${num(-c.touchdown.vs, 1)} m/s y ${num(c.touchdown.prop)} kg de combustible restante.` : `Impacto a ${num(Math.hypot(c.touchdown.vs, c.touchdown.hs), 1)} m/s. Fuera de los límites del tren de aterrizaje.`, !c.touchdown.ok);
     if (c.scenario === 'ascent' && !c.landed && c.liftoff && c.thrust === 0 && c.t > c.liftoff + 60) { c.orbit = true; once('orb', 'En órbita lunar, camino del Columbia'); }
     for (const p of ['64', '65', '66']) if (d.prog === p && !c.landed) once('p' + p, { 64: 'P64: lugar de alunizaje a la vista', 65: 'P65: descenso vertical', 66: 'P66: mando semimanual' }[p]);
-    const f = c.agc.erasable[sym.FAILREG]; if (f !== app.fail) { app.fail = f; const k = (f & 0o3777).toString(8).padStart(4, '0'); if (f) banner(`Alarma de programa ${k}. ${ALARMS[k] || ''}`, true); }
+    const f = c.agc.erasable[sym.FAILREG]; if (f !== app.fail) { app.fail = f; const k = (f & 0o3777).toString(8).padStart(4, '0'); if (f) sound.alarm(); if (f) banner(`Alarma de programa ${k}. ${ALARMS[k] || ''}`, true); }
   }
 }
 setInterval(() => { app.prof = new Map(); app.samples = 0; }, 6000);
 requestAnimationFrame((t) => { last = t; tick(t); });
 start(SCENARIOS[location.hash.slice(1)] ? location.hash.slice(1) : 'pdi');
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.__app = app; app.press = press; app.type = type; app.start = start; app.setSpeed = setSpeed; app.view = view;
+window.__app = app; app.press = press; app.type = type; app.start = start; app.setSpeed = setSpeed; app.view = view; app.sound = sound;

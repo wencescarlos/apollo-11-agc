@@ -23,6 +23,7 @@ export class CommandModule {
     Object.assign(this, { agc, scenario: init.scenario, bench: !!init.bench, t: 0, acc: 0, r: init.r, v: init.v, body: init.body, w: init.w || [0, 0, 0],
       moonRadius: init.moonRadius || 1737400, rcs: init.rcs ?? 500, dry: init.dry ?? 16200, accel: [0, 0, 0], thrust: 0, landed: false, mode: init.mode || 'auto' });
     this.imu = new IMU(agc, { pipa: init.pipa ?? 0.0585, bias: init.pipaBias, scale: init.pipaScale });
+    this.fired = 0;
     this.jetMask = 0; this.jetSince = 0; this.jetOn = new Float64Array(16); this.jetLevel = new Float64Array(16);
     this.rhc = [0, 0, 0];
     agc.onChannel = (c, v) => this.channel(c, v);
@@ -63,7 +64,7 @@ export class CommandModule {
       for (let i = 0; i < 16; i++) {
         const k = this.rcs > 0 ? Math.min(1, this.jetOn[i] / cyc) : 0;
         this.jetLevel[i] = k; this.jetOn[i] = 0;
-        if (k) { T = add(T, mulS(JETS[i][1], k)); F = add(F, mulS(JETS[i][2], k)); used += k; }
+        if (k) { this.fired |= 1 << i; T = add(T, mulS(JETS[i][1], k)); F = add(F, mulS(JETS[i][2], k)); used += k; }
       }
       this.rcs = Math.max(0, this.rcs - used * FLOW * dt);
       const I = [27000, 77000, 85000], h = I.map((v, i) => v * this.w[i]), n = sub(T, cross(this.w, h));

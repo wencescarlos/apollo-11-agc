@@ -17,6 +17,7 @@ El ordenador no está imitado: es un emulador de la CPU que ejecuta la memoria d
 | DSKY | Pantalla, luces y teclado completos, con explicación en español de cada dato |
 | Módulo lunar | Plataforma inercial, acelerómetros, motores de descenso y ascenso, 16 propulsores RCS, radar de aterrizaje |
 | Módulo de mando | Órbita lunar, plataforma y propulsores bajo el autopiloto digital |
+| Sonido | Motor, propulsores, teclas, relés, alarma y tonos Quindar, sintetizados en el navegador |
 | Código | 60.000 líneas del fuente original de cada nave, sincronizadas con la ejecución, con búsqueda y paso a paso |
 | Telemetría | El enlace descendente que recibía Houston, descodificado |
 | Referencia | Verbos, nombres, programas, alarmas e instrucciones; se teclean con un toque |
