@@ -98,6 +98,22 @@ En P64, los toques de palanca entran por el canal 31 y los atienden las rutinas 
 
 `public/js/sim/rover.js` conduce sobre el relieve medido en Hadley, Descartes y Taurus-Littrow. Velocidad, radio de giro (3,1 m) y pendientes siguen los datos publicados del LRV; el agarre, la suspensión, los baches de centímetros y la batería son aproximados. En Descartes el relieve es más basto (125 a 250 m) y los puntos de Stone Mountain y North Ray son aproximados.
 
+## Maniobras a mano
+
+`public/js/sim/stunts.js` y `public/js/ui/acts.js`. Enlaces `#m1` a `#m7`.
+
+| Maniobra | Qué se simula | En la prueba automática |
+|---|---|---|
+| Reentrada | Alabeo de la cápsula con sustentación real; la aguja es `ROLLC`, de Comanche 055 | Siguiendo la aguja, a unos 3 km; siempre hacia arriba, rebota; siempre hacia abajo, más de 20 g |
+| Apolo 13, 105:18 | Las dos naves acopladas como un cuerpo, propulsores sin amortiguar y motor descentrado, con el ordenador apagado | 14 s a menos de 1° |
+| Persecución | CSI, CDH, TPI, dos correcciones y frenado, con gravedad central y las dos órbitas integradas | Unos 32 m/s y 3 h 20 min (en 1969, 3 h 23 min) |
+| A pie | Gravedad lunar, poca tracción y huellas | |
+| Golf | Parábola en el vacío, botes en el polvo | 7,7 m/s a 45° dan 37 m, el segundo golpe de Shepard |
+| SCE a AUX | Rayos a los 36,5 y 52 s y tablero simplificado | |
+| Salida de la Tierra | Órbita a 110 km, objetivos de 80 y 250 mm | |
+
+Los puntos de partida se crean con `node tools/make-acts.js`, y `node test/stunts.js` los comprueba. El tablero del Apolo 12 y la relación entre el encendido y el ángulo de entrada del Apolo 13 son simplificaciones.
+
 ## Entrenamiento y desafíos
 
 Cinco lecciones y seis desafíos con nota, en `public/js/ui/goals.js`. No tocan ni el ordenador ni la física: solo miran. `node test/goals.js` los comprueba, junto con la puntería y el coche.
@@ -217,6 +233,7 @@ test/             Pruebas de misión y comparación con yaAGC
 - Ecuaciones del LVDC, datos de AS-506, memoria borrable inicial, orientación de la nave y modelo del radar de aterrizaje: [NASSP](https://github.com/orbiternassp/NASSP) (GPL-2.0-or-later).
 - Costas: [Natural Earth](https://www.naturalearthdata.com), dominio público.
 - Aerodinámica del módulo de mando: libro de datos del CSM, a través de NASSP.
+- Datos de las maniobras: *Apollo Flight Journal* y SP-4029 (NASA), y el análisis de Andy Saunders para la USGA (golf).
 - Gráficos 3D: [three.js](https://threejs.org) (MIT).
 - Tipografías: Jost y Courier Prime (SIL Open Font License).
 

@@ -292,6 +292,7 @@ export class LunarModule {
 
   /** Avanza el conjunto AGC + nave dt segundos, en pasos de 10 ms. */
   advance(seconds) {
+    if (this.pilot) { if (!this.dark && seconds < 0.2) { this.frac = (this.frac || 0) + seconds * MCT_PER_SECOND; const n = Math.floor(this.frac); this.frac -= n; this.agc.run(n); } this.pilot.step(seconds, this); this.t += seconds; return; }
     this.acc += seconds;
     const h = 0.01;
     while (this.acc >= h) {

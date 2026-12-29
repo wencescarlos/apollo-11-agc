@@ -17,7 +17,7 @@ const AERO = [[0, 0, 0.65], [30, 0.576, 0.62], [60, 0.652, 0.54], [90, 0.543, 0.
 const aero = (a) => { let i = 1; while (i < AERO.length - 1 && AERO[i][0] < a) i++; const p = AERO[i - 1], q = AERO[i], f = (a - p[0]) / (q[0] - p[0]); return [p[1] + f * (q[1] - p[1]), p[2] + f * (q[2] - p[2])]; };
 const S_CM = 12.02, clamp = (x, m) => max(-m, min(m, x));
 
-const KEEP = ['tank', 'phase', 'met', 'pole', 'prime', 'sun', 'moon', 'epoch', 'stack', 'sps', 'smrcs', 'cmrcs', 's1', 's2', 's4', 'lm', 'les', 'inter', 'engines', 'out', 'ignT', 'marks', 'marksT', 'steer', 'target', 'gimbal', 'gcmd', 'trim', 'chute', 'fail', 'abortT', 'fixed', 'peakG', 'aim', 'dvGain', 'lframe', 'docked', 'dockT', 'extracted', 'padr', 'padt', 'at', 'dropped', 'soft', 'splash', 'landed', 'destroyed', 'dead', 'maxQ', 'spsOn', 'throttle', 'thc', 'lem', 'heat', 'alphaTrim', 'uzTrim', 'ullage', 'tliT', 'plane', 'gload', 'ended', 'tower', 'burnDone', 'held', 'homing', 'refArea', 'holdDown', 'ship', 'veh', 'flight'];
+const KEEP = ['tank', 'phase', 'met', 'pole', 'prime', 'sun', 'moon', 'epoch', 'stack', 'sps', 'smrcs', 'cmrcs', 's1', 's2', 's4', 'lm', 'les', 'inter', 'engines', 'out', 'ignT', 'marks', 'marksT', 'steer', 'target', 'gimbal', 'gcmd', 'trim', 'chute', 'fail', 'abortT', 'fixed', 'peakG', 'aim', 'dvGain', 'lframe', 'docked', 'dockT', 'extracted', 'padr', 'padt', 'at', 'dropped', 'soft', 'splash', 'landed', 'destroyed', 'dead', 'maxQ', 'spsOn', 'throttle', 'thc', 'lem', 'heat', 'alphaTrim', 'uzTrim', 'ullage', 'tliT', 'plane', 'gload', 'ended', 'tower', 'burnDone', 'held', 'homing', 'refArea', 'holdDown', 'ship', 'veh', 'flight', 'scs', 'track'];
 
 /** Apolo 13: cronología oficial del accidente, en segundos desde la explosión (55:54:53). Presiones en psi y tensiones en voltios. */
 export const BANG = 55 * 3600 + 54 * 60 + 53;
@@ -209,7 +209,9 @@ export class Apollo extends CommandModule {
       al[1] += -k * back * (air[2] - uz) * -1 * (ca < 0 ? 1 : -1) - d * this.w[1] * 0.35; al[2] += -k * back * air[1] * (ca < 0 ? 1 : -1) - d * this.w[2] * 0.35;
       if (this.abortT != null && ca > -0.5) { const c = cross(b[0], mulS(va, -1 / (V || 1))), e = mv(b, c); al[1] += e[1] * 1.2 - this.w[1]; al[2] += e[2] * 1.2 - this.w[2]; }
     }
-    if (this.cmrcs > 0 && !this.chute && !this.fail.roll) for (let i = 0; i < 12; i++) { const j = this.jetLevel[i]; if (j) { for (let n = 0; n < 3; n++) al[n] += CMJ[i][n] * j; this.cmrcs = max(0, this.cmrcs - 0.16 * j * dt); } }
+    if (this.scs && this.cmrcs > 0 && !this.chute) { // SC CONT en SCS: la palanca pide hasta 20 grados por segundo de alabeo y la electrónica amortigua lo demás
+      const want = [-this.scs.stick * 20 * RAD, 0, 0]; for (let n = 0; n < 3; n++) { const e = want[n] - this.w[n]; if (abs(e) > (n ? 3 : 1) * RAD) { al[n] += Math.sign(e) * 9.1 * RAD * min(1, abs(e) / (2 * RAD)); this.cmrcs = max(0, this.cmrcs - 0.32 * dt * min(1, abs(e) / (2 * RAD))); this.fired |= 1 << (n ? 2 * n - 2 : 8) + (e < 0 ? 1 : 0); } }
+    } else if (this.cmrcs > 0 && !this.chute && !this.fail.roll) for (let i = 0; i < 12; i++) { const j = this.jetLevel[i]; if (j) { for (let n = 0; n < 3; n++) al[n] += CMJ[i][n] * j; this.cmrcs = max(0, this.cmrcs - 0.16 * j * dt); } }
     // paracaídas
     if (!this.les && h < 7300 && dot(va, up) < 0 && !this.chute && this.phase !== 'none') { this.chute = { t: this.t, drogue: 0, main: 0 }; this.mark('drogue', 'Paracaídas de frenado'); }
     if (this.chute && !this.fail.chutes) {
@@ -226,7 +228,30 @@ export class Apollo extends CommandModule {
     if (this.gload > 26) { this.destroyed = true; this.touchdown = { t: this.t, vs: -V }; }
     if (h <= 0) { this.landed = true; this.thrust = 0; const vs = dot(va, up); this.touchdown = { t: this.t, vs, hs: sqrt(max(0, V * V - vs * vs)) }; this.splash = this.geo(); this.mark('splash', 'Amerizaje'); if (vs < -16) this.destroyed = true; else { this.ended = this.met; this.fixedSea = true; this.chute = { cut: true }; } }
   }
+  /** Fuerzas del aire en la actitud de equilibrio: resistencia y sustentación por unidad de presión dinámica, en metros cuadrados. */
+  get trimAero() { const uz = this.uzTrim ?? 0.33, a = 180 - Math.asin(uz) / RAD, [CN, CA] = aero(a), ca = -sqrt(1 - uz * uz); return { D: S_CM * (CA * ca + CN * uz), L: S_CM * abs(-CA * uz + CN * ca) }; }
+  /** Alabeo de la sustentación: 0 grados hacia arriba, 90 a la derecha, 180 hacia abajo. */
+  get bank() {
+    const f = unit(this.groundAir()), up = unit(this.r), z = this.body[2], uz = dot(z, f), l = sub(z, mulS(f, uz)), rt = unit(cross(f, up)), u = cross(rt, f);
+    return atan2(dot(l, rt), dot(l, u));
+  }
+  /** Dónde caería la cápsula si mantuviera este alabeo: kilómetros de más y a la derecha del blanco, y pico de g. */
+  forecast(bank = this.bank) {
+    let r = this.r, v = this.v, t = this.t, low = 1e9, peak = 0; const { D, L } = this.trimAero, m = this.totalMass, w = mulS(this.pole, OMEGA_EARTH), r0 = this.r;
+    for (let i = 0; i < 1100; i++) {
+      const h = altitude(r, this.pole); low = min(low, h); if (h < 7300) break; if (h > 125000 && low < 118000 && dot(v, r) > 0) return { skip: true, peak };
+      const dt = h > 100000 ? 2 : 1, acc = (r, v) => { const va = sub(v, cross(w, r)), V = len(va), f = mulS(va, 1 / V), rt = unit(cross(f, r)), u = cross(rt, f), q = 0.5 * density(altitude(r, this.pole)) * V * V / m, a = add(mulS(f, -q * D), mulS(add(mulS(u, cos(bank)), mulS(rt, sin(bank))), q * L)); peak = max(peak, len(a) / G0); return add(a, this.g(r)); };
+      const a = acc(r, v), vm = add(v, mulS(a, dt / 2)), rm = add(r, mulS(v, dt / 2)), b = acc(rm, vm); r = add(r, mulS(vm, dt)); v = add(v, mulS(b, dt)); t += dt;
+    }
+    return { ...this.miss(r, t, r0), peak };
+  }
+  /** Distancia de un punto al blanco, a lo largo del camino y a la derecha, en kilómetros. */
+  miss(r = this.r, t = this.t, from = this.r) {
+    const A = geo(r, this.pole, this.prime, t), B = geo(from, this.pole, this.prime, this.t), k = 111.2, c = cos(this.aim[0] * RAD), wr = (x) => ((x + 540) % 360) - 180, y = (A[0] - this.aim[0]) * k, x = wr(A[1] - this.aim[1]) * k * c, hy = (this.aim[0] - B[0]) * k, hx = wr(this.aim[1] - B[1]) * k * c, H = hypot(hx, hy) || 1, a = H < 30 && this.track ? this.track : (this.track = [hx / H, hy / H]);
+    return { long: x * a[0] + y * a[1], right: x * a[1] - y * a[0], km: hypot(x, y) };
+  }
   advance(s) {
+    if (this.pilot) { if (s < 0.2) { this.frac = (this.frac || 0) + s * MCT_PER_SECOND; const n = Math.floor(this.frac); this.frac -= n; this.agc.run(n); } this.pilot.step(s, this); this.t += s; this.met += s; return; }
     if (this.landed && !this.destroyed) { // flotando: la mar, y el ordenador sigue en marcha
       this.t += s; this.met += s; { const th = mulS(this.pole, OMEGA_EARTH * s), R = len(this.r); this.body = rotateBasis(this.body, mv(this.body, th)); this.r = mulS(unit(add(this.r, cross(th, this.r))), R); } // gira con la Tierra
       this.v = mulS(cross(this.pole, this.r), OMEGA_EARTH); this.frac = (this.frac || 0) + s * MCT_PER_SECOND; const n = Math.floor(this.frac); this.frac -= n; this.agc.run(n);

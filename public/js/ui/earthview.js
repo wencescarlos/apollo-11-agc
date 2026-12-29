@@ -38,6 +38,8 @@ void main(){ vec4 e=uInv*vec4(q,1.,1.); vec3 d=normalize(uCam*(e.xyz/e.w)); floa
   col=1.-exp(-col*1.25*uExp); float gr=fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.2)))*43758.5)-.5; gl_FragColor=vec4(pow(max(col,0.),vec3(.82))+gr*.008,1.); }`;
 
 // ---- Mapas ------------------------------------------------------------------------------------
+/** Mapa del mundo, para la Tierra vista desde la Luna. */
+let world; export const worldMap = () => (world ??= fetch('data/earth.json').then((x) => x.json()).then((d) => flip(paint(2048, 1024, [-180, -90, 180, 90], unpack(d.world, d.k)))));
 function unpack(list, k) { return list.map((r) => { let x = 0, y = 0; const o = []; for (let i = 0; i < r.length; i += 2) { x += r[i]; y += r[i + 1]; o.push([x / k, y / k]); } return o; }); }
 function paint(w, h, box4, sets, detail) {
   const [x0, y0, x1, y1] = box4, X = (l) => (l - x0) / (x1 - x0) * w, Y = (l) => (y1 - l) / (y1 - y0) * h;
