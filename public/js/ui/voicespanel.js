@@ -7,14 +7,16 @@ export function voicesPanel(root) {
   return { show: () => { const f = app.craft?.flight || 11; if (!panel || f !== flight) { flight = f; root.replaceChildren(); panel = fill(root); } panel.show(); } };
 }
 function fill(root) {
+  const mot = el('input', { type: 'checkbox', onchange: () => { app.sound.hush(); mot.checked = app.sound.motors; } });
   const on = el('input', { type: 'checkbox', onchange: () => { app.voices.toggle(); on.checked = app.voices.on; } }), group = (t, ...k) => el('section', { class: 'group' }, el('h3', {}, t), ...k);
   const play = (id) => { if (!app.sound.on) document.querySelector('#snd').click(); app.voices.solo(id); }, tone = (eagle) => { if (!app.sound.on) document.querySelector('#snd').click(); app.sound.unlock(); app.sound.master(eagle, true); setTimeout(() => app.sound.master(eagle, false), 3000); };
   const item = (v) => el('li', {}, el('span', {}, el('strong', { lang: 'en' }, v[4]), el('span', {}, v[5]), el('small', {}, `${v[3]}, ${Math.round(v[1])} s`)), el('button', { class: 'btn small', 'aria-label': 'Escuchar: ' + v[4].slice(0, 60), onclick: () => play(v[0]) }, 'Oír'));
   root.append(el('p', { class: 'note' }, 'Grabaciones originales de la NASA. Suenan solas a velocidad 1×, cuando en tu vuelo ocurre lo mismo que ocurrió entonces: las alarmas, solo si tu ordenador las da; los avisos de combustible, solo si te queda ese combustible.'),
-    el('label', { class: 'switch', style: 'margin:.6rem 0 1.4rem' }, on, el('span'), 'Voces originales durante el vuelo'),
+    el('label', { class: 'switch', style: 'margin:.6rem 0 .8rem' }, on, el('span'), 'Voces originales durante el vuelo'),
+    el('label', { class: 'switch', style: 'margin:0 0 1.4rem' }, mot, el('span'), 'Ruido de motores y propulsores'),
     ...[...new Set(VOICES.map((v) => v[6]).filter(Boolean))].sort((a, b) => (b === app.craft?.flight) - (a === app.craft?.flight) || a - b).map((n) => ['Apolo ' + n, n]).map(([t, n]) => { const g = group(t, el('ul', { class: 'voz' }, ...VOICES.filter((v) => v[6] === n).map(item))); return g; }), el('h2', { class: 'once' }, 'Apolo 11'),
     ...GROUPS.map(([t, f]) => group(t, el('ul', { class: 'voz' }, ...VOICES.filter((v) => !v[6] && f(v)).map(item)))),
     group('Alarma maestra', el('ul', { class: 'voz' }, el('li', {}, el('span', {}, el('strong', {}, 'Columbia'), el('span', {}, 'Dos tonos, 750 y 2.000 Hz, que cambian 2,5 veces por segundo. Así lo describe el manual de la nave.')), el('button', { class: 'btn small', 'aria-label': 'Oír la alarma del Columbia', onclick: () => tone(false) }, 'Oír')), el('li', {}, el('span', {}, el('strong', {}, 'Eagle'), el('span', {}, 'Un tono fijo de 3.000 Hz.')), el('button', { class: 'btn small', 'aria-label': 'Oír la alarma del Eagle', onclick: () => tone(true) }, 'Oír')))),
     el('div', { class: 'prose' }, el('h2', {}, 'Lo que oirás y lo que no'), el('p', {}, 'La alarma maestra se reproduce aquí con sus frecuencias: no es una grabación. Suena cuando el ordenador se rearranca por un corte de corriente. Una 1202 solo encendía la luz PROG, según los esquemas, aunque Charlie Duke recordaba haber oído también la alarma.'), el('p', {}, '«Bingo» era el momento de posarse o abortar, con veinte segundos de combustible. Nadie llegó a decirlo: Armstrong se posó antes. Por eso aparece escrito, sin voz.'), el('p', {}, 'En algunas llamadas de altitud, la velocidad que oyes es la del Eagle de verdad, no la tuya. Faltan los diez segundos finales de la cuenta atrás, que no están en la colección.'), el('p', {}, 'Las recopiló el proyecto NASSP. Aquí solo están cortadas y con el volumen igualado.')));
-  return { show: () => { on.checked = app.voices.on; } };
+  return { show: () => { on.checked = app.voices.on; mot.checked = app.sound.motors; } };
 }

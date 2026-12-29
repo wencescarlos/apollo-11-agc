@@ -5,8 +5,8 @@
 const KEY = 'agc-sonido';
 export class Sound {
   constructor() {
-    this.on = true; this.jets = 0; this.lastRelay = 0; this.lastJet = 0;
-    try { this.on = localStorage.getItem(KEY) !== 'no'; } catch { /* sin almacenamiento */ }
+    this.on = true; this.motors = true; this.jets = 0; this.lastRelay = 0; this.lastJet = 0;
+    try { this.on = localStorage.getItem(KEY) !== 'no'; this.motors = localStorage.getItem('motores') !== 'no'; } catch { /* sin almacenamiento */ }
     // El navegador solo permite audio después de un gesto
     for (const e of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, () => this.unlock(), { passive: true });
     document.addEventListener('visibilitychange', () => { if (this.ctx) document.hidden ? this.ctx.suspend() : this.on && this.ctx.resume(); });
@@ -22,6 +22,8 @@ export class Sound {
     if (this.on) this.unlock(); else this.ctx?.suspend();
     return this.on;
   }
+  /** Ruido de motores y propulsores, aparte de las voces y las alarmas. */
+  hush() { this.motors = !this.motors; try { localStorage.setItem('motores', this.motors ? 'si' : 'no'); } catch { /* sin almacenamiento */ } }
   build() {
     const C = window.AudioContext || window.webkitAudioContext; const c = (this.ctx = new C());
     const comp = c.createDynamicsCompressor(); comp.connect(c.destination);
@@ -33,7 +35,7 @@ export class Sound {
       s.buffer = b; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0;
       s.connect(fl).connect(g).connect(this.out); s.start(0, Math.random() * 2); return { f: fl.frequency, g: g.gain };
     };
-    this.low = loop('lowpass', 90, 0.8); this.mid = loop('bandpass', 260, 0.6); this.fan = loop('bandpass', 420, 1.4);
+    this.low = loop('lowpass', 90, 0.8); this.mid = loop('bandpass', 260, 0.6);
   }
   get ready() { return this.on && this.ctx?.state === 'running'; }
   burst(type, freq, q, gain, len, at = 0) {
@@ -59,7 +61,7 @@ export class Sound {
   /** Una grabación original. El motor baja un poco mientras alguien habla. */
   voice(buf) {
     const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = buf; g.gain.value = 1.1; s.connect(g).connect(this.ctx.destination); s.start(); this.talking = true;
-    this.out.gain.setTargetAtTime(0.42, this.ctx.currentTime, 0.1); s.onended = () => { this.talking = false; this.out.gain.setTargetAtTime(0.8, this.ctx.currentTime, 0.4); }; return s;
+    this.out.gain.setTargetAtTime(0.22, this.ctx.currentTime, 0.1); s.onended = () => { this.talking = false; this.out.gain.setTargetAtTime(0.8, this.ctx.currentTime, 0.4); }; return s;
   }
   /** Alarma maestra. En la nave de mando, onda cuadrada de 750 y 2.000 Hz que cambia 2,5 veces por segundo; en el módulo lunar, 3.000 Hz fijos. Suena hasta que se pulsa la luz. */
   master(eagle, on) {
@@ -70,7 +72,7 @@ export class Sound {
   /** Impacto: el golpe llega por la estructura; después, nada. */
   crash() {
     if (!this.ready) return; const t = this.ctx.currentTime;
-    for (const l of [this.fan, this.low, this.mid]) { l.g.cancelScheduledValues(t); l.g.setTargetAtTime(0, t, 0.02); }
+    for (const l of [this.low, this.mid]) { l.g.cancelScheduledValues(t); l.g.setTargetAtTime(0, t, 0.02); }
     this.burst('lowpass', 70, 1.2, 3, 1.6); this.burst('lowpass', 500, 0.7, 1.4, 0.5); this.burst('bandpass', 1700, 0.7, 0.8, 0.28);
     for (let i = 0; i < 7; i++) this.burst('bandpass', 500 + Math.random() * 2400, 7, 0.55, 0.12, 0.05 + Math.random() * 0.45);
     this.burst('highpass', 2500, 0.5, 0.1, 1.5, 0.6);                            // la portadora, perdida
@@ -83,15 +85,16 @@ export class Sound {
   update(craft, paused) {
     if (!this.ready || craft.destroyed) return;
     if (craft.staged && this.wasStaged === false) this.bang(); this.wasStaged = !!craft.staged;
-    const t = this.ctx.currentTime, k = paused ? 0 : 1, set = (p, v, s = 0.12) => p.setTargetAtTime(v, t, s);
+    let k = paused ? 0 : 1; const run = k, t = this.ctx.currentTime, set = (p, v, s = 0.12) => p.setTargetAtTime(v, t, s);
     const big = craft.apollo && craft.thrust ? { S1: 1.5, S2: 0.75, S4: 0.6, CSM: 0.5, CM: 1.2 }[craft.stack] * Math.min(1, craft.throttle || 1) : 0, air = craft.apollo && craft.q ? Math.min(1.1, craft.q / 26000) * (craft.earth && !craft.landed ? 1 : 0) : 0;
-    const th = craft.apollo ? Math.max(big, air * 0.7) : craft.stage ? Math.min(1, craft.thrust / (craft.staged ? 22000 : 43904)) : 0;
-    set(this.fan.g, 0.018 * k, 0.4);
-    set(this.low.g, k * (th ? 0.25 + 0.85 * th : 0)); set(this.low.f, 70 + (craft.apollo ? 45 : 80) * th);
-    set(this.mid.g, k * 0.34 * th);
+    const th = craft.apollo ? Math.max(big, air > 0.02 ? air * 0.7 : 0) : craft.stage && !(craft.landed && !craft.staged) ? Math.min(1, craft.thrust / (craft.staged ? 22000 : 43904)) : 0;
+    // Solo suena lo que empuja: con el motor parado, silencio. Entre medias sube poco a poco, sin umbral
+    k *= this.motors ? Math.min(1, th / 0.08) : 0;
+    set(this.low.g, k * (0.2 + 0.7 * th)); set(this.low.f, 70 + (craft.apollo ? 45 : 80) * th);
+    set(this.mid.g, k * 0.28 * th);
     const fired = craft.fired || 0;
     const fresh = fired & ~this.jets; this.jets = fired;
     const now = performance.now();
-    if (k && fresh && now - this.lastJet > 60 && !craft.landed) { this.lastJet = now; this.burst('lowpass', 210, 1.5, 0.55, 0.11); this.burst('bandpass', 900, 0.8, 0.09, 0.07); }
+    if (run && this.motors && fresh && now - this.lastJet > 60 && !craft.landed) { this.lastJet = now; this.burst('lowpass', 210, 1.5, 0.55, 0.11); this.burst('bandpass', 900, 0.8, 0.09, 0.07); }
   }
 }

@@ -367,7 +367,7 @@ const mark = (id, n) => { const old = best[id]; if (old === undefined || n > old
 const badges = () => { for (const b of document.querySelectorAll('#mlist .mi[data-id]')) { const v = best[b.dataset.id]; let s = b.querySelector('.hecho'); if (v === undefined) { s?.remove(); continue; } if (!s) b.prepend(s = el('i', { class: 'hecho' })); s.textContent = v ? 'Tu mejor nota: ' + num(v, 1) : 'Completada'; } };
 /** Los primeros pasos, con la voz de aquel día si la hay. */
 function goOut(c) {
-  $('#result').hidden = true; clearTimeout(app.nextT); view.eva = true; view.mode = 'auto'; $('#cam').textContent = 'Vista: automática'; view.touched = true; view.zoom = 1.05; const f = c.body[2], up = unit(c.r), n = unit([-(up[1] * up[0]), 1 - up[1] * up[1], -(up[1] * up[2])]), a = [n[1] * up[2] - n[2] * up[1], n[2] * up[0] - n[0] * up[2], n[0] * up[1] - n[1] * up[0]].map((x) => -x);
+  c.stopped = true; c.arm(false); $('#result').hidden = true; clearTimeout(app.nextT); view.eva = true; view.mode = 'auto'; $('#cam').textContent = 'Vista: automática'; view.touched = true; view.zoom = 1.05; const f = c.body[2], up = unit(c.r), n = unit([-(up[1] * up[0]), 1 - up[1] * up[1], -(up[1] * up[2])]), a = [n[1] * up[2] - n[2] * up[1], n[2] * up[0] - n[0] * up[2], n[0] * up[1] - n[1] * up[0]].map((x) => -x);
   view.az = Math.atan2(dot(f, n), dot(f, a)) + 2.25; view.el = 0.13; if (!app.speed) setSpeed(1); wake(); const F = c.flight || 11, id = { 11: 'paso', 14: 'a14paso', 15: 'a15paso' }[F]; if (id && sound.on) setTimeout(() => voices.solo(id), 900);
   banner(`${F === 13 ? 'Lovell y Haise' : F === 11 ? 'Armstrong y Aldrin' : FLIGHTS[F].crew[0] + ' y ' + FLIGHTS[F].crew[2]} en la superficie`);
 }
