@@ -2,6 +2,7 @@ import * as T from '../../vendor/three.module.min.js';
 import { OMEGA, MU_MOON } from '../sim/lm.js';
 import { rotateBasis, tmv, unit, dot, cross, mulS, add, sub, len } from '../sim/math.js';
 import { View } from './view.js';
+import { EarthView, reticle } from './earthview.js';
 
 /*
  * Escena en 3D. El origen es el centro de masas de la nave; el eje Y apunta hacia arriba,
@@ -54,14 +55,14 @@ function groundGeo() {
 }
 
 // ---- Texturas dibujadas -----------------------------------------------------------------------
-function canvasTex(w, h, f, srgb) { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; }
+export function canvasTex(w, h, f, srgb) { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; }
 const crinkle = () => canvasTex(256, 256, (g, w) => { g.fillStyle = '#808080'; g.fillRect(0, 0, w, w); for (let i = 0; i < 420; i++) { const x = rnd() * w, y = rnd() * w, r = 8 + rnd() * 30, v = 70 + rnd() * 130 | 0; for (const ox of [0, -w]) for (const oy of [0, -w]) { g.fillStyle = `rgba(${v},${v},${v},.55)`; g.beginPath(); for (let k = 0; k < 3; k++) { const a = i + k * 2.1; g.lineTo(x + ox + cos(a) * r, y + oy + sin(a) * r * 0.7); } g.fill(); } } });
 const panels = () => canvasTex(256, 256, (g, w) => { g.fillStyle = '#b4b4b4'; g.fillRect(0, 0, w, w); g.strokeStyle = '#4a4a4a'; g.lineWidth = 2; for (let i = 0; i < 9; i++) { const v = 165 + rnd() * 50 | 0; g.fillStyle = `rgb(${v},${v},${v})`; const x = (rnd() * 4 | 0) * 64, y = (rnd() * 4 | 0) * 64, a = 64 * (1 + (rnd() * 2 | 0)), b = 64 * (1 + (rnd() * 2 | 0)); g.fillRect(x, y, a, b); g.strokeRect(x, y, a, b); } g.fillStyle = '#555'; for (let i = 0; i < 256; i += 8) for (const k of [3, 67, 131, 195]) { g.fillRect(i, k, 2, 2); g.fillRect(k, i, 2, 2); } });
 const earthTex = () => canvasTex(512, 256, (g, w, h) => { g.fillStyle = '#1c4f9c'; g.fillRect(0, 0, w, h); const blob = (n, c, sx, sy, r) => { for (let i = 0; i < n; i++) { g.fillStyle = c; g.beginPath(); g.ellipse(sx + (rnd() - 0.5) * r * 2, sy + (rnd() - 0.5) * r, 6 + rnd() * 20, 4 + rnd() * 12, rnd() * 3, 0, 7); g.fill(); } }; blob(40, '#8a7442', 130, 110, 50); blob(26, '#5f7a45', 330, 120, 45); blob(30, '#9b8350', 400, 80, 40); g.fillStyle = '#f4f8ff'; g.fillRect(0, 0, w, 14); g.fillRect(0, h - 20, w, 20); for (let i = 0; i < 150; i++) { g.fillStyle = `rgba(255,255,255,${0.15 + rnd() * 0.45})`; g.beginPath(); g.ellipse(rnd() * w, rnd() * h, 10 + rnd() * 50, 2 + rnd() * 7, (rnd() - 0.5) * 0.9, 0, 7); g.fill(); } }, true);
 const softTex = () => canvasTex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,.42)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
 
 // ---- Construcción de modelos, agrupando por material -------------------------------------------
-class Kit {
+export class Kit {
   constructor() { this.b = new Map(); }
   add(mat, geo, pos = [0, 0, 0], rot = [0, 0, 0], scl = [1, 1, 1]) {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -83,9 +84,9 @@ class Kit {
     return out;
   }
 }
-const box = (x, y, z) => new T.BoxGeometry(x, y, z), cyl = (a, b, h, n = 20, open = false) => new T.CylinderGeometry(a, b, h, n, 1, open), ball = (r, a = 18, b = 12) => new T.SphereGeometry(r, a, b);
+export const box = (x, y, z) => new T.BoxGeometry(x, y, z), cyl = (a, b, h, n = 20, open = false) => new T.CylinderGeometry(a, b, h, n, 1, open), ball = (r, a = 18, b = 12) => new T.SphereGeometry(r, a, b);
 const poly = (pts, z0, z1) => { const s = new T.Shape(pts.map((p) => new T.Vector2(...p))); const g = new T.ExtrudeGeometry(s, { depth: z1 - z0, bevelEnabled: false }); g.translate(0, 0, z0); return g; };
-const lathe = (p, n = 28) => new T.LatheGeometry(p.map((q) => new T.Vector2(...q)), n);
+export const lathe = (p, n = 28) => new T.LatheGeometry(p.map((q) => new T.Vector2(...q)), n);
 
 function materials(env) {
   const cr = crinkle(), pn = panels(), S = (o) => new T.MeshStandardMaterial({ envMap: env, envMapIntensity: 0.9, ...o });
@@ -103,12 +104,13 @@ function materials(env) {
   };
 }
 const QZ = 1.68;
-function descentStage(M) {
+export function descentStage(M, legs = true) {
   const k = new Kit(), oct = 2.12;
   k.add(M.gold, new T.CylinderGeometry(oct, oct, 1.55, 8, 3), [0, -0.92, 0], [0, PI / 8, 0]);
   for (let i = 0; i < 8; i++) { const a = i * PI / 4, r = oct * cos(PI / 8) + 0.02; k.add(i % 2 ? M.amber : M.black, box(i % 2 ? 1.25 : 1.45, i % 2 ? 1.2 : 0.62, 0.05), [r * sin(a), i % 2 ? -0.9 : -0.5, r * cos(a)], [0, a, 0]); }
   k.add(M.black, cyl(2.0, 2.0, 0.06, 8), [0, -0.12, 0], [0, PI / 8, 0]).add(M.black, cyl(1.9, 1.2, 0.25, 8), [0, -1.8, 0], [0, PI / 8, 0]);
   k.add(M.bell, lathe([[0.18, 0], [0.24, -0.15], [0.42, -0.45], [0.6, -0.8], [0.74, -1.15]]), [0, -1.7, 0]);
+  if (!legs) return k.build();
   for (let i = 0; i < 4; i++) {
     const a = i * PI / 2, s = sin(a), c = cos(a), P = (r, y, t = 0) => [r * s + t * c, y, r * c - t * s];
     k.rod(M.gold, P(1.95, -0.25), P(3.95, -2.3), 0.12, 10).rod(M.alu, P(3.7, -2.05), P(4.2, -2.86), 0.075, 8);
@@ -121,7 +123,7 @@ function descentStage(M) {
   for (const x of [-0.22, 0.22]) k.rod(M.alu, [x, -0.35, -2.45], [x, -2.05, -3.95], 0.02, 4); for (let i = 0; i < 8; i++) { const t = i / 8; k.rod(M.alu, [-0.22, -0.4 - t * 1.6, -2.5 - t * 1.42], [0.22, -0.4 - t * 1.6, -2.5 - t * 1.42], 0.016, 4); }
   return k.build();
 }
-function ascentStage(M) {
+export function ascentStage(M) {
   const k = new Kit();
   k.add(M.alu, cyl(1.17, 1.17, 1.15, 22), [0, 1.05, -0.62], [PI / 2, 0, 0]);                       // cabina cilíndrica
   const face = [[-1.12, 0.55], [-0.95, 1.5], [-0.35, 2.12], [0.35, 2.12], [0.95, 1.5], [1.12, 0.55], [0.72, 0.02], [-0.72, 0.02]];
@@ -147,7 +149,7 @@ function ascentStage(M) {
   }
   return k.build();
 }
-function csmModel(M) {
+export function csmModel(M) {
   const k = new Kit(); // morro hacia +Y
   k.add(M.chrome, cyl(1.95, 1.95, 7.4, 48), [0, 0, 0]).add(M.white, cyl(1.96, 1.96, 1.5, 48, true), [0, -2.4, 0]).add(M.dark, cyl(1.97, 1.97, 0.12, 48), [0, 3.66, 0]).add(M.dark, cyl(1.8, 1.95, 0.2, 48), [0, -3.78, 0]);
   k.add(M.chrome, lathe([[1.93, 3.75], [1.95, 3.9], [0.42, 6.75], [0.4, 7.1], [0.001, 7.12]], 48), [0, 0, 0]).add(M.alu, cyl(0.3, 0.38, 0.35, 20), [0, 7.25, 0]).rod(M.alu, [0, 7.3, 0], [0, 7.75, 0], 0.06);
@@ -162,7 +164,7 @@ function csmModel(M) {
 const plumeMat = (c) => new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { k: { value: 0 }, t: { value: 0 }, c: { value: new T.Color(c) } },
   vertexShader: 'varying float y; varying vec3 n,v; void main(){ y=uv.y; vec4 p=modelViewMatrix*vec4(position,1.); n=normalize(normalMatrix*normal); v=normalize(-p.xyz); gl_Position=projectionMatrix*p; }',
   fragmentShader: 'uniform float k,t; uniform vec3 c; varying float y; varying vec3 n,v; void main(){ float f=pow(abs(dot(normalize(n),v)),1.6); float s=pow(y,2.6); float w=.88+.12*sin(y*46.+t*41.); gl_FragColor=vec4(c*(1.+2.2*pow(y,9.)),f*s*w*k); }' });
-const plume = (r0, r1, h, c) => { const g = new T.CylinderGeometry(r0, r1, h, 24, 1, true); g.translate(0, -h / 2, 0); const m = new T.Mesh(g, plumeMat(c)); m.renderOrder = 6; return m; };
+export const plume = (r0, r1, h, c) => { const g = new T.CylinderGeometry(r0, r1, h, 24, 1, true); g.translate(0, -h / 2, 0); const m = new T.Mesh(g, plumeMat(c)); m.renderOrder = 6; return m; };
 
 /** Nube balística: cada mota sigue su parábola y se posa. Sin aire no hay humo que flote. */
 class Burst {
@@ -240,13 +242,14 @@ export class View3D {
     const w = this.c.clientWidth, h = this.c.clientHeight; this.o.fit(); this.w = w; this.h = h;
     if (this.lw !== w || this.lh !== h || this.lp !== this.pr) { this.lw = w; this.lh = h; this.lp = this.pr; this.r.setPixelRatio(this.pr); this.r.setSize(w, h, false); }
   }
-  reset() { this.last = null; this.hitT = null; this.baseS = null; this.gcam = null; this.foil.m.visible = this.ejecta.m.visible = false; this.glow = null; this.zoom = 1; }
+  reset() { this.last = null; this.hitT = null; this.baseS = null; this.gcam = null; this.foil.m.visible = this.ejecta.m.visible = false; this.glow = null; this.zoom = 1; this.earth?.reset(); }
 
   draw(craft) {
     this.fit(); const o = this.o, bench = !!craft.bench; this.c.style.visibility = bench ? 'hidden' : 'visible';
     o.g.clearRect(0, 0, this.w, this.h); o.prog = this.prog; o.lpd = this.lpd;
     if (bench) { o.core(craft); return; }
-    const t = craft.t, R = craft.moonRadius, r = craft.r, u = unit(r), alt = len(r) - R, csm = craft.scenario === 'csm', G = MU_MOON / (R * R) * (craft.fail?.gravity || 1);
+    if (craft.apollo && craft.earth) { this.earth ??= new EarthView(this); this.earth.manual = this.manual; this.earth.draw(craft, this); return; }
+    const t = craft.t, R = craft.moonRadius, r = craft.r, u = unit(r), alt = len(r) - R, csm = !craft.stage, G = MU_MOON / (R * R) * (craft.fail?.gravity || 1);
     const a = unit(cross([0, 1, 0], u)).map((x) => -x), n = cross(a, u), loc = (v) => [dot(v, u), dot(v, n), dot(v, a)], B = craft.body.map(loc);
     const s = tmv(rotateBasis([[1, 0, 0], [0, 1, 0], [0, 0, 1]], mulS(OMEGA, -t)), u), gz = R * Math.atan2(s[2], s[0]), gy = R * Math.asin(s[1]);
     const dt = this.last === null || this.last === undefined ? 0 : max(0, t - this.last); this.last = t; const wall = performance.now() / 1000;
@@ -254,7 +257,7 @@ export class View3D {
 
     // nave
     const ship = csm ? this.csm : this.lm, tq = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(V(B[1]), V(B[0]), V(B[2]).negate()));
-    this.csm.visible = csm; this.lm.visible = !csm; ship.quaternion.copy(tq); ship.position.set(0, 0, 0);
+    this.csm.visible = csm && !craft.destroyed; this.lm.visible = !csm; this.extras(craft, csm, loc, r); ship.quaternion.copy(tq); ship.position.set(0, 0, 0);
     const dead = !!craft.destroyed, crashT = dead ? t - craft.touchdown.t : -1;
     this.desc.visible = !craft.staged; this.asc.visible = true; this.asc.position.y = craft.staged ? 0 : 0;
     if (craft.damaged && !dead) { ship.rotateZ(0.2); ship.rotateX(0.07); ship.position.y -= 0.75; }
@@ -274,7 +277,7 @@ export class View3D {
     this.rockField(gy, gz, gnd, camInfo.window ? 0 : 1, alt);
     // sombras planas sobre el terreno
     const show = !csm && alt < 900; this.project(this.shD, this.desc, gnd, show && !craft.staged && !dead); this.project(this.shA, this.asc, gnd, show && !dead); this.project(this.shB, this.base, gnd, this.base.visible && this.base.position.y - gnd < 900);
-    this.lm.visible = !csm && !dead && !camInfo.window; if (csm) this.csm.visible = true;
+    this.lm.visible = !csm && !dead && !camInfo.window; if (csm) this.csm.visible = !camInfo.window && !dead;
     // polvo levantado por el chorro
     const dk = th && !craft.landed && low < 32 ? (1 - low / 32) ** 1.3 * min(1, 0.35 + k * 1.6) : max(0, (this.dk || 0) - dt * 1.2); this.dk = dk;
     if (crashT >= 0) this.dk = 0;
@@ -282,10 +285,17 @@ export class View3D {
     this.fire.intensity = th && !dead ? 30 * k + 6 : 0; this.fire.position.copy(new T.Vector3(0, -3.4, 0).applyQuaternion(tq));
     this.effects(craft, crashT, gnd, gy, gz, G);
     this.r.render(this.s, this.cam);
-    if (camInfo.window) { o.w = this.w; o.h = this.h; o.f = camInfo.f; o.frame(); }
+    if (camInfo.coas) reticle(o.g, this.w, this.h, craft.probe()); else if (camInfo.window) { o.w = this.w; o.h = this.h; o.f = camInfo.f; o.frame(); }
     if (dead && crashT > 0.25) this.noise(crashT);
   }
 
+  /** Lo que acompaña al Columbia: motor principal, módulo lunar acoplado y el Eagle como blanco. */
+  extras(c, csm, loc, r) {
+    if (!csm) { if (this.xt) this.xt.visible = this.xl.visible = this.sps.visible = false; return; }
+    if (!this.sps) { this.sps = plume(1.2, 8, 34, 0xffd2a8); this.sps.position.y = -6.7; this.csm.add(this.sps); this.xl = new T.Group(); this.xl.add(descentStage(this.M), ascentStage(this.M)); this.xl.rotation.x = PI; this.xl.position.y = 10.25; this.csm.add(this.xl); this.xt = new T.Group(); this.xt.add(ascentStage(this.M)); this.s.add(this.xt); }
+    const k = c.throttle || 0; this.sps.visible = k > 0.01; this.sps.material.uniforms.k.value = k * 0.5 * (0.92 + 0.08 * Math.random()); this.sps.material.uniforms.t.value = performance.now() / 1000; this.xl.visible = !!c.lem;
+    const g = c.target; this.xt.visible = g?.kind === 'lm'; if (this.xt.visible) { const m = g.body.map(loc), d = loc(sub(g.r, r)); this.xt.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(V(m[1]), V(m[0]), V(m[2]).negate())); this.xt.position.copy(V(d)); }
+  }
   project(sh, src, y, on) {
     sh.visible = on; if (!on) return; src.updateWorldMatrix(true, true); const a = L3.x / L3.y, b = L3.z / L3.y;
     const P = new T.Matrix4().set(1, -a, 0, a * y, 0, 0, 0, y + 0.01, 0, -b, 1, b * y, 0, 0, 0, 1);
@@ -306,7 +316,8 @@ export class View3D {
   fall(dt, R, G) { const s = this.baseS; if (!s.r) return; const u = unit(s.r); s.v = add(s.v, mulS(u, -G * dt)); s.r = add(s.r, mulS(s.v, dt)); s.spin += dt; }
 
   camera(c, B, alt, dt, gy, gz, R, crashT) {
-    const cam = this.cam, W = this.w, H = this.h, csm = c.scenario === 'csm', auto = this.mode === 'auto';
+    const cam = this.cam, W = this.w, H = this.h, csm = !c.stage, auto = this.mode === 'auto', pr = c.target?.kind === 'lm' ? c.probe() : null;
+    if (pr && (this.mode === 'window' || (auto && this.manual && !c.docked))) { cam.clearViewOffset(); cam.aspect = W / H; const e = V(add(mulS(B[0], 6.2), mulS(B[2], -0.9))); cam.position.copy(e); cam.up.copy(V(B[2])).negate(); cam.lookAt(e.clone().add(V(B[0]))); cam.fov = 44; cam.updateProjectionMatrix(); return { window: true, coas: true }; }
     const win = !csm && !c.destroyed && (this.mode === 'window' || (auto && !c.landed && c.scenario === 'descent' && !c.staged && this.prog === '64' && alt > 60));
     cam.clearViewOffset(); cam.aspect = W / H;
     const loc = (b) => add(add(mulS(B[0], b[0]), mulS(B[1], b[1])), mulS(B[2], b[2]));
@@ -318,10 +329,10 @@ export class View3D {
       if (!this.gcam || hypot(this.gcam[0] - gy, this.gcam[1] - gz) > max(700, alt * 1.2)) { const v = c.groundVelocity(), k = !c.landed && c.scenario === 'descent' ? min(26, alt / 9) : 0; this.gcam = [gy + 30 + v[1] * k, gz + 14 + v[2] * k * 0.55]; }
       const p = new T.Vector3(this.gcam[0] - gy, -alt + 1.7, -(this.gcam[1] - gz)), d = p.length(); cam.position.copy(p); cam.fov = max(1.2, min(52, 2 * Math.atan(7.5 / d) * 180 / PI * 1.6)); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); return {};
     }
-    let D = (csm ? 25 : 15.5) * this.zoom * (W / H < 1.2 ? 1.12 : 1); if (c.destroyed) D *= 1 + 1.5 * min(1, crashT / 5); if (c.staged && c.sep && c.t - c.sep < 6) D *= 1.5;
+    let D = (csm ? (pr && !c.docked ? 25 + pr.range * 1.05 : c.lem ? 34 : 25) : 15.5) * this.zoom * (W / H < 1.2 ? 1.12 : 1); if (c.destroyed) D *= 1 + 1.5 * min(1, crashT / 5); if (c.staged && c.sep && c.t - c.sep < 6) D *= 1.5;
     if (!this.touched && c.destroyed) this.az += dt * 0.03;
     const e = new T.Vector3(sin(this.az) * cos(this.el), sin(this.el), cos(this.az) * cos(this.el)).multiplyScalar(D);
-    e.y = max(e.y, -alt + 0.9); cam.position.copy(e); cam.fov = 42; cam.lookAt(0, c.destroyed ? -1.5 : 0, 0);
+    e.y = max(e.y, -alt + 0.9); const foc = pr && !c.docked ? V(B[0]).multiplyScalar(pr.range * 0.5 + 6) : new T.Vector3(0, c.destroyed ? -1.5 : 0, 0); cam.position.copy(e).add(pr ? foc : new T.Vector3()); cam.fov = 42; cam.lookAt(foc);
     const sh = crashT >= 0 ? 0.9 * exp(-crashT * 2.2) : (c.thrust > 0 ? 0.012 * min(1, c.thrust / 43904) : 0) + (c.landed && c.touchdown ? 0.25 * exp(-(c.t - c.touchdown.t) * 5) : 0);
     if (sh > 0.002) { const w = performance.now() / 1000; cam.position.x += sin(w * 61) * sh; cam.position.y += sin(w * 73) * sh; cam.rotateZ(sin(w * 47) * sh * 0.02); }
     const cx = W < 600 ? 0.12 : 0.07; cam.setViewOffset(W, H, -cx * W, 0, W, H); cam.updateProjectionMatrix(); return {};

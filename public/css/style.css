@@ -49,6 +49,7 @@ main{display:grid;gap:1rem;padding:0 0 2rem;max-width:1500px;margin:auto}
 .seg button:first-child{border-left:0}
 .seg button[aria-pressed=true]{background:var(--ink);color:#1c2221}
 .hand{display:grid;grid-template-columns:124px 1fr 1fr;gap:.7rem;padding:.7rem 1rem 0;align-items:stretch}.hand .stick{width:124px;height:124px}.rods{display:grid;gap:.6rem}.rods .btn{padding:.3rem;line-height:1.15}.rods .ab{background:#c23a28;border-color:#ffb9ad}
+.hand[hidden]{display:none}.hand.two{grid-template-columns:112px 1fr 112px;text-align:center}.hand.two .stick{width:112px;height:112px}.hand small{display:block;margin-top:.25rem}.hand.one{grid-template-columns:1fr}.hand .ab{background:#c23a28;border-color:#ffb9ad;min-height:3rem}.result .nx{margin-top:.4rem}.mi.tour{border-color:#fff}
 #back{white-space:nowrap}
 .crew{margin:.6rem 1rem 0;padding:.6rem 0 0;border-top:1.5px solid var(--panel-hi)}
 #step{min-height:4.2em;line-height:1.4;font-size:1.05rem}

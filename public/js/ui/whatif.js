@@ -25,7 +25,16 @@ export function whatPanel(root) {
         range('Combustible de descenso', 0, 8248, 50, () => app.craft.mass.descProp, (v) => { app.craft.mass.descProp = v; }, (v) => num(v) + ' kg'),
         el('button', { class: 'btn', style: 'width:100%;margin-top:.5rem', onclick: () => { Object.assign(f(), { engine: false, power: 1, leak: 0, jet: -1, radar: false, gravity: 1, drift: 0 }); app.craft.rrSteal = false; api.update(); banner('Todo vuelve a la normalidad.'); } }, 'Arreglarlo todo')),
       group('Aborto', abortButtons()));
-    else root.append(el('p', { class: 'note' }, 'Las averías se provocan durante un descenso. Elige una de estas situaciones para empezar.'));
+    else if (c.apollo) {
+      const btn = (t, fn) => el('button', { class: 'btn', style: 'width:100%', onclick: () => { if (!app.speed) app.setSpeed(1); fn(app.craft); } }, t), L = [];
+      if (c.phase === 'launch') L.push(btn('Parar un motor del cohete', (k) => k.engineOut()), btn('¡Rayo! Rearrancar el ordenador', (k) => { k.powerGlitch(); banner('Rayo: el ordenador se rearranca.', true); }), btn('Abortar con la torre de escape', (k) => k.abortLaunch()));
+      if (c.phase === 'tli') L.push(btn('Parar la tercera etapa a medias', (k) => { if (k.engines) k.fail.engine = true; else banner('Espera a que el motor esté encendido.'); }));
+      if (c.phase === 'burn') L.push(sw('Motor principal averiado', () => f().sps, (v) => { f().sps = v; }));
+      if (c.phase === 'dock' || c.phase === 'redock' || c.phase === 'burn') L.push(sw('Propulsor atascado', () => f().jet === 0, (v) => { f().jet = v ? 0 : -1; }));
+      if (c.phase === 'entry') L.push(sw('Propulsores de la cápsula averiados', () => !!f().roll, (v) => { f().roll = v; }), sw('Un paracaídas no se abre', () => !!f().chute, (v) => { f().chute = v; }), sw('Ningún paracaídas se abre', () => !!f().chutes, (v) => { f().chutes = v; }));
+      if (c.phase !== 'launch') L.push(btn('Cortar la corriente un instante', (k) => { k.powerGlitch(); banner('Corte de corriente: el ordenador rearranca.', true); }));
+      root.append(el('p', { class: 'note' }, 'Cambia la historia en pleno vuelo. El software original no sabe qué has roto.'), group('Averías', el('div', { class: 'fails' }, ...L)));
+    } else root.append(el('p', { class: 'note' }, 'Las averías se provocan durante un descenso. Elige una de estas situaciones para empezar.'));
     root.append(group('Situaciones preparadas', el('div', {}, ...Object.entries(SCENARIOS).filter(([k]) => k[0] === 'x' || k === 'final').map(([id, s]) => el('button', { class: 'mi', onclick: () => { scrollTo(0, 0); start(id); } }, el('strong', {}, s.title), el('small', {}, s.when), el('span', {}, s.text))))));
   };
   const api = { reset: () => { built = null; }, show: () => { if (built !== app.craft) { build(); built = app.craft; } }, update: () => { if (built === app.craft && app.craft.fail) sync.forEach((g) => g()); } };

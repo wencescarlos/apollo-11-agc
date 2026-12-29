@@ -78,9 +78,10 @@ export class Sound {
     if (!this.ready || craft.destroyed) return;
     if (craft.staged && this.wasStaged === false) this.bang(); this.wasStaged = !!craft.staged;
     const t = this.ctx.currentTime, k = paused ? 0 : 1, set = (p, v, s = 0.12) => p.setTargetAtTime(v, t, s);
-    const th = craft.stage ? Math.min(1, craft.thrust / (craft.staged ? 22000 : 43904)) : 0;
+    const big = craft.apollo && craft.thrust ? { S1: 1.5, S2: 0.75, S4: 0.6, CSM: 0.5, CM: 1.2 }[craft.stack] * Math.min(1, craft.throttle || 1) : 0, air = craft.apollo && craft.q ? Math.min(1.1, craft.q / 26000) * (craft.earth && !craft.landed ? 1 : 0) : 0;
+    const th = craft.apollo ? Math.max(big, air * 0.7) : craft.stage ? Math.min(1, craft.thrust / (craft.staged ? 22000 : 43904)) : 0;
     set(this.fan.g, 0.018 * k, 0.4);
-    set(this.low.g, k * (th ? 0.25 + 0.85 * th : 0)); set(this.low.f, 70 + 80 * th);
+    set(this.low.g, k * (th ? 0.25 + 0.85 * th : 0)); set(this.low.f, 70 + (craft.apollo ? 45 : 80) * th);
     set(this.mid.g, k * 0.34 * th);
     const fired = craft.fired || 0;
     const fresh = fired & ~this.jets; this.jets = fired;

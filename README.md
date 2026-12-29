@@ -9,6 +9,23 @@ El ordenador no está imitado: es un emulador de la CPU que ejecuta la memoria d
 
 **Web:** https://apollo-11-agc.wencescarlos.workers.dev
 
+## La misión completa
+
+Nueve capítulos encadenados, todos con el programa original en marcha: despegue del Saturn V (P02 y P11), inyección translunar (P47), media vuelta y acoplamiento (autopiloto digital), frenado lunar (P40), descenso (P63 a P68), despegue lunar (P12), reencuentro, regreso (P40) y reentrada (P63 a P67). Los días de viaje entre capítulos se saltan.
+
+| Prueba | Resultado del simulador | Vuelo real |
+|---|---|---|
+| Órbita terrestre | 187 × 185 km, corte a los 710 s | 186 × 183 km, 699 s |
+| La misma órbita según el ordenador, solo con sus acelerómetros | 191 × 183 km | |
+| Inyección translunar | 338 s hasta 10.830 m/s | 347 s, 10.834 m/s |
+| Frenado lunar con P40 | 316 × 108 km | 314 × 111 km |
+| Reentrada con P63 a P67 | 7,3 g de pico, a 6 km del objetivo | 6,6 g, a 3 km |
+| Dos rayos durante la subida | El ordenador se rearranca dos veces y sigue en P11 | |
+
+El guiado del Saturn V lo hacía otro ordenador, el LVDC: aquí es un modelo propio. La primera etapa sigue el polinomio de cabeceo que Comanche 055 lleva en su memoria.
+
+Se comprueba con `node test/voyage.js`.
+
 ## Qué incluye
 
 | Parte | Detalle |
@@ -27,9 +44,9 @@ El ordenador no está imitado: es un emulador de la CPU que ejecuta la memoria d
 
 ## Misiones
 
-Cada una tiene enlace directo: `#pdi`, `#alarm`, `#p64`, `#final`, `#early`, `#ascent`, `#csm`, `#benchlm`, `#benchcm`.
+Cada una tiene enlace directo: `#pdi`, `#alarm`, `#p64`, `#launch`, `#tli`, `#dock`, `#loi`, `#redock`, `#tei`, `#entry`, `#final`, `#early`, `#ascent`, `#csm`, `#benchlm`, `#benchcm`.
 
-Situaciones que nunca ocurrieron: `#xengine`, `#xfuel`, `#xradar`, `#xreset`, `#xjet`, `#xgravity`.
+Situaciones que nunca ocurrieron: `#xlaunch`, `#xsecond`, `#xlightning`, `#xsps`, `#xlift`, `#xchute`, `#xengine`, `#xfuel`, `#xradar`, `#xreset`, `#xjet`, `#xgravity`.
 
 Con «Tripulación automática» activada, el simulador teclea los procedimientos. Desactívala para hacerlos tú: te irá diciendo el paso siguiente.
 
@@ -97,6 +114,8 @@ test/             Pruebas de misión y comparación con yaAGC
 - Software de vuelo: MIT Instrumentation Laboratory para la NASA, 1969. Dominio público.
 - Transcripción, ensamblador y emulador de referencia: [Virtual AGC](https://www.ibiblio.org/apollo/), de Ronald Burkey y colaboradores. `cpu.js` sigue el comportamiento de `agc_engine.c` (GPL-2.0-or-later).
 - Memoria borrable inicial, orientación de la nave y modelo del radar de aterrizaje: [NASSP](https://github.com/orbiternassp/NASSP) (GPL-2.0-or-later).
+- Costas: [Natural Earth](https://www.naturalearthdata.com), dominio público.
+- Aerodinámica del módulo de mando: libro de datos del CSM, a través de NASSP.
 - Gráficos 3D: [three.js](https://threejs.org) (MIT).
 - Tipografías: Jost y Courier Prime (SIL Open Font License).
 

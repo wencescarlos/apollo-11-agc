@@ -1,9 +1,22 @@
 import { AGC } from '../agc/cpu.js';
 import { LunarModule } from './lm.js';
 import { CommandModule } from './csm.js';
+import { Apollo } from './apollo.js';
 import { I3 } from './math.js';
 
+const C = { rom: 'comanche055', craft: 'Columbia' };
+/** Los capítulos de la misión completa, en orden, con lo que pasa entre uno y otro. */
+export const VOYAGE = [['launch'], ['tli', 'Vuelta y media a la Tierra después, sobre el Pacífico.'], ['dock', 'Media hora más tarde, camino de la Luna.'], ['loi', 'Tres días de viaje después, detrás de la Luna.'], ['pdi', 'Un día más tarde, Armstrong y Aldrin ya van en el Eagle.'],
+  ['ascent', 'Después de 21 horas y media en la Base Tranquilidad.'], ['redock', 'Tres horas y media de persecución orbital más tarde.'], ['tei', 'El Eagle se queda en órbita. Siete horas después, detrás de la Luna.'], ['entry', 'Dos días y medio de regreso más tarde.']];
 export const SCENARIOS = {
+  launch: { ...C, file: 'launch', title: 'Despegue del Saturn V', when: '30 s antes del despegue',
+    text: 'Tres etapas, doce minutos y 2.900 toneladas. El ordenador lo mide todo con P11 y calcula la órbita él solo.' },
+  tli: { ...C, file: 'tli', title: 'Rumbo a la Luna', when: '1 min antes de la inyección translunar',
+    text: 'La tercera etapa se vuelve a encender casi seis minutos, hasta los 39.000 km/h. P47 vigila el empuje.' },
+  dock: { ...C, file: 'dock', title: 'Rescatar el módulo lunar', when: 'Tres horas y diez minutos de vuelo', approach: true,
+    text: 'Separarse del cohete, dar media vuelta con el autopiloto y acoplarse al Eagle. Puedes pilotarlo tú.' },
+  loi: { ...C, file: 'loi', title: 'Frenar en la Luna', when: '1 min antes del encendido',
+    text: 'P40 enciende el motor principal seis minutos en la cara oculta, sin contacto con la Tierra. Si falla, pasáis de largo.' },
   pdi: { rom: 'luminary099', file: 'pdi', craft: 'Eagle', title: 'Descenso motorizado', when: '40 s antes del encendido',
     text: 'El ordenador del Eagle guía los doce minutos de frenado desde 15 km de altura hasta el suelo.' },
   alarm: { rom: 'luminary099', file: 'pdi', craft: 'Eagle', title: 'Descenso con alarmas 1202', when: 'Mismo inicio, radar de encuentro encendido', rr: true,
@@ -16,8 +29,26 @@ export const SCENARIOS = {
     text: 'Desde la maniobra de actitud de P63, con toda la cuenta atrás.' },
   ascent: { rom: 'luminary099', file: 'ascent', craft: 'Eagle', title: 'Despegue desde la Luna', when: '1 min antes del despegue',
     text: 'P12 lleva la etapa de ascenso desde la Base Tranquilidad hasta la órbita.' },
+  redock: { ...C, file: 'redock', title: 'Reencuentro en órbita lunar', when: 'Collins, a 45 m del Eagle', approach: true,
+    text: 'Los últimos metros de la persecución, a los mandos de Collins. Centra el blanco y acércate despacio.' },
+  tei: { ...C, file: 'tei', title: 'Volver a casa', when: '1 min antes del encendido',
+    text: 'Un solo motor, sin repuesto, durante dos minutos y medio. P40 os saca de la órbita lunar.' },
+  entry: { ...C, file: 'entry', title: 'Reentrada en la Tierra', when: '3 min antes de tocar la atmósfera',
+    text: 'P63 a P67 gobiernan la cápsula a 39.000 km/h, girándola para llegar al punto exacto del Pacífico.' },
   csm: { rom: 'comanche055', file: 'csm', craft: 'Columbia', title: 'Columbia en órbita lunar', when: 'Collins, solo a bordo',
     text: 'Ordenador del módulo de mando, con Comanche 055, durante el descenso del Eagle.' },
+  xlaunch: { ...C, file: 'launch', at: [[75, 'engineOut'], [77, 'engineOut']], title: 'Dos motores menos al despegar', when: 'A los 75 segundos de vuelo',
+    text: 'El Saturn V pierde dos motores F-1 a la vez. La torre de escape está para esto.' },
+  xsecond: { ...C, file: 'launch', at: [[220, 'engineOut']], title: 'Falla un motor J-2', when: 'Segunda etapa, minuto 3:40',
+    text: 'Le pasó al Apolo 13. El guiado alarga el encendido de los demás y busca la órbita igualmente.' },
+  xlightning: { ...C, file: 'launch', at: [[36.5, 'powerGlitch'], [52, 'powerGlitch']], title: 'Dos rayos en la subida', when: 'Como el Apolo 12, a los 36 y 52 s',
+    text: 'La descarga tumba el ordenador dos veces. Se rearranca y sigue midiendo la subida.' },
+  xsps: { ...C, file: 'loi', fail: { sps: true }, title: 'El motor no enciende tras la Luna', when: 'Llegada a la Luna sin frenado',
+    text: 'P40 da la orden y no pasa nada. V97 avisa, y la nave pasa de largo a 9.000 km/h.' },
+  xlift: { ...C, file: 'entry', fail: { gravity: 1, roll: true }, title: 'Reentrada sin gobierno', when: 'Los propulsores de la cápsula no responden',
+    text: 'La cápsula no puede girar para dirigir su sustentación. ¿Dónde caerá, y con cuántas g?' },
+  xchute: { ...C, file: 'entry', fail: { chute: true }, title: 'Un paracaídas menos', when: 'Reentrada con un paracaídas cerrado',
+    text: 'Le pasó al Apolo 15. Con dos de tres se llega, pero más deprisa.' },
   xengine: { rom: 'luminary099', file: 'p64', craft: 'Eagle', what: { below: 900, fail: { engine: true }, news: 'El motor de descenso se ha parado' }, title: 'El motor muere a 900 metros', when: 'Aborto con P71, nunca usado en vuelo',
     text: 'Quedan segundos para soltar la etapa inferior y encender el motor de ascenso. El programa de aborto original hace el resto.' },
   xfuel: { rom: 'luminary099', file: 'p64', craft: 'Eagle', prop: 1000, title: 'Depósitos casi vacíos', when: 'Entrada en P64 con 700 kg menos',
@@ -46,11 +77,12 @@ export function build(id, rope, snap) {
   const s = SCENARIOS[id], agc = new AGC(new Uint8Array(rope));
   let craft;
   if (snap) {
-    craft = snap.kind === 'csm' ? CommandModule.restore(agc, snap) : LunarModule.restore(agc, snap);
+    craft = snap.kind === 'apollo' ? Apollo.restore(agc, snap) : snap.kind === 'csm' ? CommandModule.restore(agc, snap) : LunarModule.restore(agc, snap);
     craft.crewDone = snap.crewDone || {};
     if (s.rr) craft.rrSteal = true;
     if (s.what) craft.what = { ...s.what };
     if (s.fail) Object.assign(craft.fail, s.fail);
+    if (s.at) craft.at = s.at.map((x) => x.slice());
     if (s.prop) craft.mass.descProp = s.prop;
     if (s.noV57) craft.noV57 = true;
   } else {
@@ -61,7 +93,7 @@ export function build(id, rope, snap) {
   return craft;
 }
 /** Reconstruye la nave a partir de una instantánea propia (retroceder en el tiempo). */
-export async function rewind(id, snap) { return LunarModule.restore(new AGC(new Uint8Array(await get(`roms/${SCENARIOS[id].rom}.bin`, 'bin'))), snap); }
+export async function rewind(id, snap) { return (snap.kind === 'apollo' ? Apollo : LunarModule).restore(new AGC(new Uint8Array(await get(`roms/${SCENARIOS[id].rom}.bin`, 'bin'))), snap); }
 export async function load(id) {
   const s = SCENARIOS[id];
   const [rope, snap] = await Promise.all([get(`roms/${s.rom}.bin`, 'bin'), s.file ? get(`data/${s.file}.json`) : null]);

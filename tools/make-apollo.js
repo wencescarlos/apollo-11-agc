@@ -1,0 +1,38 @@
+// Crea los puntos de partida de la nave de mando a partir de los escenarios convertidos con import-scenario.py.
+// Uso: node tools/make-apollo.js carpeta   (con c01.json, c03.json, c04.json, c06.json, c13.json y c15.json, y public/data/csm.json ya creado)
+import { readFileSync, writeFileSync } from 'node:fs';
+import { Apollo, LM_MASS, PAD, PORT_LM, PROBE } from '../public/js/sim/apollo.js';
+import { CommandModule } from '../public/js/sim/csm.js';
+import { AGC } from '../public/js/agc/cpu.js';
+import { Dsky, KEYS } from '../public/js/agc/dsky.js';
+import { FlightCrew } from '../public/js/sim/flightcrew.js';
+import { fromGimbals, unit, dot, sub, mulS, add, mv, cross, len } from '../public/js/sim/math.js';
+import { loadAGC, root } from './lib.js';
+const dir = process.argv[2], sym = JSON.parse(readFileSync(root + 'public/data/comanche055.sym.json')), one = (x) => (x & 0o40000 ? -(0o37777 & ~x) : x), RAD = Math.PI / 180;
+const write = (n, c, done = {}) => { const s = c.save(); s.t0 = 0; s.crewDone = done; s.marks = c.keep || {}; writeFileSync(`${root}public/data/${n}.json`, JSON.stringify(s, (k, v) => (typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(14) : v))); console.log(n, 'GET', c.met.toFixed(1)); };
+function open(n, make) {
+  const s = JSON.parse(readFileSync(`${dir}/c${n}.json`)), agc = loadAGC('comanche055', s.agc), L = s.PRPLEVEL.map((x) => +x.split(':')[1]), trim = ['PACTOFF', 'YACTOFF'].map((k) => one(agc.erasable[sym[k]]) * 85.41 / 3600 * RAD);
+  const c = new Apollo(agc, { met: s.met, r: s.r, v: s.v, body: s.gimbals && fromGimbals(...s.gimbals), pipaBias: s.pipaBias, pipaScale: s.pipaScale, pole: s.pole, prime: s.prime, sun: s.sun, moon: s.moon, sps: 18508 * L[0], smrcs: 152 * (L[1] + L[2] + L[3] + L[4]), trim, ...make(s) });
+  c.scenario = c.phase; return c;
+}
+const run = (c, until, crew) => { while (c.met < until) { const d = Math.min(0.1, until - c.met); c.advance(d); crew?.tick(d); } };
+{ // En la rampa 39A, sobre el elipsoide, con el girocompás de P02 en marcha: 19 minutos de cuenta atrás de verdad
+  const c = open('01', (s) => {
+    const f = 1 / 298.257, la = PAD[0] * RAD, C = 1 / Math.sqrt(Math.cos(la) ** 2 + (1 - f) ** 2 * Math.sin(la) ** 2), a = 6378137, H = 95, P = s.pole, U = unit(s.up), q = unit(sub(U, mulS(P, dot(U, P))));
+    return { phase: 'launch', r: [0, 1, 2].map((i) => (a * C + H) * Math.cos(la) * q[i] + (a * C * (1 - f) ** 2 + H) * Math.sin(la) * P[i]), v: [0, 0, 0], stack: 'S1', fixed: true, les: 1, inter: 3982, s1: 2146040, s2: 443500, s4: 107428, lm: LM_MASS, sps: 18508, smrcs: 600 };
+  });
+  run(c, -30); write('launch', c);
+}
+{ const c = open('03', () => ({ phase: 'tli', stack: 'S4', lm: LM_MASS, tliT: 9856.2, s4: 107428 * 0.7149, smrcs: 600 })), w = new FlightCrew(c, new Dsky(c.agc)); run(c, 9856.2 - 75, w); c.advance(4); write('tli', c, { ...w.done }); }
+{ const c = open('04', () => ({ phase: 'dock', stack: 'S4', lm: LM_MASS, s4: 3000, smrcs: 600 })); c.advance(0.5); write('dock', c); }
+for (const [n, id, tig, o] of [['06', 'loi', 273450.9, { lem: LM_MASS }], ['13', 'tei', 488086.8, {}]]) {
+  const c = open(n, () => ({ phase: 'burn', stack: 'CSM', moonRadius: 1738090, ignT: tig, ...o })), w = new FlightCrew(c, new Dsky(c.agc)); c.agc.setInput(0o30, 4, 0); run(c, tig - 75, w); write(id, c, { ...w.done });
+}
+{ const c = open('15', () => ({ phase: 'entry', stack: 'CM', cmrcs: 108, uzTrim: 0.335, aim: ['LAT(SPL)', 'LNG(SPL)'].map((k) => { const e = JSON.parse(readFileSync(dir + '/c15.json')).agc.erasable, a = sym[k]; return (one(e[a]) / 16384 + one(e[a + 1]) / 268435456) * 360; }) })); run(c, c.met + 75); write('entry', c); }
+{ // Collins, en órbita lunar, con la etapa de ascenso del Eagle a 45 metros
+  const s = JSON.parse(readFileSync(root + 'public/data/csm.json')), agc = new AGC(readFileSync(root + 'public/roms/comanche055.bin')), o = CommandModule.restore(agc, s);
+  const c = Apollo.restore(agc, { ...JSON.parse(JSON.stringify(o.save())), kind: 'apollo', phase: 'redock', scenario: 'redock', stack: 'CSM', met: 459000, sps: 6900, smrcs: 420, moonRadius: 1738090, pole: [0, 1, 0], prime: [1, 0, 0] });
+  const b = c.body, X = b[0], T = [mulS(X, -1), b[1], cross(mulS(X, -1), b[1])]; c.w = [0, 0, 0];
+  c.target = { kind: 'lm', r: add(c.r, add(mulS(X, PROBE + PORT_LM + 45), add(mulS(b[1], 3.2), mulS(b[2], -2.1)))), v: c.v.slice(), body: T, w: [0, 0, 0], t: 0 };
+  c.setMode('hold'); c.advance(1); write('redock', c);
+}

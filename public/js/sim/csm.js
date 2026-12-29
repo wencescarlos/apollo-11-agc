@@ -15,6 +15,8 @@ const JETS = [
   ['A+', r, Z], ['A-', neg(r), neg(Z)], ['A+', r, neg(Z)], ['A-', neg(r), Z],
   ['A+', r, Y], ['A-', neg(r), neg(Y)], ['A+', r, neg(Y)], ['A-', neg(r), Y],
 ];
+export const SM_JETS = JETS;
+export const moonPull = (r, k = 1) => mulS(r, -MU_MOON * k / len(r) ** 3);
 export const CSM_JETS = JETS.map((j) => j[0]);
 
 /** Módulo de mando y servicio: órbita y actitud con los propulsores del módulo de servicio. */

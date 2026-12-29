@@ -71,6 +71,7 @@ export class AGC {
     this.out10 = new Uint16Array(16);
     this.rupt = new Uint8Array(11);
     this.cdux = new Int32Array(3);          // pulsos pendientes hacia el error counter de los CDU
+    this.onOptics = null;
     this.onChannel = null;                   // (canal, valor) => void
     this.onRadar = null;                     // (selección 1..7) => cuenta de 15 bits
     this.onSample = null;                    // perfilador: recibe Z una vez cada 997 ciclos
@@ -381,6 +382,11 @@ export class AGC {
     }
     if (e[REG.OPTX] && (c14 & 0o2000)) { this.emit(0o172, e[REG.OPTX]); e[REG.OPTX] = 0; }
     if (e[REG.OPTY] && (c14 & 0o4000)) { this.emit(0o171, e[REG.OPTY]); e[REG.OPTY] = 0; }
+    // Mandos de la tobera del SPS (TVCYAW y TVCPITCH): contadores 53 y 54, que yaAGC no saca
+    if (this.onOptics && (c14 & 0o6000)) {
+      if ((c14 & 0o2000) && e[0o53]) { this.onOptics(0, e[0o53]); e[0o53] = 0; }
+      if ((c14 & 0o4000) && e[0o54]) { this.onOptics(1, e[0o54]); e[0o54] = 0; }
+    }
     this.execute();
   }
 

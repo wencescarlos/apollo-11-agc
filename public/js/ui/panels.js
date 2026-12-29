@@ -26,6 +26,14 @@ export function makeStick(csm) {
   stick.onkeydown = (e) => { if (arrows[e.key]) { e.preventDefault(); set(...arrows[e.key]); } }; stick.onkeyup = () => set(0, 0);
   return stick;
 }
+/** Palanca de traslación para el acoplamiento: mueve la nave de lado sin girarla. */
+export function makeThc() {
+  const s = el('div', { class: 'stick', role: 'application', 'aria-label': 'Palanca de traslación: usa las flechas', tabindex: 0 });
+  const set = (x, y) => { s.style.setProperty('--x', x * 30 + '%'); s.style.setProperty('--y', y * 30 + '%'); const q = (v) => (Math.abs(v) < 0.35 ? 0 : Math.sign(v)); app.craft.setTHC?.(0, q(x), q(y)); };
+  const mv = (e) => { const r = s.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } set(x, y); };
+  s.onpointerdown = (e) => { s.setPointerCapture(e.pointerId); mv(e); }; s.onpointermove = (e) => { if (s.hasPointerCapture(e.pointerId)) mv(e); }; s.onpointerup = s.onpointercancel = () => set(0, 0);
+  const A = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }; s.onkeydown = (e) => { if (A[e.key]) { e.preventDefault(); set(...A[e.key]); } }; s.onkeyup = () => set(0, 0); return s;
+}
 export const rod = (d) => { const c = app.craft; if (c.landed || c.staged) return; if (c.mode === 'auto') c.setMode('hold'); c.rod(d); };
 
 // ---- Vuelo -----------------------------------------------------------------------------------
@@ -39,9 +47,10 @@ export function flightPanel(root) {
     const stick = makeStick(csm);
     u.mode = seg(csm ? [['auto', 'Auto'], ['hold', 'Hold'], ['free', 'Free']] : [['auto', 'Auto'], ['hold', 'Hold'], ['off', 'Off']], (v) => { app.craft.setMode(v); });
     root.replaceChildren(
-      group(c.bench ? 'Plataforma' : 'Actitud y sistemas', el('div', { class: 'fly' }, u.ball, el('div', { class: 'gauges' }, ...(c.bench ? [u.cpu.e] : csm ? [u.rcs.e, u.cpu.e] : [u.thr.e, u.fuel.e, u.rcs.e, u.cpu.e])))),
+      group(c.bench ? 'Plataforma' : 'Actitud y sistemas', el('div', { class: 'fly' }, u.ball, el('div', { class: 'gauges' }, ...(c.bench ? [u.cpu.e] : c.apollo ? [u.thr.e, u.fuel.e, u.rcs.e, u.cpu.e] : csm ? [u.rcs.e, u.cpu.e] : [u.thr.e, u.fuel.e, u.rcs.e, u.cpu.e])))),
       ...(c.bench ? [] : [group(csm ? 'Propulsores: P cabeceo, G guiñada, A alabeo' : 'Propulsores de actitud', u.jets)]));
     if (c.bench) { root.append(el('p', { class: 'note' }, 'En el banco no hay nave: la plataforma está quieta y los acelerómetros miden una gravedad terrestre.')); return; }
+    if (c.apollo) { u.trace = el('canvas', { id: 'trace', 'aria-label': 'Perfil de altitud' }); }
     const ctl = el('div', { class: 'ctl' });
     ctl.append(el('div', {}, el('p', {}, csm ? 'Control de actitud del CMC' : 'Control PGNS'), u.mode.e));
     if (!csm) {
@@ -56,7 +65,8 @@ export function flightPanel(root) {
       }
     }
     ctl.append(el('div', {}, el('p', {}, 'Palanca de actitud'), stick));
-    root.append(group('Mandos', ctl));
+    if (!(c.apollo && (c.phase === 'launch' || c.phase === 'tli'))) root.append(group('Mandos', ctl));
+    if (c.apollo) root.append(group('Altitud', u.trace));
     if (!csm && c.scenario === 'descent') root.append(group('Aborto', abortButtons()));
     if (!csm) { u.trace = el('canvas', { id: 'trace', 'aria-label': 'Perfil de altitud' }); root.append(group('Altitud', u.trace)); }
   };
@@ -67,6 +77,10 @@ export function flightPanel(root) {
     if (c.bench) return;
     [...u.jets.children].forEach((s, i) => s.classList.toggle('on', c.jetLevel[i] > 0 || (app.view?.glow?.[i] || 0) > 0.2));
     u.mode.set(c.mode);
+    if (c.apollo) {
+      const cm = c.stack === 'CM', F = { S1: [c.s1, 2146040], S2: [c.s2, 443500], S4: [c.s4, 107428], CSM: [c.sps, 18508], CM: [c.cmrcs, 111] }[c.stack]; u.fuel.set(num(F[0] / F[1] * 100, 1) + ' %', F[0] / F[1]);
+      u.thr.set(c.thrust > 1e6 ? num(c.thrust / 9806.65) + ' t' : num(c.thrust / 9806.65, 1) + ' t', c.thrust ? (c.throttle || 1) : 0); u.rcs.set(num(cm ? c.cmrcs : c.smrcs) + ' kg', cm ? c.cmrcs / 111 : c.smrcs / 608); trace(u.trace); return;
+    }
     if (!c.stage) { u.rcs.set(num(c.rcs) + ' kg', c.rcs / 500); return; }
     const max = c.staged ? 15569 : 43904; u.thr.set(num(c.thrust / max * 100) + ' %', c.thrust / max);
     const pr = c.staged ? c.mass.ascProp : c.mass.descProp, pm = c.staged ? 2376 : 8248; u.fuel.set(num(pr / pm * 100, 1) + ' %', pr / pm, pr / pm < 0.06);
