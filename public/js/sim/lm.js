@@ -1,5 +1,6 @@
 import { REG, util, MCT_PER_SECOND } from '../agc/cpu.js';
 import { IMU } from './imu.js';
+import { AGS, agcClock } from './ags.js';
 import { add, sub, mulS, dot, cross, len, unit, mv, tmv, rotateBasis, orthonormalize, RAD } from './math.js';
 
 export const MU_MOON = 4.902778e12;
@@ -49,6 +50,7 @@ export class LunarModule {
     this.fail = { engine: false, power: 1, leak: 0, jet: -1, radar: false, gravity: 1, drift: 0, ...init.fail };
     this.abort = init.abort || ''; this.destroyed = false; this.damaged = false;
     this.warp = 1;
+    this.guid = 'pgns'; this.ags = null;     // quién manda: el AGC (PGNS) o el sistema de aborto (AGS)
     agc.onChannel = (c, v) => this.channel(c, v);
     agc.onRadar = (s) => this.radarWord(s);
     this.setSwitches();
@@ -67,9 +69,13 @@ export class LunarModule {
   setMode(m) { this.mode = m; this.setSwitches(); }
   arm(on) { this.armed = on; this.setSwitches(); }
   /** Botón ABORT: volver a órbita con el motor de descenso (P70). */
-  abortDescent() { this.abort = 'descent'; this.mode = 'auto'; this.armed = true; this.stopped = false; this.setSwitches(); }
+  abortDescent() { this.abort = 'descent'; this.mode = 'auto'; this.armed = true; this.stopped = false; if (this.guid === 'ags') this.manualThrottle = 1; this.setSwitches(); }
   /** Botón ABORT STAGE: soltar la etapa de descenso y subir con el motor de ascenso (P71). */
-  abortStage() { this.abort = 'stage'; this.mode = 'auto'; this.armed = true; this.stopped = false; this.sep = this.t; this.sepState = { r: this.r, v: this.v, body: this.body }; this.stage(); }
+  abortStage() { this.abort = 'stage'; this.mode = 'auto'; this.armed = true; this.stopped = false; if (this.staged) { this.setSwitches(); return; } this.sep = this.t; this.sepState = { r: this.r, v: this.v, body: this.body }; this.stage(); if (this.guid === 'ags') this.ags.start = false; }
+  /** Muere el ordenador principal: la pantalla se apaga, los propulsores callan y los relés del motor se quedan donde estaban. */
+  killAGC() { if (this.fail.agc) return; this.clock0 = agcClock(this.agc) - this.t; this.fail.agc = true; this.jetMask = 0; this.dark = true; }
+  /** Interruptor GUID CONT: PGNS o AGS. Con el AGS no hay mando de gases automático: el piloto lo toma donde estaba. */
+  setGuid(g) { if (!this.ags || g === this.guid) return; this.guid = g; if (g === 'ags') { this.ags.start = this.engineOn; if (!this.staged) { this.manualThrottle = Math.max(this.manualThrottle, Math.min(1, this.auto * 0.075)); this.auto = 0; } } else this.manualThrottle = 0; this.jetMask = 0; this.jetOn.fill(0); }
   /** Microcorte de alimentación: el ordenador rearranca por hardware y debe recuperar el vuelo. */
   powerGlitch() { this.agc.gojam(); }
   setRHC(p, y, r) {
@@ -90,7 +96,7 @@ export class LunarModule {
     return L.map((x, i) => x + (this.nav?.[i] || 0));
   }
   /** Interruptor de velocidad de descenso: +1 frena la bajada 1 pie/s, -1 la acelera. */
-  rod(d) { this.agc.key2(d > 0 ? 0o40 : 0o100); this.rodUntil = this.t + 0.15; }
+  rod(d) { if (this.guid === 'ags') { this.manualThrottle = Math.max(0, Math.min(0.9, this.manualThrottle + d * 0.012)); return; } this.agc.key2(d > 0 ? 0o40 : 0o100); this.rodUntil = this.t + 0.15; }
 
   channel(ch, v) {
     if (ch === 5 || ch === 6) {
@@ -103,6 +109,7 @@ export class LunarModule {
       }
     } else this.imu.channel(ch, v);
     if (this.onTelemetry && (ch === 0o34 || ch === 0o35)) this.onTelemetry(ch, v);
+    if (this.ags) this.ags.downlink(ch, v, this.agc.io[0o13]);
     if (this.onOutput) this.onOutput(ch, v);
   }
   flushJets() {
@@ -182,7 +189,7 @@ export class LunarModule {
   /** Condiciones de las misiones hipotéticas: se cumplen cuando la nave baja de cierta altura o cada cierto tiempo. */
   hypotheses() {
     const w = this.what; if (!w || this.landed) return;
-    if (w.below && !w.done && this.altitude() < w.below) { w.done = true; Object.assign(this.fail, w.fail); this.news = w.news; }
+    if (w.below && !w.done && this.altitude() < w.below) { w.done = true; if (w.fail.agc) this.killAGC(); else Object.assign(this.fail, w.fail); this.news = w.news; }
     if (w.glitch && this.t > (w.next ?? 12) && this.altitude() > 25) { w.next = this.t + w.glitch; this.powerGlitch(); }
   }
 
@@ -191,10 +198,12 @@ export class LunarModule {
     const a = this.agc, m = this.mass;
     this.flushJets();
     this.hypotheses();
-    this.drains();
+    if (!this.fail.agc) this.drains();
+    const byAGS = this.guid === 'ags' && !!this.ags;
+    if (byAGS || this.fail.agc) { const J = byAGS ? this.ags.atca(this, dt) : null; for (let i = 0; i < 16; i++) this.jetOn[i] = J ? J[i] * dt * MCT_PER_SECOND : 0; }
     // Motor principal
     const c11 = a.io[0o11];
-    const cmd = (c11 & 0o10000) && !(c11 & 0o20000);
+    const cmd = byAGS ? this.ags.on && (this.ags.engine || this.ags.start) : (c11 & 0o10000) && !(c11 & 0o20000);   // sin AGC, los relés se quedan como estaban
     this.engineOn = !!cmd && this.armed && !this.stopped && (this.staged ? m.ascProp > 0 : m.descProp > 0);
     let target = 0;
     if (this.engineOn) target = this.staged ? APS : Math.min(DPS_FTP, DPS_MAX * Math.min(1, 0.1 + this.manualThrottle + this.auto * 0.075));
@@ -211,7 +220,7 @@ export class LunarModule {
     // Cardanes del motor de descenso: 0,2 grados por segundo
     const c12 = a.io[0o12], gr = 0.2 * RAD * dt, lim = 6 * RAD;
     if (!this.staged && (this.armed || this.docked)) {
-      const pitch = ((c12 >> 8) & 1) - ((c12 >> 9) & 1), roll = ((c12 >> 10) & 1) - ((c12 >> 11) & 1);
+      const [ty, tz] = byAGS ? this.ags.trim : [0, 0], pitch = byAGS ? Math.sign(Math.trunc(ty * 4)) : this.fail.agc ? 0 : ((c12 >> 8) & 1) - ((c12 >> 9) & 1), roll = byAGS ? Math.sign(Math.trunc(tz * 4)) : this.fail.agc ? 0 : ((c12 >> 10) & 1) - ((c12 >> 11) & 1);
       this.gimbal[1] = Math.max(-lim, Math.min(lim, this.gimbal[1] + pitch * gr));
       this.gimbal[0] = Math.max(-lim, Math.min(lim, this.gimbal[0] - roll * gr));
     }
@@ -239,12 +248,13 @@ export class LunarModule {
 
     const up = unit(this.r), g = this.fail.gravity * MU_MOON / dot(this.r, this.r);
     let acc = mulS(tmv(this.body, F), 1 / mass);       // aceleración específica, inercial
+    let spin = null;
     if (this.landed) {
       if (this.staged && dot(acc, up) > g) { this.landed = false; this.liftoff = this.t; }
       else {
         this.v = cross(this.omega, this.r); this.r = add(this.r, mulS(this.v, dt));
         this.body = orthonormalize(rotateBasis(this.body, mulS(mv(this.body, this.omega), dt)));
-        this.w = [0, 0, 0]; acc = mulS(up, g);
+        this.w = [0, 0, 0]; acc = mulS(up, g); spin = mv(this.body, this.omega);
       }
     }
     if (!this.landed) {
@@ -267,12 +277,13 @@ export class LunarModule {
     // contadores CDU. Son ciclos que la CPU pierde: un 15 %. Se aplica desde el encendido del motor.
     if (this.engineOn) this.ignited = true;
     if (this.docked) { const b = (this.burn ??= { dv: 0 }); if (this.thrust > 0) { b.on ??= this.t; b.dv += this.thrust / mass * dt; b.off = null; } else if (b.on != null && b.off == null) { b.off = this.t; this.manualThrottle = 0; } }
-    a.steal = this.rrSteal && this.ignited && !this.landed ? 12800 / MCT_PER_SECOND : 0;
+    a.steal = this.fail.agc ? 0 : this.rrSteal && this.ignited && !this.landed ? 12800 / MCT_PER_SECOND : 0;
     if (this.nudgeT && this.t > this.nudgeT) { a.setInput(0o31, 0o40063, 0o40063); this.nudgeT = 0; }
     if (this.rodUntil && this.t > this.rodUntil) { a.writeIO(0o16, 0); this.rodUntil = 0; }
     if (this.proUntil && this.t > this.proUntil) { a.pro(false); this.proUntil = 0; }
     if (this.fail.drift) this.imu.platform = rotateBasis(this.imu.platform, [0, this.fail.drift * RAD / 60 * dt, 0]);
-    this.imu.step(this.body, acc, dt);
+    if (this.ags) this.ags.step(this, spin || this.w, mv(this.body, acc), dt);
+    if (!this.fail.agc) this.imu.step(this.body, acc, dt);
     this.t += dt;
   }
 
@@ -300,22 +311,25 @@ export class LunarModule {
       if (this.destroyed) { this.t += h; continue; }   // sin corriente no hay ordenador
       this.frac = (this.frac || 0) + h * MCT_PER_SECOND;
       const n = Math.floor(this.frac); this.frac -= n;
-      this.agc.run(n);
+      if (!this.fail.agc) this.agc.run(n);
       this.step(h);
     }
   }
   save() {
     const o = { agc: this.agc.save(), imu: { platform: this.imu.platform, rem: this.imu.rem, angles: this.imu.angles, bias: this.imu.bias, scale: this.imu.scale } };
     for (const k of ['t', 'r', 'v', 'body', 'w', 'moonRadius', 'mass', 'staged', 'landed', 'contact', 'touchdown', 'gimbal', 'auto', 'thrust', 'manualThrottle',
-      'antenna', 'mode', 'armed', 'jetMask', 'jetSince', 'tape', 'rrSteal', 'frac', 'stopped', 'scenario', 'orbit', 'ignited', 'what', 'noV57', 'fail', 'abort', 'destroyed', 'damaged', 'liftoff', 'sep', 'sepState', 'impactV', 'proUntil', 'rodUntil', 'omega', 'flight', 'land', 'docked', 'met0', 'burn', 'valve']) o[k] = this[k];
+      'antenna', 'mode', 'armed', 'jetMask', 'jetSince', 'tape', 'rrSteal', 'frac', 'stopped', 'scenario', 'orbit', 'ignited', 'what', 'noV57', 'fail', 'abort', 'destroyed', 'damaged', 'liftoff', 'sep', 'sepState', 'impactV', 'proUntil', 'rodUntil', 'omega', 'flight', 'land', 'docked', 'met0', 'burn', 'valve', 'guid', 'dark', 'clock0', 'solo']) o[k] = this[k];
+    if (this.ags) o.ags = this.ags.save();
     return JSON.parse(JSON.stringify(o));
   }
-  static restore(agc, s) {
+  /** rom: programa del AGS, si la instantánea lo lleva encendido. */
+  static restore(agc, s, rom) {
     s = JSON.parse(JSON.stringify(s));
     const lm = new LunarModule(agc, { ...s, pipaBias: s.imu.bias, pipaScale: s.imu.scale });
-    const { agc: cpu, imu, ...rest } = s;
+    const { agc: cpu, imu, ags, ...rest } = s;
     Object.assign(lm, rest); if (rest.valve === undefined) lm.valve = lm.thrust; Object.assign(lm.imu, imu);
     agc.load(cpu);
+    if (ags && rom) lm.ags = new AGS(rom, ags.fp).load(ags);
     agc.setInput(0o30, 0o20, 0);   // mando de gases en automático: sin esta señal, P66 no hace caso al interruptor ROD
     return lm;
   }

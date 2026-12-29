@@ -3,6 +3,7 @@ import { LunarModule } from './lm.js';
 import { CommandModule } from './csm.js';
 import { Apollo } from './apollo.js';
 import { I3 } from './math.js';
+import { AGS, columbia, agcClock, fpFor } from './ags.js';
 import { Terrain, unpack } from './terrain.js';
 import { CHAPTERS, FLIGHTS } from './flights.js';
 export { FLIGHTS, rename } from './flights.js';
@@ -99,6 +100,7 @@ export const SCENARIOS = {
   m5: { rom: 'luminary178', file: 'm5', craft: 'Antares', flight: 14, stunt: true, title: 'El golf de Shepard', when: 'Apolo 14, final del segundo paseo', text: 'Un hierro 6, dos bolas y ni una pizca de aire. Elige ángulo y golpea a tiempo.' },
   m6: { rom: 'comanche067', file: 'm6', craft: 'Yankee Clipper', flight: 12, stunt: true, at: [[36.5, 'powerGlitch'], [52, 'powerGlitch']], title: 'SCE a AUX', when: 'Apolo 12, 14 segundos después del despegue', text: 'Un rayo deja la cabina a ciegas en plena subida. Encuentra el interruptor antes de que lo diga Houston.' },
   m7: { rom: 'colossus237', file: 'a8tei', craft: 'Apolo 8', flight: 8, stunt: true, title: 'La salida de la Tierra', when: 'Apolo 8, cuarta órbita, Nochebuena de 1968', text: 'Elige objetivo y película, endereza la cámara y dispara cuando asome. Puedes guardar la foto.' },
+  m8: { rom: 'luminary099', file: 'p64', craft: 'Eagle', stunt: true, title: 'Sin ordenador principal', when: 'A 2.300 m, bajando hacia el Mar de la Tranquilidad', text: 'El ordenador muere en pleno descenso. Pasa el mando al AGS, suelta la etapa inferior y vuelve a la órbita con su programa original.' },
   benchlm: { rom: 'luminary099', file: 'benchlm', craft: 'Banco LM', title: 'Banco de pruebas: Luminary 099', when: 'Recién arrancado, en P00',
     text: 'Ordenador del módulo lunar con la memoria borrable sin datos de misión. Para practicar con el DSKY sin prisas.' },
   benchcm: { rom: 'comanche055', file: 'benchcm', craft: 'Banco CM', title: 'Banco de pruebas: Comanche 055', when: 'Recién arrancado, en P00',
@@ -136,12 +138,20 @@ export function build(id, rope, snap, image) {
   }
   return craft;
 }
+/** Ángulo del módulo de mando respecto al lugar de alunizaje en cada punto de partida, el del Apolo 11. */
+const CSM_AT = { early: -67.75, pdi: -25, p64: 3.3, final: 8.4, ascent: -1 };
+/** Si esta misión lleva el AGS en marcha: descensos y despegues del módulo lunar solo. */
+export const agsAt = (id) => { const s = SCENARIOS[id], k = isLM(s.rom) && s.file?.replace(/^a\d+/, ''); return k in CSM_AT && (!s.stunt || id === 'm8') ? CSM_AT[k] : null; };
+const agsRom = async (fp) => new Uint8Array(await get(`roms/fp${fp}.bin`, 'bin'));
+/** Pone en marcha el AGS de una nave recién cargada. */
+export function equip(c, id, rom) { const fp = fpFor(c.flight); c.ags = new AGS(rom, fp).prime(c, agcClock(c.agc), columbia(c, agsAt(id))); return c; }
 /** Reconstruye la nave a partir de una instantánea propia (retroceder en el tiempo). */
-export async function rewind(id, snap) { return ground((snap.kind === 'apollo' ? Apollo : snap.kind === 'csm' ? CommandModule : LunarModule).restore(new AGC(new Uint8Array(await get(`roms/${SCENARIOS[id].rom}.bin`, 'bin'))), snap, snap.lvs && await get(image(snap)))); }
+export async function rewind(id, snap) { return ground((snap.kind === 'apollo' ? Apollo : snap.kind === 'csm' ? CommandModule : LunarModule).restore(new AGC(new Uint8Array(await get(`roms/${SCENARIOS[id].rom}.bin`, 'bin'))), snap, snap.lvs ? await get(image(snap)) : snap.ags && await agsRom(snap.ags.fp))); }
 /** El relieve del lugar de alunizaje de este vuelo. */
 const ground = async (c) => { if (c.stage && c.land) { const u = `data/luna${c.flight || 11}.bin`; c.terrain = await (cache['T' + u] ??= get(u, 'bin').then(unpack).then((b) => new Terrain(b)).catch(() => null)); } return c; };
 export async function load(id) {
   const s = SCENARIOS[id];
   const [rope, snap] = await Promise.all([get(`roms/${s.rom}.bin`, 'bin'), s.file ? get(`data/${s.file}.json`) : null]);
-  return ground(build(id, rope, snap, snap?.lvs && await get(image(snap))));
+  const c = build(id, rope, snap, snap?.lvs && await get(image(snap))); if (agsAt(id) !== null) equip(c, id, await agsRom(fpFor(c.flight)));
+  return ground(c);
 }

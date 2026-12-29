@@ -100,7 +100,7 @@ En P64, los toques de palanca entran por el canal 31 y los atienden las rutinas 
 
 ## Maniobras a mano
 
-`public/js/sim/stunts.js` y `public/js/ui/acts.js`. Enlaces `#m1` a `#m7`.
+`public/js/sim/stunts.js` y `public/js/ui/acts.js`. Enlaces `#m1` a `#m8`.
 
 | Maniobra | Qué se simula | En la prueba automática |
 |---|---|---|
@@ -203,6 +203,14 @@ El 20 de julio de 1969, los acopladores del radar de encuentro pedían 12.800 in
 
 El robo se aplica desde el encendido del motor, no antes.
 
+## El sistema de aborto (AGS)
+
+El módulo lunar llevaba otro ordenador, el AEA de TRW, con 4.096 palabras de 18 bits. `aea.js` lo emula y ejecuta el Flight Program 6 (Apolos 11 y 12) y el 8 (15 a 17), los mismos bits que salen de ensamblar los listados de Virtual AGC. Comparado con yaAGS durante 40 millones de instrucciones de cada programa, los registros y la memoria coinciden.
+
+Recibe pulsos de sus propios giróscopos y acelerómetros, escucha la telemetría del AGC (`414+10000` y `V47`) y se maneja con el DEDA. Con GUID CONT en AGS mueve los propulsores a través de una copia de la electrónica ATCA y apaga el motor. Matando el AGC a 2.000 metros, deja la etapa de ascenso en una órbita de unos 18 por 80 km.
+
+Para repetir la comparación, compila `test/reference-ags.c` con `yaAGS` y usa `test/compare-ags.js`.
+
 ## Simplificaciones
 
 - La Luna tiene relieve en los siete lugares de alunizaje y es una esfera lisa en el resto, sin achatamiento ni concentraciones de masa.
@@ -212,7 +220,7 @@ El robo se aplica desde el encendido del motor, no antes.
 - La retícula de la ventanilla (P53 y P54), las marcas del terreno (P22) y el radar VHF (P20) no están.
 - Entre la Tierra y la Luna solo cuenta la gravedad de la Tierra; en el regreso de urgencia, Houston corrige la posición con P27 antes de la reentrada.
 - El programa del LVDC es una reconstrucción, no el original.
-- No está el sistema de aborto AGS.
+- El AGS no usa el radar de encuentro, y sus giróscopos no derivan. Los Apolos 13 y 14 llevan el Flight Program 6 porque el 7 no se conserva; las constantes de carga del 13 al 17 se adaptan a cada lugar, y la posición del módulo de mando es aproximada fuera del Apolo 11.
 
 ## Estructura
 
@@ -230,7 +238,8 @@ test/             Pruebas de misión y comparación con yaAGC
 
 - Software de vuelo: MIT Instrumentation Laboratory para la NASA, 1969. Dominio público.
 - Transcripción, ensamblador y emulador de referencia: [Virtual AGC](https://www.ibiblio.org/apollo/), de Ronald Burkey y colaboradores. `cpu.js` sigue el comportamiento de `agc_engine.c` (GPL-2.0-or-later).
-- Ecuaciones del LVDC, datos de AS-506, memoria borrable inicial, orientación de la nave y modelo del radar de aterrizaje: [NASSP](https://github.com/orbiternassp/NASSP) (GPL-2.0-or-later).
+- `aea.js` sigue el comportamiento de `aea_engine.c`, el yaAGS de Virtual AGC, en la versión de NASSP. Los programas FP6 y FP8 son de TRW para la NASA, dominio público.
+- Ecuaciones del LVDC, datos de AS-506, memoria borrable inicial, orientación de la nave, modelo del radar de aterrizaje y señales, electrónica ATCA y cargas de memoria del AGS: [NASSP](https://github.com/orbiternassp/NASSP) (GPL-2.0-or-later).
 - Costas: [Natural Earth](https://www.naturalearthdata.com), dominio público.
 - Aerodinámica del módulo de mando: libro de datos del CSM, a través de NASSP.
 - Datos de las maniobras: *Apollo Flight Journal* y SP-4029 (NASA), y el análisis de Andy Saunders para la USGA (golf).

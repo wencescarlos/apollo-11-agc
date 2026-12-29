@@ -16,6 +16,7 @@ export class Crew {
     const { lm, done } = this, d = this.look(), vn = d.verbRaw + d.nounRaw; let f = d.flashing;
     const act = (id, text, keys, extra) => ({ id, text, keys, ...extra });
     if (lm.destroyed) return null;
+    if (lm.fail.agc || lm.guid === 'ags') return this.nextAGS(act);
     if (lm.scenario === 'ascent') return this.nextAscent(d, vn, f, act);
     if (lm.scenario === 'pc2') return this.nextReturn(d, vn, f, act);
     // Decisiones de aborto: lo que harían Armstrong y Aldrin, o Houston
@@ -68,6 +69,17 @@ export class Crew {
     if (f && vn === '1685') return act('1685', 'V16 N85: velocidad que falta por ganar. El motor ya está apagado.', null);
     if (d.oprErr) return act('rset', 'OPR ERR. Pulsa RSET.', 'R');
     return null;
+  }
+
+  /** Con el AGS al mando, o con el ordenador principal muerto. */
+  nextAGS(act) {
+    const { lm } = this; if (lm.solo) return null;
+    if (lm.guid !== 'ags') return lm.ags && !lm.landed ? act('guid', 'El ordenador principal ha muerto. GUID CONT a AGS: el sistema de aborto sujeta la nave.', null, { do: 'guid', fast: true }) : null;
+    if (lm.landed && lm.touchdown) return lm.stopped ? null : act('stop', 'Contacto. Apaga el motor de descenso. «413 dentro»: el AGS ya sabe que está en el suelo.', null, { do: 'stop' });
+    if (lm.staged && lm.scenario === 'ascent' && !lm.abort && !lm.orbit) return act('ab-asc', 'El AGS solo corta el motor si ABORT STAGE está pulsado. En los despegues también se pulsaba.', null, { do: 'stageabort', fast: true });
+    if (lm.staged || !lm.fail.agc) return null;
+    if (lm.abort) return lm.mass.descProp < 30 ? act('ab-dps', 'Se acaba el combustible de descenso. ABORT STAGE y sigue el motor de ascenso.', null, { do: 'stageabort', fast: true }) : null;
+    return lm.altitude() > 9000 ? act('ab-ags', 'El AGS no sabe aterrizar, pero sabe volver. ABORT: a órbita con el motor de descenso.', null, { do: 'agsabort', fast: true }) : act('ab-ags', 'El AGS no sabe aterrizar, pero sabe volver. ABORT STAGE: a órbita con el motor de ascenso.', null, { do: 'stageabort', fast: true });
   }
 
   /** Apolo 13: P30 recibe el impulso que ha calculado Houston y P40 lo da con el motor de descenso, empujando a las dos naves. */
@@ -140,7 +152,9 @@ export class Crew {
     else if (a.do === 'arm') lm.arm(true);
     else if (a.do === 'stageabort') lm.abortStage();
     else if (a.do === 'stage') lm.stage();
-    else if (a.do === 'stop') { lm.stopped = true; lm.arm(false); }
+    else if (a.do === 'guid') lm.setGuid('ags');
+    else if (a.do === 'agsabort') lm.abortDescent();
+    else if (a.do === 'stop') { lm.stopped = true; lm.arm(false); lm.ags?.enter('C413+10000E'); }
     if (a.keys) { this.queue = [...a.keys]; this.wait = 0; }
   }
   type(k) {

@@ -45,8 +45,8 @@ export class Voices {
   eagle(c, d, say, upto) {
     const h = c.altitude() * FT, gv = c.groundVelocity(), R = Math.hypot(...c.r), vd = gv.reduce((n, x, i) => n + x * c.r[i], 0) / R * FT, v = Math.hypot(...gv) * FT, old = this.m, dt = old ? c.t - old.t : 0;
     this.m = { t: c.t, h, vd, v, a: dt > 0 && dt < 2 ? old.a + ((v - old.v) / dt - old.a) * Math.min(1, dt) : old?.a || 0 };
-    const tig = this.tig, calm = !c.staged && !c.abort && !c.fail.engine && c.fail.gravity === 1 && c.fail.power === 1 && c.fail.jet < 0 && !c.fail.radar && !c.noV57 && d.prog !== '70' && d.prog !== '71';
-    if (c.thrust > 1000 && this.tig == null && !c.landed) this.tig = c.t; if (!calm) { this.queue = []; if (c.staged || c.abort) return; }
+    const tig = this.tig, calm = !c.staged && !c.abort && !c.fail.agc && !c.fail.engine && c.fail.gravity === 1 && c.fail.power === 1 && c.fail.jet < 0 && !c.fail.radar && !c.noV57 && d.prog !== '70' && d.prog !== '71';
+    if (c.thrust > 1000 && this.tig == null && !c.landed) this.tig = c.t; if (!calm) { this.queue = []; if (c.staged || c.abort || c.fail.agc) return; }
     if (calm && !c.landed) { const t = this.tig != null ? c.t - this.tig : null; if (d.prog === '63' && t !== null) upto('t', t); if (c.r && c.thrust > 0) { upto('h', h, true); if (d.prog === '63' && t > 60) upto('v', this.m.v, true); } }
     if (calm && c.radar.good && !this.said.has('radar') && d.prog === '63') { say('radar', true); say('luzalt', true); say('deltah', true); }
     if (calm && d.prog === '64' && !this.said.has('p64')) say('p64');

@@ -17,6 +17,7 @@ export function whatPanel(root) {
         sw('Motor de descenso parado', () => f().engine, (v) => { f().engine = v; }), sw('Radar de aterrizaje averiado', () => f().radar, (v) => { f().radar = v; }),
         sw('Propulsor 2D atascado', () => f().jet === 5, (v) => { f().jet = v ? 5 : -1; }), sw('Radar de encuentro robando ciclos', () => c.rrSteal, (v) => { app.craft.rrSteal = v; }),
         sw('Fuga de combustible, 3 kg por segundo', () => f().leak > 0, (v) => { f().leak = v ? 3 : 0; })),
+        c.ags ? el('button', { class: 'btn', style: 'margin-top:.7rem;width:100%', onclick: () => { const k = app.craft; if (k.destroyed || k.fail.agc) return; k.killAGC(); app.alarm?.(); banner('El ordenador principal ha muerto. Pasa GUID CONT a AGS', true); } }, 'Matar el ordenador principal') : null,
         el('button', { class: 'btn', style: 'margin-top:.7rem;width:100%', onclick: () => { if (!app.craft.destroyed) app.craft.powerGlitch(); banner('Corte de corriente: el ordenador rearranca.', true); } }, 'Cortar la corriente un instante')),
       group('Condiciones',
         range('Gravedad', 0.5, 1.5, 0.01, () => f().gravity, (v) => { f().gravity = v; }, (v) => num(v * 100) + ' % de la lunar'),

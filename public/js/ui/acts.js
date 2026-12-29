@@ -1,9 +1,10 @@
 import { el, num } from '../app.js';
 import { Manual13, Chase, Walker, Ball, gate, H_CSM } from '../sim/stunts.js';
 import { makeStick } from './panels.js';
+import { makeDeda, guidSwitch } from './ags.js';
 import { dot, unit, len, sub, cross, mulS, add, RAD } from '../sim/math.js';
 /*
- * Las siete maniobras. Cada una tiene: hand (sus mandos), begin, tick, rows (los datos), text (qué hacer) y draw (lo que se pinta sobre la imagen).
+ * Las ocho maniobras. Cada una tiene: hand (sus mandos), begin, tick, rows (los datos), text (qué hacer) y draw (lo que se pinta sobre la imagen).
  * finish(...) saca la ficha con la nota.
  */
 const { PI, sin, cos, abs, max, min, round, hypot, atan2 } = Math, FONT = '600 15px Jost, sans-serif', AMBER = '#ffb347', GREEN = '#8dff7a', YEL = '#ffd166', wrap = (a) => atan2(sin(a), cos(a));
@@ -211,8 +212,37 @@ const MID = 0.64, rise = {
   draw(A, g, W, H) { const S = this.side || 200, x = (W - S) / 2, y = H * MID - S / 2; g.save(); g.fillStyle = 'rgba(8,10,10,.66)'; g.beginPath(); g.rect(0, 0, W, H); g.rect(x, y, S, S); g.fill('evenodd'); g.strokeStyle = '#ffffffcc'; g.lineWidth = 1.5; g.strokeRect(x, y, S, S); g.strokeStyle = '#ffffff55'; g.beginPath(); for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const X = W / 2 + a * S / 3, Y = H * MID + b * S / 3; g.moveTo(X - 5, Y); g.lineTo(X + 5, Y); g.moveTo(X, Y - 5); g.lineTo(X, Y + 5); } g.stroke(); g.restore(); },
 };
 
+// ---- 8. Sin ordenador principal ----------------------------------------------------------------
+const dead = {
+  begin(c) { this.at = c.t + 11; this.t0 = this.tg = this.ta = this.cut = null; this.min = 1e9; this.read = {}; this.over = false; c.solo = false; },
+  hand(A) {
+    this.sw = guidSwitch(); this.ab = btn('ABORT STAGE', () => { const c = A.c; if (c.staged || c.landed) return; if (!c.dark) { A.banner('Todo va bien. Todavía no'); return; } c.abortStage(); A.sound.bang?.(); A.banner(c.guid === 'ags' ? 'Etapa inferior fuera. Manda el AGS' : 'Etapa inferior fuera, y nadie sujeta la nave: GUID CONT a AGS', c.guid !== 'ags'); }, 'ab');
+    this.deda = makeDeda((a) => { this.read[a] = 1; }); return [el('div', { class: 'agsx' }, el('div', { class: 'agst' }, el('div', {}, el('small', {}, 'GUID CONT'), this.sw.e), this.ab), this.deda.e)];
+  },
+  tick(A) {
+    const c = A.c, t = c.t; this.sw.update(); this.deda.update(); this.ab.disabled = c.staged; if (this.over) return;
+    if (this.t0 === null && t > this.at) { this.t0 = t; c.killAGC(); c.solo = true; A.master(true); A.flash(true); A.app.voices.stop?.(); A.banner('El ordenador principal ha muerto', true); if (A.app.speed > 1) A.app.setSpeed(1); }
+    if (this.t0 === null) return; this.min = min(this.min, c.altitude());
+    if (this.tg === null && c.guid === 'ags') { this.tg = t - this.t0; A.master(false); } if (this.ta === null && c.staged) this.ta = t - this.t0;
+    if (c.touchdown && t > c.touchdown.t + 2) { this.over = true; A.finish({ bad: true, h: c.destroyed ? 'Nave destruida' : 'En el suelo', p: this.tg === null ? 'Con el ordenador principal muerto nadie sujetaba la nave. GUID CONT a AGS, lo primero.' : this.ta === null ? 'El AGS sujetaba la nave, pero no sabe aterrizar. Había que soltar la etapa inferior y volver a subir.' : 'El motor de ascenso ha llegado tarde. Cada segundo de caída son treinta metros.' }); return; }
+    if (this.cut === null && c.staged && c.ags.wasOn && !c.ags.engine && c.altitude() > 12000) { this.cut = t; A.app.setSpeed(1); A.sound.quindar(); A.banner('El AGS ha cortado el motor'); }
+    if (this.cut !== null && (this.read[403] || t > this.cut + 60)) {
+      this.over = true; const mu = 4.902778e12, r = len(c.r), v = len(c.v), a = 1 / (2 / r - v * v / mu), h = len(cross(c.r, c.v)), e = Math.sqrt(max(0, 1 - h * h / mu / a)), R = c.moonRadius, lo = (a * (1 - e) - R) / 1000, hi = (a * (1 + e) - R) / 1000;
+      const pts = max(0.1, min(10, 10 - max(0, this.tg - 4) * 0.2 - max(0, this.ta - 12) * 0.12 - max(0, 1000 - this.min) / 250 - (this.read[403] ? 0 : 1.5))); A.finish(lo < 5 ? { bad: true, h: 'Órbita demasiado baja', p: `El punto más bajo queda a ${num(lo, 1)} km. Las montañas pasan muy cerca.` } : { pts, h: 'De vuelta sin ordenador', p: `Órbita de ${num(lo, 1)} por ${num(hi, 1)} km. AGS a los ${num(this.tg)} segundos, etapa fuera a los ${num(this.ta)} y ${num(this.min)} metros de altura mínima. ${this.read[403] ? 'Y la órbita, comprobada en el DEDA.' : 'Faltó comprobar la órbita en el DEDA.'} Todo lo ha calculado el programa del AGS que voló en el Eagle.` });
+    }
+  },
+  rows(A) { const c = A.c, u = unit(c.r), g = c.groundVelocity(), vv = dot(g, u), vh = len(sub(g, mulS(u, vv))), o = c.ags?.orbit, h = max(0, c.altitude()); return [['Altitud', h > 9999 ? num(h / 1000, 1) + ' km' : num(h) + ' m', 0, this.t0 !== null && !c.staged && h < 900], ['Vertical', num(vv, 1) + ' m/s'], ['Horizontal', num(vh) + ' m/s'], ['Combustible', num(c.staged ? c.mass.ascProp : c.mass.descProp) + ' kg'], ['Inclinación', num(Math.acos(max(-1, min(1, dot(c.body[0], u)))) / RAD) + '°', 1], ['Órbita del AGS', o && o.lo > 0 ? `${num(o.lo / 1000)} × ${num(o.hi / 1000)} km` : 'aún no', 1]]; },
+  text(A) {
+    const c = A.c, h = c.altitude(); if (this.t0 === null) return 'P64: todo va bien. El ordenador principal baja la nave y el AGS escucha en silencio.'; if (this.over) return '';
+    if (this.tg === null) return '¡DSKY apagado! El motor sigue como estaba, pero nadie sujeta la nave. GUID CONT a AGS.'; if (this.ta === null) return 'El AGS sujeta la nave, pero no sabe aterrizar. ABORT STAGE: suelta la etapa inferior y sube.';
+    if (this.cut !== null) return 'Motor cortado. ¿Vale esta órbita? CLR, 403, READ OUT: el punto más bajo, en décimas de milla náutica.'; if (c.groundVelocity && dot(c.groundVelocity(), unit(c.r)) < 0) return 'Motor de ascenso en marcha. Primero frena la caída; después, arriba.';
+    return h < 8000 ? 'Sube derecho y luego se tumba para ganar velocidad. Para seguirlo: CLR, 367, READ OUT.' : 'Siete minutos hasta la órbita; puedes acelerar el tiempo. CLR, 500, READ OUT dice la velocidad que falta.';
+  },
+  draw() {},
+};
+
 mcc.clock = (A) => 105 * 3600 + 18 * 60 + 28 + (A.c.pilot?.T ?? -75); chase.clock = function () { return 124 * 3600 + 29 * 60 + 17 + this.p.t; }; walk.clock = (A) => ((A.c.flight || 11) === 11 ? 109 * 3600 + 30 * 60 + (A.app.view.drive?.t || 0) : null); golf.clock = (A) => 135 * 3600 + 8 * 60 + (A.c.t % 3600); rise.clock = function (A) { return 75 * 3600 + 47 * 60 + 50 + (A.c.t - (this.t0 ??= A.c.t)); };
-export const ACTS = { m1: entry, m2: mcc, m3: chase, m4: walk, m5: golf, m6: bolt, m7: rise };
+export const ACTS = { m1: entry, m2: mcc, m3: chase, m4: walk, m5: golf, m6: bolt, m7: rise, m8: dead };
 export class Acts {
   constructor(app, api) { Object.assign(this, api, { app, a: null, box: document.querySelector('#hand8') }); }
   get c() { return this.app.craft; }
