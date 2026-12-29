@@ -6,7 +6,7 @@ import { RAD, add, sub, mulS, dot, cross, len, unit, mv, tmv, mm, transpose, rot
  * todo a las órdenes del LVDC a través del selector. Ganancias del FCC, según NASSP.
  */
 const { min, max, abs, sin, cos, hypot, exp, PI } = Math, clamp = (x, m) => max(-m, min(m, x));
-export const MASS = { s1dry: 133602, s1: 2146040, ring: 3982, s2dry: 39869, s2: 443500, s4dry: 13439 + 1800, s4: 107428 };
+export const MASS = { s1dry: 133602, s1: 2146040, ring: 3982, s2dry: 39869, s2: 443500, s4dry: 13439 + 1800, s4: 107428, cm: 5470, sm: 4267, sps: 18508, lm: 15095 };
 // Empujes y consumos coherentes con las constantes de velocidad de escape cargadas en el LVDC
 const F1 = 7890000, F1_ISP = 2979.4, J2 = { hi: [1221.1489 * 4175.4524 / 5, 1221.1489 / 5], lo: [950.4154 * 4248.2287 / 4, 950.4154 / 4], first: [900000, 900000 / 4201.34], second: [215.2241 * 4184.41823, 215.2241] };
 const BIT = { TLI_INHIBIT: 0 };
@@ -30,7 +30,7 @@ export class SaturnV {
   GetStage() { return 10; } SetStage() {} ZeroLVIMUCDUs() {} ReleaseLVIMUCDUs() {} ReleaseLVIMU() {} DriveLVIMUGimbals() {}
   GetGuidanceReferenceRelease() { return this.grr; }
   /** Suelta la plataforma, orientada según el azimut que acaba de calcular el LVDC para esta hora de lanzamiento. */
-  GetTheodoliteAlignment(az) { const c = this.c; this.plat = platformAt(c.pole, c.prime, c.t, 28.6082888, c.geo()[1], az); this.dv = [0, 0, 0]; return this.GetLVIMUAttitude(); }
+  GetTheodoliteAlignment(az) { const c = this.c, [la, lo] = c.geo(); this.plat = platformAt(c.pole, c.prime, c.t, c.veh ? la : 28.6082888, lo, az); this.dv = [0, 0, 0]; return this.GetLVIMUAttitude(); }
   lvBody() { const b = this.c.body; return [b[0], mulS(b[1], -1), mulS(b[2], -1)]; }
   GetLVIMUAttitude() { const g = gimbalAngles(mm(this.lvBody(), transpose(this.plat))); return [g.outer, g.inner, g.middle].map((x) => (x < 0 ? x + 2 * PI : x)); }
   ZeroLVIMUPIPACounters() { this.dv = [0, 0, 0]; }
@@ -97,9 +97,9 @@ export class SaturnV {
   /** Masa, centro de masas (en metros desde la base) e inercia, según lo que queda en cada tanque. */
   inertia() {
     const c = this.c, P = []; const tank = (m, full, a, b) => m > 0 && P.push([m, a + (b - a) * m / full / 2, (b - a) * m / full]);
-    if (c.stack === 'S1') { P.push([MASS.s1dry, 15, 42]); tank(c.s1 * 0.299, MASS.s1 * 0.299, 6, 17); tank(c.s1 * 0.701, MASS.s1 * 0.701, 19, 37); }
-    if (c.stack === 'S1' || c.stack === 'S2') { P.push([MASS.s2dry + c.inter, 57, 25]); tank(c.s2 * 0.84, MASS.s2 * 0.84, 48.5, 54); tank(c.s2 * 0.16, MASS.s2 * 0.16, 54, 70.5); }
-    P.push([MASS.s4dry, 82, 14]); tank(c.s4 * 0.83, MASS.s4 * 0.83, 76, 80); tank(c.s4 * 0.17, MASS.s4 * 0.17, 80, 88); P.push([c.lm, 91, 5], [5470 + 111 + 4267 + c.sps + c.smrcs, 98.5, 10]); if (c.les) P.push([4170, 110, 8]);
+    const M = c.M; if (c.stack === 'S1') { P.push([M.s1dry, 15, 42]); tank(c.s1 * 0.299, M.s1 * 0.299, 6, 17); tank(c.s1 * 0.701, M.s1 * 0.701, 19, 37); }
+    if (c.stack === 'S1' || c.stack === 'S2') { P.push([M.s2dry + c.inter, 57, 25]); tank(c.s2 * 0.84, M.s2 * 0.84, 48.5, 54); tank(c.s2 * 0.16, M.s2 * 0.16, 54, 70.5); }
+    P.push([M.s4dry, 82, 14]); tank(c.s4 * 0.83, M.s4 * 0.83, 76, 80); tank(c.s4 * 0.17, M.s4 * 0.17, 80, 88); P.push([c.lm, 91, 5], [M.cm + 111 + M.sm + c.sps + c.smrcs, 98.5, 10]); if (c.les) P.push([4170, 110, 8]);
     let m = 0, s = 0; for (const [q, x] of P) { m += q; s += q * x; } const cg = s / m; let I = 0; for (const [q, x, L] of P) I += q * ((x - cg) ** 2 + L * L / 12);
     return { m, cg, I, Ir: c.stack === 'S1' ? m * 11 : c.stack === 'S2' ? m * 10 : m * 4.6 };
   }
@@ -167,8 +167,8 @@ export class SaturnV {
   trip(why) { this.c.edsAbort = why; this.c.news.push([`EDS: aborto automático por ${why}`, true]); this.c.abortLaunch(true); }
 
   // ---- Acciones desde fuera ---------------------------------------------------------------------------
-  failEngine() {
-    const c = this.c, S = c.stack; if (S === 'S4') { if (!this.s4.on) return false; this.s4.on = false; this.s4.fail = true; this.s4.cmd = null; return 'El único motor de la tercera etapa ha fallado'; }
+  failEngine(central) {
+    const c = this.c, S = c.stack; if (central && S === 'S2' && this.sii.on[4]) { this.sii.on[4] = 0; this.sii.fail[4] = 1; return 'El motor central de la segunda etapa se ha parado antes de tiempo'; } if (S === 'S4') { if (!this.s4.on) return false; this.s4.on = false; this.s4.fail = true; this.s4.cmd = null; return 'El único motor de la tercera etapa ha fallado'; }
     const e = S === 'S1' ? this.sic : this.sii, i = [1, 2, 3, 0].find((k) => e.on[k]); if (i === undefined) return false; e.on[i] = 0; e.fail[i] = 1; return `Motor ${i + 1} parado`;
   }
   /** La tripulación corta el motor de la tercera etapa a mano. */

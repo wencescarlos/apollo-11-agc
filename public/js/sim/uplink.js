@@ -10,8 +10,8 @@ const oct = (v) => (v & 0o77777).toString(8).padStart(5, '0');
 /** Doble precisión del AGC: x, ya dividido por su escala, en dos palabras octales. */
 function dp(x) { const n = Math.round(Math.abs(x) * 2 ** 28), h = Math.floor(n / 16384), l = n % 16384, s = x < 0 ? (w) => ~w & 0o77777 : (w) => w; return [oct(s(h)), oct(s(l))]; }
 /** Matriz de los ejes de referencia a los de la plataforma, leída de la memoria del ordenador. */
-export function refsmmat(agc) {
-  const e = agc.erasable, v = (i) => 2 * (one(e[REFSMMAT + 2 * i]) / 16384 + one(e[REFSMMAT + 2 * i + 1]) / 268435456); return [0, 1, 2].map((r) => [0, 1, 2].map((k) => v(3 * r + k)));
+export function refsmmat(agc, at = REFSMMAT) {
+  const e = agc.erasable, v = (i) => 2 * (one(e[at + 2 * i]) / 16384 + one(e[at + 2 * i + 1]) / 268435456); return [0, 1, 2].map((r) => [0, 1, 2].map((k) => v(3 * r + k)));
 }
 export const agcClock = (agc) => (agc.erasable[0o24] * 16384 + agc.erasable[0o25]) / 100;
 /** Teclas de P27 para sustituir el vector de estado del CSM por el que ha medido el seguimiento desde tierra. */

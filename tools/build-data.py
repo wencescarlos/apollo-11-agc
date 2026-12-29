@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Genera public/roms y public/data a partir de una copia de github.com/virtualagc/virtualagc.
-Uso: build-data.py <ruta virtualagc>   (requiere yaYUL compilado en yaYUL/yaYUL)"""
+Uso: build-data.py <ruta virtualagc> [programa…]   (requiere yaYUL compilado en yaYUL/yaYUL; sin programas, los del Apolo 11)"""
 import glob, json, os, re, subprocess, sys
 V = os.path.abspath(sys.argv[1]); ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-for prog in ('Luminary099', 'Comanche055'):
+TM = {'Colossus237': 'Colossus249', 'Colossus249': 'Colossus249', 'Artemis072': 'Artemis072', 'Luminary099': 'Luminary099', 'LUM69R2': 'LUM69R2', 'Luminary116': 'LM131R1', 'LM131R1': 'LM131R1', 'Luminary178': 'Luminary178', 'Luminary210': 'Luminary210'}
+YUL = os.environ.get('YUL', f'{V}/yaYUL/yaYUL')
+for prog in sys.argv[2:] or ('Luminary099', 'Comanche055'):
     d = f'{V}/{prog}'; low = prog.lower()
-    lst = subprocess.run([f'{V}/yaYUL/yaYUL', 'MAIN.agc'], cwd=d, capture_output=True).stdout.decode('utf-8', 'replace')
+    lst = subprocess.run([YUL, 'MAIN.agc'], cwd=d, capture_output=True).stdout.decode('utf-8', 'replace')
     open(f'{ROOT}/public/roms/{low}.bin', 'wb').write(open(f'{d}/MAIN.agc.bin', 'rb').read())
     i = lst.index('Symbol Table\n')
     sym, labels = {}, []
@@ -52,7 +54,7 @@ for prog in ('Luminary099', 'Comanche055'):
     open(f'{ROOT}/public/data/{low}.src.txt', 'w').write('\n'.join(out))
     print(prog, len(sym), 'símbolos', len(labels), 'etiquetas', len(out), 'líneas', len(where), 'palabras')
     # Listas de telemetría
-    alias = {'Luminary099': 'Luminary099', 'Comanche055': 'Manche45R2'}[prog]
+    alias = TM.get(prog, 'Manche45R2')
     lists = {}
     for f in sorted(glob.glob(f'{V}/yaAGC/ddd-*-{alias}.tsv')):
         rows = [l.rstrip('\n').split('\t') for l in open(f) if l.strip() and not l.startswith('#')]

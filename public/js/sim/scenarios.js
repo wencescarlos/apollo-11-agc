@@ -3,6 +3,8 @@ import { LunarModule } from './lm.js';
 import { CommandModule } from './csm.js';
 import { Apollo } from './apollo.js';
 import { I3 } from './math.js';
+import { CHAPTERS, FLIGHTS } from './flights.js';
+export { FLIGHTS, rename } from './flights.js';
 
 const C = { rom: 'comanche055', craft: 'Columbia' };
 /** Los capítulos de la misión completa, en orden, con lo que pasa entre uno y otro. */
@@ -79,8 +81,13 @@ export const SCENARIOS = {
     text: 'Ordenador del módulo lunar con la memoria borrable sin datos de misión. Para practicar con el DSKY sin prisas.' },
   benchcm: { rom: 'comanche055', file: 'benchcm', craft: 'Banco CM', title: 'Banco de pruebas: Comanche 055', when: 'Recién arrancado, en P00',
     text: 'Ordenador del módulo de mando con la memoria borrable sin datos de misión.' },
+  ...CHAPTERS,
 };
 
+const image = (s) => `data/as${495 + (s.flight || 11)}.json`;
+/** El programa sin las variantes de año, para buscar su listado y sus símbolos. */
+export const listing = (rom) => rom.replace('nby71', '');
+export const isLM = (rom) => /^l/.test(rom);
 const cache = {};
 const get = (url, kind) => (cache[url] ??= fetch(url).then((r) => {
   if (!r.ok) throw new Error(`No se pudo cargar ${url} (${r.status})`);
@@ -108,9 +115,9 @@ export function build(id, rope, snap, image) {
   return craft;
 }
 /** Reconstruye la nave a partir de una instantánea propia (retroceder en el tiempo). */
-export async function rewind(id, snap) { return (snap.kind === 'apollo' ? Apollo : snap.kind === 'csm' ? CommandModule : LunarModule).restore(new AGC(new Uint8Array(await get(`roms/${SCENARIOS[id].rom}.bin`, 'bin'))), snap, snap.lvs && await get('data/as506.json')); }
+export async function rewind(id, snap) { return (snap.kind === 'apollo' ? Apollo : snap.kind === 'csm' ? CommandModule : LunarModule).restore(new AGC(new Uint8Array(await get(`roms/${SCENARIOS[id].rom}.bin`, 'bin'))), snap, snap.lvs && await get(image(snap))); }
 export async function load(id) {
   const s = SCENARIOS[id];
   const [rope, snap] = await Promise.all([get(`roms/${s.rom}.bin`, 'bin'), s.file ? get(`data/${s.file}.json`) : null]);
-  return build(id, rope, snap, snap?.lvs && await get('data/as506.json'));
+  return build(id, rope, snap, snap?.lvs && await get(image(snap)));
 }

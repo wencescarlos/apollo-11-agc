@@ -16,6 +16,6 @@ export function programsPanel(root) {
       el('div', { class: 'prose' }, el('h2', {}, 'Lo que no se puede probar entero'), el('p', {}, 'P01 solo sirve con la plataforma apagada en la rampa. P53 y P54 piden la retícula de la ventanilla, que no está en el simulador. P20 y P22 esperan marcas del Eagle o del terreno, que tampoco. Y P66 solo entra si la cápsula rebota fuera de la atmósfera, algo que aquí no ocurre. P32 y P73 acaban en una alarma verdadera: con el Eagle camino del suelo, no hay encuentro que valga. Los demás llegan hasta el final.')));
   };
   return { reset: () => { key = null; }, show: () => { if (!built) build(); }, update() {
-    const c = app.craft; if (!c || !built) return; const k = app.rom === 'comanche055' && !c.destroyed ? app.dsky.read().prog.trim() : ''; if (k === key) return; key = k; for (const n in rows) rows[n].classList.toggle('on', n === k);
+    const c = app.craft; if (!c || !built) return; const k = !/^l/.test(app.rom) && !c.destroyed ? app.dsky.read().prog.trim() : ''; if (k === key) return; key = k; for (const n in rows) rows[n].classList.toggle('on', n === k);
   } };
 }

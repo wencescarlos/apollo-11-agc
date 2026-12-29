@@ -21,6 +21,7 @@ export class Voices {
   solo(id) { this.stop(); this.said.delete(id); this.sound.unlock(); this.say(id, true); }
   /** Llamar unas diez veces por segundo. */
   update(c, d, speed) {
+    if (c.flight && c.flight !== 11) return;               // las grabaciones son del Apolo 11
     if (speed !== 1 || c.destroyed) { if (this.playing && (speed > 1 || c.destroyed)) this.stop(); this.fresh = true; if (speed !== 1) return; }
     if (c.destroyed) return; const say = (id, keep) => { if (!this.fresh) this.say(id, keep); else this.said.add(id); };
     const upto = (kind, x, down) => { for (const p of PLAN) if (p.kind === kind && !this.said.has(p.id) && (down ? x <= p.at : x >= p.at)) { const late = down ? p.at - x > 90 + p.at * 0.02 : x - p.at > 4; if (this.fresh || late) this.said.add(p.id); else this.say(p.id); } };

@@ -47,6 +47,22 @@ Los cortes salen de las grabaciones de la NASA (dominio público) que recopila N
 
 El descenso simulado va casi a la par del real: cruza 33.500 pies a los 325 s del encendido (330 en 1969) y 16.300 a los 447 s (450).
 
+## Los demás Apolos
+
+`public/js/sim/flights.js` reúne los vuelos tripulados del Saturn V, del 8 al 17. Cada uno lleva su cohete (masas y datos del LVDC), su tripulación y su software, ensamblado con yaYUL y sin una palabra distinta de las versiones de referencia:
+
+| Vuelo | Nave de mando | Módulo lunar |
+|---|---|---|
+| 8 | Colossus 237 | |
+| 9 | Colossus 249 | (sin simular) |
+| 10 | Manche 45 | (sin simular) |
+| 12 | Comanche 67 | Luminary 116 |
+| 13 | Manche 72 | Luminary 131 |
+| 14 | Artemis 72, constantes de 1971 (Comanche 108 no se conserva) | Luminary 178 |
+| 15, 16 y 17 | Artemis 72 | Luminary 210 |
+
+Los estados de los vuelos 8, 9, 10 y 12 vienen de los escenarios de NASSP. Del 13 al 17 solo hay cargas de memoria, así que `tools/make-flights.js` arranca el ordenador en la rampa, lo alinea con P01 y P02 y vuela desde ahí. Para los alunizajes traslada la trayectoria del Apolo 12 al lugar, la hora y el rumbo de cada misión, y el propio Luminary calcula el encendido. En los Apolos 12 y 13 se usa la constante de retardo del motor que se corrigió en el 14. `node test/flights.js` los vuela todos.
+
 ## Los programas del ordenador de mando
 
 La pestaña «Programas» reúne los que acepta V37 en Comanche 055, y la tripulación los abre y contesta a sus pantallas. `node test/programs.js` los recorre.

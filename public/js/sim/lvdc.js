@@ -20,6 +20,7 @@ export class LVDC extends LvdcEquations {
   }
   loadImage(im) {
     for (const [k, x] of Object.entries(im.state)) this[k] = JSON.parse(JSON.stringify(x));
+    for (const [k, x] of Object.entries(im.patch || {})) for (const i in x) this[k][i] = x[i];
     for (const k of ['NISTAT', 'T2STAT']) this[k] = this[k].map(Boolean);
     for (const k of ['alpha_D_op', 'BOOST', 'CHIBARSTEER', 'DFSMC', 'DFTUP', 'Direct_Ascent', 'directstagereset', 'first_op', 'FCLS4', 'FSSAC', 'FTADV', 'FixedAttitudeBurn', 'GATE', 'GATE0', 'GATE1', 'GATE2', 'GATE5', 'HSL', 'init', 'i_op', 'MRS', 'poweredflight', 'ReadyToLaunch', 'ROT', 'ROTR', 'S2_BURNOUT', 'S2_IGNITION', 'S4B_IGN', 'S4B_REIGN', 'SIICenterEngineCutoff', 'SIIOrbitInsertion', 'TerminalConditions', 'theta_N_op', 'TU', 'TU10', 'Timer1Overflow', 'Timer2Overflow', 'ImpactBurnEnabled', 'ImpactBurnInProgress']) this[k] = !!this[k];
     this.SSTABLE = im.fsp.map(([time, stage, channel]) => ({ time, stage, channel })); const P = im.ptr, g = (k) => P[k] ?? 0;

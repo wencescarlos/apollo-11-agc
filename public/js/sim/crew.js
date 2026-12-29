@@ -13,7 +13,7 @@ export class Crew {
     return d;
   }
   next() {
-    const { lm, done } = this, d = this.look(), vn = d.verbRaw + d.nounRaw, f = d.flashing;
+    const { lm, done } = this, d = this.look(), vn = d.verbRaw + d.nounRaw; let f = d.flashing;
     const act = (id, text, keys, extra) => ({ id, text, keys, ...extra });
     if (lm.destroyed) return null;
     if (lm.scenario === 'ascent') return this.nextAscent(d, vn, f, act);
@@ -37,6 +37,8 @@ export class Crew {
     if (f && vn === '9962') return act('9962', 'V99 parpadea: el ordenador pide permiso para encender. PRO en menos de 5 segundos.', 'P', { fast: true });
     if (f && vn === '0509') return act('0509', 'Alarma de programa en pantalla. Léela y pulsa RSET para seguir.', 'R');
     if (f && d.prog === '64' && vn === '0664') return act('0664', 'P64: ya ves el lugar de alunizaje. PRO habilita la redesignación.', 'P');
+    if (f && vn === '0668') return act('v57ok', 'N68: distancia al lugar, tiempo que falta y diferencia de altura con el radar. Es pequeña: PRO y el ordenador la acepta.', 'P');
+    if (f && lm.ignited && (vn === '0663' || vn === '0660')) f = false;                  // los últimos programas dejan parpadeando N63 hasta que se acepta el radar, y N60 al final
     if (f && ['0661', '0633', '0662', '0663', '0660'].includes(vn)) return act(vn, 'El ordenador espera confirmación. Pulsa PRO.', 'P');
     if (d.prog === '63' && lm.radar.good && lm.thrust > 40000 && !d.alt && !done.v57 && !lm.noV57) {
       return act('v57', 'El radar ya mide altura. V57 ENTR autoriza al ordenador a usarla.', 'V57E');
@@ -76,7 +78,7 @@ export class Crew {
     }
     const a = this.next();
     if (!a || (!a.keys && !a.do)) { this.seen = a ? a.id : null; return null; }
-    if (this.seen !== a.id) { this.seen = a.id; this.think = a.fast ? 1 : a.alarm ? 2 : a.slow ? 5 : 3; }
+    if (this.seen !== a.id) { this.seen = a.id; this.think = a.id === '9940' ? 0.5 : a.fast ? 1 : a.alarm ? 2 : a.slow ? 5 : 3; }
     this.think -= dt;
     if (this.think > 0) return null;
     this.think = 5;

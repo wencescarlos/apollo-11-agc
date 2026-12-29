@@ -10,7 +10,6 @@ import { RAD, add, sub, mulS, dot, cross, len, unit, mv, tmv, rotateBasis, ortho
  */
 const { min, max, abs, sqrt, exp, sin, cos, atan2, hypot, PI } = Math;
 export const LM_MASS = 15095, PAD = [28.6082888, -80.6041140];
-const S1 = { dry: MASS.s1dry }, S2 = { dry: MASS.s2dry }, S4 = { dry: MASS.s4dry };
 // Propulsores del módulo de mando: aceleración angular de cada uno, en grados por segundo al cuadrado (canal 5 y canal 6)
 const CMJ = [[0, 4.6, 0], [0, -4.6, 0], [0, 4.6, 0], [0, -4.6, 0], [0, 0, 4.6], [0, 0, -4.6], [0, 0, 4.6], [0, 0, -4.6], [4.55, 0, 0], [-4.55, 0, 0], [4.55, 0, 0], [-4.55, 0, 0]].map((v) => mulS(v, RAD));
 // Coeficientes del módulo de mando con el escudo por delante (libro de datos del CSM): ángulo de ataque, CN, CA
@@ -18,7 +17,7 @@ const AERO = [[0, 0, 0.65], [30, 0.576, 0.62], [60, 0.652, 0.54], [90, 0.543, 0.
 const aero = (a) => { let i = 1; while (i < AERO.length - 1 && AERO[i][0] < a) i++; const p = AERO[i - 1], q = AERO[i], f = (a - p[0]) / (q[0] - p[0]); return [p[1] + f * (q[1] - p[1]), p[2] + f * (q[2] - p[2])]; };
 const S_CM = 12.02, clamp = (x, m) => max(-m, min(m, x));
 
-const KEEP = ['phase', 'met', 'pole', 'prime', 'sun', 'moon', 'epoch', 'stack', 'sps', 'smrcs', 'cmrcs', 's1', 's2', 's4', 'lm', 'les', 'inter', 'engines', 'out', 'ignT', 'marks', 'marksT', 'steer', 'target', 'gimbal', 'gcmd', 'trim', 'chute', 'fail', 'abortT', 'fixed', 'peakG', 'aim', 'dvGain', 'lframe', 'docked', 'dockT', 'extracted', 'padr', 'padt', 'at', 'dropped', 'soft', 'splash', 'landed', 'destroyed', 'dead', 'maxQ', 'spsOn', 'throttle', 'thc', 'lem', 'heat', 'alphaTrim', 'uzTrim', 'ullage', 'tliT', 'plane', 'gload', 'ended', 'tower', 'burnDone', 'held', 'homing', 'refArea', 'holdDown', 'ship'];
+const KEEP = ['phase', 'met', 'pole', 'prime', 'sun', 'moon', 'epoch', 'stack', 'sps', 'smrcs', 'cmrcs', 's1', 's2', 's4', 'lm', 'les', 'inter', 'engines', 'out', 'ignT', 'marks', 'marksT', 'steer', 'target', 'gimbal', 'gcmd', 'trim', 'chute', 'fail', 'abortT', 'fixed', 'peakG', 'aim', 'dvGain', 'lframe', 'docked', 'dockT', 'extracted', 'padr', 'padt', 'at', 'dropped', 'soft', 'splash', 'landed', 'destroyed', 'dead', 'maxQ', 'spsOn', 'throttle', 'thc', 'lem', 'heat', 'alphaTrim', 'uzTrim', 'ullage', 'tliT', 'plane', 'gload', 'ended', 'tower', 'burnDone', 'held', 'homing', 'refArea', 'holdDown', 'ship', 'veh', 'flight'];
 
 export class Apollo extends CommandModule {
   constructor(agc, init) {
@@ -30,10 +29,12 @@ export class Apollo extends CommandModule {
     this.moonRadius = init.moonRadius || 1737400;
   }
   get earth() { return this.phase !== 'burn' && this.phase !== 'redock'; }
+  /** Masas del cohete y la nave de este vuelo; sin datos propios, las del Apolo 11. */
+  get M() { return this.veh || MASS; }
   get totalMass() {
-    const cm = 5470, sm = 4267 + this.sps + this.smrcs;
-    return this.stack === 'CM' ? cm + this.cmrcs + (this.les ? 4170 : 0) : cm + this.cmrcs + sm + (this.les ? 4170 : 0) + (this.lem ? this.lem : 0) + (this.stack === 'S4' || this.stack === 'S2' || this.stack === 'S1' ? this.lm + S4.dry + this.s4 : 0)
-      + (this.stack === 'S2' || this.stack === 'S1' ? S2.dry + this.s2 + this.inter : 0) + (this.stack === 'S1' ? S1.dry + this.s1 : 0);
+    const M = this.M, cm = M.cm, sm = M.sm + this.sps + this.smrcs;
+    return this.stack === 'CM' ? cm + this.cmrcs + (this.les ? 4170 : 0) : cm + this.cmrcs + sm + (this.les ? 4170 : 0) + (this.lem ? this.lem : 0) + (this.stack === 'S4' || this.stack === 'S2' || this.stack === 'S1' ? this.lm + M.s4dry + this.s4 : 0)
+      + (this.stack === 'S2' || this.stack === 'S1' ? M.s2dry + this.s2 + this.inter : 0) + (this.stack === 'S1' ? M.s1dry + this.s1 : 0);
   }
   altitude() { return this.earth ? (this.fixed ? 0 : altitude(this.r, this.pole) - (this.phase === 'launch' && !this.landed && this.abortT == null ? 95 : 0)) : len(this.r) - this.moonRadius; }
   groundVelocity() { return this.earth && (this.altitude() < 90000 || this.phase === 'entry') ? sub(this.v, mulS(cross(this.pole, this.r), OMEGA_EARTH)) : this.v; }
@@ -49,6 +50,8 @@ export class Apollo extends CommandModule {
   }
   /** Sacudida eléctrica, como los rayos del Apolo 12: el ordenador se rearranca. */
   powerGlitch() { this.agc.gojam?.(0); }
+  /** El motor central de la segunda etapa, como en el Apolo 13. */
+  centerOut() { const t = this.lv?.failEngine(true); if (t) { this.out++; this.news.push([t, true]); } }
   engineOut() { if (this.fixed || !this.lv || !this.engines) return; const t = this.lv.failEngine(); if (!t) return; this.out++; this.news.push([t, true]); if (this.stack === 'S4') { this.dead = true; if (this.phase === 'tli') this.ended = this.met; } }
   /** La plataforma ST-124 deja de medir: el LVDC enciende la luz LV GUID y congela la actitud. */
   platformFail() { if (this.lv) this.lv.lvfail = true; }
@@ -160,7 +163,7 @@ export class Apollo extends CommandModule {
   stepTarget(dt) {
     const T = this.target; if (this.phase === 'rte' && len(sub(this.r, T.r)) > 4000) { this.target = null; return; } if (T.kind === 'saturn') { const a = this.t - T.t < 0.1 ? [0, 0, 0] : [0, 0, 0]; T.v = add(T.v, mulS(add(this.g(T.r), a), dt)); T.r = add(T.r, mulS(T.v, dt)); return; }
     if (this.docked && !this.extracted && this.t > this.dockT + 14 && T.kind === 'sivb') { // los muelles sueltan el módulo lunar
-      this.extracted = true; this.lem = LM_MASS; T.v = add(this.v, mulS(T.body[0], -0.35)); this.mark('extract', 'Módulo lunar extraído'); }
+      this.extracted = true; this.lem = this.M.lm; T.v = add(this.v, mulS(T.body[0], -0.35)); this.mark('extract', 'Módulo lunar extraído'); }
     if (this.docked && !this.extracted) { T.v = this.v.slice(); T.r = add(T.r, mulS(T.v, dt)); return; }
     const a = this.g(T.r), r1 = add(T.r, add(mulS(T.v, dt), mulS(a, dt * dt / 2))); T.v = add(T.v, mulS(add(a, this.g(r1)), dt / 2)); T.r = r1;
     if (this.docked) return;

@@ -16,9 +16,9 @@ export function loadAGC(rom, s) {
     nextZ: s.nextZ, ch7: s.ch7, index: s.index, scaler: s.scaler, dsky163: s.dsky163, cycle: 1 });
   return agc;
 }
-export function eagle(file, scenario = 'descent') {
+export function eagle(file, scenario = 'descent', rom = 'luminary099', init = {}) {
   const s = JSON.parse(readFileSync(file));
-  const agc = loadAGC('luminary099', s.agc);
+  const agc = loadAGC(rom, s.agc), sym = JSON.parse(readFileSync(root + `public/data/${rom}.sym.json`));
   const rls = vec(agc, sym.RLS).map((x) => x * 2 ** 27);
   if (scenario === 'ascent') {           // en la superficie: la vertical sale del peso medido
     s.r = mulS(unit(s.up), Math.hypot(...rls) + 3); s.v = [0, 0, 0]; s.PRPLEVEL.unshift('0:0');
@@ -27,7 +27,7 @@ export function eagle(file, scenario = 'descent') {
   const lm = new LunarModule(agc, {
     r: s.r, v: s.v, body: fromGimbals(...s.gimbals), moonRadius: Math.hypot(...rls), scenario,
     mass: { descDry: +s.DSCEMPTYMASS[0], descProp: s.DSCFUEL[0] * lev[0], ascDry: +s.ASCEMPTYMASS[0], ascProp: +s.ASCFUEL[0], rcs: 287 * (lev[1] + lev[2]) / 2 },
-    pipaBias: s.pipaBias, pipaScale: s.pipaScale, mode: 'hold', landed: scenario === 'ascent',
+    pipaBias: s.pipaBias, pipaScale: s.pipaScale, mode: 'hold', landed: scenario === 'ascent', ...init,
   });
   return { agc, lm, dsky: new Dsky(agc) };
 }

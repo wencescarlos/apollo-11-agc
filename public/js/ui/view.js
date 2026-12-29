@@ -75,7 +75,7 @@ export class View {
     const a = unit(cross([0, 1, 0], u)).map((x) => -x), n = cross(a, u), loc = (v) => [dot(v, u), dot(v, n), dot(v, a)];
     const B = craft.body.map(loc);
     // Los cráteres giran con la Luna: se sitúan en coordenadas fijas a la superficie
-    const s = tmv(rotateBasis([[1, 0, 0], [0, 1, 0], [0, 0, 1]], mulS(OMEGA, -craft.t)), u);
+    const s = tmv(rotateBasis([[1, 0, 0], [0, 1, 0], [0, 0, 1]], mulS(craft.omega || OMEGA, -craft.t)), u);
     this.gz = R * Math.atan2(s[2], s[0]); this.gy = R * Math.asin(s[1]);
     const window = craft.scenario !== 'csm' && (this.mode === 'window' || (this.mode === 'auto' && !craft.landed && craft.scenario === 'descent' && this.prog === '64'));
     this.window = window;

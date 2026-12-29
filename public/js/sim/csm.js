@@ -34,7 +34,7 @@ export class CommandModule {
     agc.onRadar = () => 0;
   }
   /** Ejes de referencia de las estrellas en los de la simulación: los de la plataforma cuando se creó el escenario. */
-  get ref() { return (this.refT ??= refsmmat(this.agc)); }
+  get ref() { return (this.refT ??= refsmmat(this.agc, this.flight > 13 ? 987 : 989)); }
   channel(ch, v) {
     if (ch === 5 || ch === 6) {
       this.flush();

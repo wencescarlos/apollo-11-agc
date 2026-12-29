@@ -75,4 +75,4 @@ export const INSTRUCTIONS = [
   ['QXCH K', 'Intercambia Q con memoria', 2, 1], ['AUG K', 'Aumenta el valor absoluto en uno', 2, 1], ['DIM K', 'Reduce el valor absoluto en uno', 2, 1], ['DCA K', 'Copia doble palabra a A y L', 3, 1],
   ['DCS K', 'Copia el complemento de doble palabra', 3, 1], ['SU K', 'Resta de A', 2, 1], ['BZMF K', 'Salta si A es cero o negativo', '1 o 2', 1], ['MP K', 'Multiplica: resultado en A,L', 3, 1],
 ];
-export const PROGRAM_NAMES = (rom) => Object.fromEntries(PROGRAMS[rom === 'luminary099' ? 'L' : 'C'].map((p) => [p[0], p[1]]));
+export const PROGRAM_NAMES = (rom) => Object.fromEntries(PROGRAMS[/^l/.test(rom) ? 'L' : 'C'].map((p) => [p[0], p[1]]));

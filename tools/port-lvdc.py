@@ -233,14 +233,17 @@ export class LvdcEquations {
 ''' + '\n'.join(out) + '\n}\n'
 open(os.path.join(root, 'js/sim/lvdc-equations.js'), 'w').write(js)
 # --- datos cargados: estado del escenario y secuencia de vuelo ---
-st = {}
+st = {}; patch = {}; EVENTO = dict(BN4=95, T7M9=94, EPTB2Start=11, TI7AF1=107, TI7AF2=108)   # tiempos sueltos de la tabla de sucesos, y arreglos por casillas
 TA = dict(C3='C_3', COS='cos_sigma', DEC='DEC', EN='e_N', RAS='RAS', TP='t_D'); T15 = [dict(target=[{} for _ in range(15)]) for _ in range(2)]
 seg = scn[scn.index('LVDC_BEGIN'):scn.index('LVDC_END')]
 for l in seg.split('\n')[1:]:
     p = l.split()
     if len(p) < 2: continue
     k, v = p[0][5:], [float(x) if re.match(r'[-+\d.]', x) else x for x in p[1:]]
-    if k == 'FSPFileName': continue
+    if k in ('FSPFileName', 'phi_L'): continue
+    if k in EVENTO: patch.setdefault('EPTTIM', {})[EVENTO[k]] = v[0]; continue
+    if m := re.match(r'(Rho|Drag_Area)\[(\d)\]$', k): patch.setdefault(m[1], {})[int(m[2])] = v[0]; continue
+    if k == 'TI7F10': continue
     m = re.match(r'(C3|COS|DEC|EN|RAS|TP)([AB])(\d+)$', k)
     if m: T15['AB'.index(m[2])]['target'][int(m[3])][TA[m[1]]] = v[0]; continue
     m = re.match(r'(ALFTS|BETA|F|RN|TST|T3PR|TAU3R|DVBR|T2IR)([AB]?)$', k)
@@ -267,5 +270,5 @@ for l in fsp.replace('\r', '').split('\n'):
     if l.startswith('SST'): ptr[l] = len(tab)
     elif re.match(r'-?[\d.]+,\d+,\d+', l): a = l.split(','); tab.append([float(a[0]), int(a[1]), int(a[2])])
 unknown = [k for k in st if k not in types]
-json.dump(dict(state=st, fsp=tab, ptr=ptr), open(sys.argv[5], 'w'), separators=(',', ':'))
+json.dump(dict(state=st, patch=patch, fsp=tab, ptr=ptr), open(sys.argv[5], 'w'), separators=(',', ':'))
 print(len(out), 'rutinas,', len(st), 'variables,', len(tab), 'órdenes; sin tipo:', unknown)

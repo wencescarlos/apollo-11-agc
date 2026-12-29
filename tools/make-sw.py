@@ -4,7 +4,7 @@ pub = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public'); 
 for d, _, fs in os.walk(pub):
     for f in fs:
         p = os.path.relpath(os.path.join(d, f), pub).replace(os.sep, '/')
-        if p == 'sw.js' or p.startswith('img/start-') or p == 'img/portada.jpg': continue
+        if p == 'sw.js' or p.startswith('img/start-') or p == 'img/portada.jpg' or (p.endswith('.src.txt') and p not in ('data/comanche055.src.txt', 'data/luminary099.src.txt')): continue
         files.append(p)
 files.sort(); h = hashlib.sha256()
 for f in files: h.update(f.encode()); h.update(open(os.path.join(pub, f), 'rb').read())

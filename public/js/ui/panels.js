@@ -85,7 +85,7 @@ export function flightPanel(root) {
     [...u.jets.children].forEach((s, i) => s.classList.toggle('on', c.jetLevel[i] > 0 || (app.view?.glow?.[i] || 0) > 0.2));
     u.mode.set(c.mode);
     if (c.apollo) {
-      const cm = c.stack === 'CM', F = { S1: [c.s1, 2146040], S2: [c.s2, 443500], S4: [c.s4, 107428], CSM: [c.sps, 18508], CM: [c.cmrcs, 111] }[c.stack]; u.fuel.set(num(F[0] / F[1] * 100, 1) + ' %', F[0] / F[1]);
+      const cm = c.stack === 'CM', F = { S1: [c.s1, c.M.s1], S2: [c.s2, c.M.s2], S4: [c.s4, c.M.s4], CSM: [c.sps, c.M.sps], CM: [c.cmrcs, 111] }[c.stack]; u.fuel.set(num(F[0] / F[1] * 100, 1) + ' %', F[0] / F[1]);
       u.thr.set(c.thrust > 1e6 ? num(c.thrust / 9806.65) + ' t' : num(c.thrust / 9806.65, 1) + ' t', c.thrust ? (c.throttle || 1) : 0); u.rcs.set(num(cm ? c.cmrcs : c.smrcs) + ' kg', cm ? c.cmrcs / 111 : c.smrcs / 608); trace(u.trace); return;
     }
     if (!c.stage) { u.rcs.set(num(c.rcs) + ' kg', c.rcs / 500); return; }
@@ -120,7 +120,7 @@ export function commandsPanel(root) {
   const q = el('input', { class: 'search', type: 'search', placeholder: 'Buscar: altitud, 1202, V82…', 'aria-label': 'Buscar en los comandos', oninput: () => draw() }), out = el('div');
   root.append(el('p', { class: 'note' }, 'El DSKY habla con verbos (qué hacer) y nombres (con qué dato). Toca una secuencia y se tecleará sola.'), el('div', { class: 'tools', style: 'margin-top:.7rem' }, q), out);
   const draw = () => {
-    const L = app.rom === 'luminary099' ? 'L' : 'C', s = q.value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const L = /^l/.test(app.rom) ? 'L' : 'C', s = q.value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const ok = (p, e) => (!e[3] || e[3] === L) && (!s || (p + e[0] + ' ' + e[1]).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(s));
     const sec = (t, p, rows) => { const r = rows.filter((e) => ok(p, e)); return r.length ? group(t, el('ul', { class: 'list' }, ...r.map((e) => el('li', {}, el('b', {}, p + e[0]), el('span', {}, e[1]), e[2] ? el('button', { class: 'btn small', onclick: () => type(e[2]) }, pretty(e[2])) : null)))) : null; };
     const k = [sec('Nombres', 'N', NOUNS), sec('Programas', 'P', PROGRAMS[L]), sec('Verbos', 'V', VERBS), sec('Verbos extendidos', 'V', EXT_VERBS), sec('Alarmas de programa', '', Object.entries(ALARMS).sort())].filter(Boolean);
@@ -150,7 +150,7 @@ export function codePanel(root) {
   async function load() {
     const rom = app.rom; if (src?.rom === rom) return; src = null; now.textContent = 'Cargando 60.000 líneas de código…'; inner.replaceChildren();
     try {
-      const t = (srcCache[rom] ??= await (await fetch(`data/${rom}.src.txt`)).text()); if (rom !== app.rom) return;
+      const t = (srcCache[rom] ??= await (await fetch(`data/${rom.replace('nby71', '')}.src.txt`)).text()); if (rom !== app.rom) return;
       const s = { rom, lines: [], at: new Map(), mods: {} };
       for (const l of t.split('\n')) {
         if (l[0] === '@') { s.mods[l.slice(1)] = s.lines.length; s.lines.push([null, l.slice(1).replace(/_/g, ' '), 1]); continue; }
@@ -187,7 +187,7 @@ export function cpuPanel(root) {
   return { update() {
     const c = app.craft; if (!c) return; const a = c.agc, e = a.erasable;
     if (app.samples > 60) load.replaceChildren(...[...app.prof].sort((x, y) => y[1] - x[1]).slice(0, 9).map(([m, n]) => { const g = gauge(NICE[m] || app.map.modules[m].replace(/_/g, ' ').replace(/ AND /g, ' & ').toLowerCase().replace(/^./, (x) => x.toUpperCase())); g.set(num(n / app.samples * 100, 1) + ' %', n / app.samples); return g.e; }));
-    const pr = app.sym.PRIORITY ?? 0o167, rows = []; for (let i = 0; i < (app.rom === 'luminary099' ? 8 : 7); i++) { const v = e[pr + i * 12]; rows.push([i ? `Core set ${i}` : 'En ejecución', v === 0o77777 || v === undefined ? 'libre' : 'prior. ' + ((v >> 9) & 0o37).toString(8)]); }
+    const pr = app.sym.PRIORITY ?? 0o167, rows = []; for (let i = 0; i < (/^l/.test(app.rom) ? 8 : 7); i++) { const v = e[pr + i * 12]; rows.push([i ? `Core set ${i}` : 'En ejecución', v === 0o77777 || v === undefined ? 'libre' : 'prior. ' + ((v >> 9) & 0o37).toString(8)]); }
     jobs.replaceChildren(...rows.map(([k, v]) => el('div', {}, k, el('b', {}, v))));
     tim.replaceChildren(...['TIME2', 'TIME1', 'TIME3', 'TIME4', 'TIME5', 'TIME6', 'CDUX', 'CDUY', 'CDUZ', 'PIPAX', 'PIPAY', 'PIPAZ'].map((n, i) => el('div', {}, n, el('b', {}, oct(e[0o24 + (i < 6 ? i : i < 9 ? i : i + 2)])))));
     const s = addr.value.trim().toUpperCase(), v = { TIME1: 0o25, TIME2: 0o24 }[s] ?? app.sym[s]; look.textContent = v === undefined ? 'Ese símbolo no existe en la memoria borrable de este programa.' : `E${v >> 8},${oct((v & 255) + 0o1400, 4)}: ${oct(e[v])} ${oct(e[v + 1])} ${oct(e[v + 2])} en octal`;
@@ -213,7 +213,7 @@ export function guidePanel(root) {
   d.innerHTML = `
 <h2>Qué estás viendo</h2>
 <p>Un emulador del Apollo Guidance Computer que ejecuta, sin cambiar un bit, los programas que volaron en julio de 1969: Luminary 099 en el módulo lunar y Comanche 055 en el de mando. La nave es un modelo físico: el ordenador lee sus sensores simulados y mueve sus motores. Nada del aterrizaje está grabado.</p>
-<h2>Manejarlo en el teléfono</h2><p>La nave se queda siempre arriba. Abajo eliges qué ver con ella: DSKY, Mandos, Datos o Más; si tocas otra vez el mismo botón, la imagen ocupa casi toda la pantalla. En Datos, toca una casilla para fijarla sobre la nave o quitarla. El asa de la hoja la agranda si tiras hacia arriba y la cierra si tiras hacia abajo. Un dedo sobre la imagen gira la cámara y dos la acercan.</p><p>Para volar tú, apaga «Auto»: cuando toque pilotar, los mandos aparecen solos. Con el teléfono tumbado, la palanca queda bajo un pulgar y los botones bajo el otro, con la nave en medio.</p><div class="install"><h2>Llevarlo en el iPhone como una app</h2>
+<h2>Los demás Apolos</h2><p>En «Misiones» elige el número de vuelo, del 8 al 17. Cada uno despega con los datos de su propio Saturn V y con el software que llevaba. Los alunizajes del 13 al 17 son una reconstrucción: la memoria del ordenador es la de cada misión, pero la trayectoria de llegada se ha adaptado de la del Apolo 12. El suelo es el mismo en todas, sin las montañas de Hadley ni el valle de Taurus-Littrow, y las voces son solo del Apolo 11. El programa del Apolo 14 no se conserva; vuela el siguiente, con las constantes de 1971.</p><h2>Manejarlo en el teléfono</h2><p>La nave se queda siempre arriba. Abajo eliges qué ver con ella: DSKY, Mandos, Datos o Más; si tocas otra vez el mismo botón, la imagen ocupa casi toda la pantalla. En Datos, toca una casilla para fijarla sobre la nave o quitarla. El asa de la hoja la agranda si tiras hacia arriba y la cierra si tiras hacia abajo. Un dedo sobre la imagen gira la cámara y dos la acercan.</p><p>Para volar tú, apaga «Auto»: cuando toque pilotar, los mandos aparecen solos. Con el teléfono tumbado, la palanca queda bajo un pulgar y los botones bajo el otro, con la nave en medio.</p><div class="install"><h2>Llevarlo en el iPhone como una app</h2>
 <p>Abre esta página en Safari, toca Compartir y elige «Añadir a pantalla de inicio». Se abrirá a pantalla completa y funcionará sin conexión.</p></div>
 <h2>Cómo hablar con el DSKY</h2>
 <p>Se teclea un verbo y un nombre: <kbd>VERB</kbd> <kbd>1</kbd> <kbd>6</kbd> <kbd>NOUN</kbd> <kbd>3</kbd> <kbd>6</kbd> <kbd>ENTR</kbd> significa «vigila el reloj». Los tres registros no llevan coma decimal ni unidades: la tripulación las sabía de memoria. Aquí las tienes debajo de la pantalla.</p>
