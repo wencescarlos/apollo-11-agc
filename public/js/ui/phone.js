@@ -24,6 +24,7 @@ export function phone({ app, $, el, showTab }) {
   function paint() {
     root.classList.toggle('phone', MQ.matches); root.classList.toggle('land', MQ.matches && LAND.matches); root.dataset.sheet = sheet; root.dataset.detail = detail || '';
     if (MQ.matches) document.body.append($('#vox')); else $('.viewbox').append($('#vox'));
+    $('meta[name=theme-color]').content = MQ.matches ? '#3d4443' : '#4d5453';
     title.textContent = sheet === 'mas' ? (detail ? '‹ ' + MORE[detail] : 'Más') : NAMES[sheet];
     for (const b of bar.children) b.setAttribute('aria-pressed', b.dataset.k === sheet);
     app.inset = MQ.matches ? Math.max(0, parseFloat(getComputedStyle($('header')).paddingTop) - 5) : 0; $('.right').scrollTop = 0;
@@ -49,8 +50,8 @@ export function phone({ app, $, el, showTab }) {
   }
 
   // Si iOS deja una franja sin usar bajo la página, esa franja ya hace de margen inferior
-  const asApp = navigator.standalone || matchMedia('(display-mode: standalone)').matches; let hgt = 0; root.classList.toggle('app', !!asApp);
-  const fit = () => { const h = document.body.clientHeight; if (h === hgt) return; hgt = h; const full = LAND.matches ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height); root.classList.toggle('gap', !!asApp && full - h > 20); };
+  const asApp = navigator.standalone || matchMedia('(display-mode: standalone)').matches; let hgt = 0, nudged = false; root.classList.toggle('app', !!asApp);
+  const fit = () => { const h = document.body.clientHeight; if (h === hgt) return; hgt = h; const full = LAND.matches ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height); const gap = !!asApp && full - h > 20; root.classList.toggle('gap', gap); if (gap && !nudged) { nudged = true; scrollTo(0, 1); requestAnimationFrame(() => scrollTo(0, 0)); } };
   let flying = false;
   const api = {
     open, pinned,

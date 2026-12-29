@@ -197,7 +197,10 @@ dialog{max-height:calc(94dvh - env(safe-area-inset-top) - env(safe-area-inset-bo
 .phone body{--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--sl:env(safe-area-inset-left);--sr:env(safe-area-inset-right);
   position:fixed;inset:0;height:100dvh;padding:0;display:grid;grid-template:"view" minmax(0,1fr) "step" auto "grab" auto "sheet" auto "time" auto "bar" auto/minmax(0,1fr);touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 /* Como app, iOS puede dar a la página menos alto que la pantalla: el cuerpo se ciñe a lo que se ve y la franja que sobra toma el color de la barra */
-.phone{background:var(--panel-lo)}.phone.app body{height:auto}.phone.gap body{--sb:0px}
+.phone,.phone body{background:var(--panel-lo)}.phone .time,.phone .right,.phone .hands,.phone #step{background:var(--panel)}
+.phone.app body{height:auto}.phone.gap body{--sb:0px}
+/* iOS 26 (WebKit 301108) recorta la página por abajo lo que mide la barra de estado mientras el documento sea más bajo que la pantalla */
+@media(display-mode:standalone){html.phone{height:auto;min-height:min(100lvh,calc(100% + env(safe-area-inset-top)));overflow:visible}}
 .phone body::before{display:none}
 .phone main,.phone .left,.phone .crew{display:contents}
 .phone .viewbox{grid-area:view;aspect-ratio:auto;max-height:none;height:100%;border-radius:0;min-height:0;overflow:hidden}
@@ -221,7 +224,7 @@ dialog{max-height:calc(94dvh - env(safe-area-inset-top) - env(safe-area-inset-bo
 .phone #bar button{display:grid;justify-items:center;gap:.1rem;border:0;border-top:3px solid transparent;padding:.4rem 0 .2rem;font-size:.85rem;line-height:1.2;min-height:56px}
 .phone #bar button[aria-pressed=true]{color:#fff;border-color:#fff}
 #bar svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
-.phone #grab{grid-area:grab;display:block;background:none;border:0;border-top:1.5px solid var(--panel-hi);height:34px;padding:.55rem .9rem 0;text-align:left;position:relative;touch-action:none;font-weight:500;line-height:1.3}
+.phone #grab{grid-area:grab;display:block;background:var(--panel);border:0;border-top:1.5px solid var(--panel-hi);height:34px;padding:.55rem .9rem 0;text-align:left;position:relative;touch-action:none;font-weight:500;line-height:1.3}
 .phone #grab::before{content:"";position:absolute;left:50%;top:7px;width:44px;height:5px;margin-left:-22px;border-radius:3px;background:var(--ink-2)}
 .phone[data-sheet=nave] #grab,.phone[data-sheet=dsky] #grab{display:none}
 .phone .dsky,.phone .right,.phone .hands{display:none}
@@ -267,7 +270,7 @@ dialog{max-height:calc(94dvh - env(safe-area-inset-top) - env(safe-area-inset-bo
 .phone.land #grab{grid-area:sheet;align-self:start;z-index:2;background:var(--panel);border:0;width:23.5rem}.phone.land #grab::before{display:none}
 .phone.land .right{height:100%!important;max-height:none!important;width:23.5rem;padding-top:34px;border-left:1.5px solid var(--panel-hi)}
 .phone.land .dsky{width:23.5rem;height:100%;overflow-y:auto;padding-bottom:var(--sb)}
-.phone.land[data-sheet=mandos] .hands{grid-area:view;align-self:end;z-index:2;pointer-events:none;padding:0 0 3.7rem}
+.phone.land[data-sheet=mandos] .hands{background:none;grid-area:view;align-self:end;z-index:2;pointer-events:none;padding:0 0 3.7rem}
 .phone.land[data-sheet=mandos] body:has(.hands>.hand:not([hidden])) #grab{display:none}
 .phone.land .hand{padding:0 .8rem 0 calc(var(--sl) + .8rem);grid-template-columns:150px 1fr 8.2rem 8.2rem;align-items:end}.phone.land .hand>*{pointer-events:auto}.phone.land .hand:not(.two):not(.sat):not(.one)>:nth-child(2){grid-column:3}
 .phone.land .hand.two{grid-template-columns:142px 1fr 8rem 142px}.phone.land .hand.two>:nth-child(2){grid-column:3;grid-row:1}.phone.land .hand.two>:nth-child(3){grid-column:4;grid-row:1}
