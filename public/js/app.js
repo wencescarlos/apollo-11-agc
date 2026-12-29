@@ -1,4 +1,4 @@
-import { SCENARIOS, load } from './sim/scenarios.js';
+import { SCENARIOS, load, rewind } from './sim/scenarios.js';
 import { Dsky, KEYS } from './agc/dsky.js';
 import { Downlink } from './agc/telemetry.js';
 import { Crew } from './sim/crew.js';
@@ -6,7 +6,8 @@ import { View, drawBall } from './ui/view.js';
 import { Sound } from './ui/sound.js';
 import { len, dot, unit, sub, mulS } from './sim/math.js';
 import { NOUNS, PROGRAM_NAMES, ALARMS } from './ui/reference.js';
-import { flightPanel, commandsPanel, codePanel, cpuPanel, telemetryPanel, guidePanel } from './ui/panels.js';
+import { whatPanel } from './ui/whatif.js';
+import { flightPanel, commandsPanel, codePanel, cpuPanel, telemetryPanel, guidePanel, makeStick, rod } from './ui/panels.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const el = (tag, attrs = {}, ...kids) => {
@@ -17,7 +18,9 @@ export const el = (tag, attrs = {}, ...kids) => {
 export const num = (v, d = 0) => (Number.isFinite(v) ? v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
 
 export const app = { craft: null, dsky: null, crew: null, id: null, speed: 1, auto: true, trail: [], prof: new Map(), samples: 0, profTime: 0 };
-const view = new View($('#view'));
+let view = new View($('#view'));
+// La escena 3D se carga aparte; si el dispositivo no tiene WebGL, queda la vista sencilla
+import('./ui/view3d.js').then(({ View3D }) => { const v = new View3D($('#gl'), $('#view')); v.mode = view.mode; view = app.view = v; }).catch((e) => { console.warn('Vista 3D no disponible:', e.message); $('#gl').remove(); });
 const sound = new Sound();
 
 // ---- DSKY ------------------------------------------------------------------------------------
@@ -71,7 +74,7 @@ addEventListener('keydown', (e) => {
 });
 
 // ---- Paneles ---------------------------------------------------------------------------------
-const panels = { flight: flightPanel, cmds: commandsPanel, code: codePanel, cpu: cpuPanel, tm: telemetryPanel, guide: guidePanel };
+const panels = { flight: flightPanel, what: whatPanel, cmds: commandsPanel, code: codePanel, cpu: cpuPanel, tm: telemetryPanel, guide: guidePanel };
 const live = {}; app.tab = 'flight';
 function showTab(t) {
   app.tab = t;
@@ -81,13 +84,17 @@ function showTab(t) {
 $('#tabs').addEventListener('click', (e) => e.target.dataset.t && showTab(e.target.dataset.t));
 
 // ---- Tiempo, vista, tripulación ---------------------------------------------------------------
-export function setSpeed(s) { app.speed = s; for (const b of $('#speed').children) b.setAttribute('aria-pressed', +b.dataset.s === s); }
+$('#back').onclick = () => back();
+export function setSpeed(s) { app.speed = s; for (const b of $('#speed').children) if (b.dataset.s) b.setAttribute('aria-pressed', +b.dataset.s === s); }
 $('#speed').addEventListener('click', (e) => e.target.dataset.s && setSpeed(+e.target.dataset.s));
-const CAM = { auto: ['window', 'Vista: ventanilla'], window: ['outside', 'Vista: exterior'], outside: ['auto', 'Vista: automática'] };
+const CAM = { auto: ['outside', 'Vista: exterior'], outside: ['window', 'Vista: ventanilla'], window: ['ground', 'Vista: desde el suelo'], ground: ['auto', 'Vista: automática'] };
 $('#cam').onclick = () => { const [m, t] = CAM[view.mode]; view.mode = m; $('#cam').textContent = t; };
 const sndText = () => { $('#snd').textContent = sound.on ? 'Sonido: sí' : 'Sonido: no'; $('#snd').setAttribute('aria-pressed', sound.on); };
 $('#snd').onclick = () => { sound.toggle(); sndText(); }; sndText();
-$('#auto').onchange = (e) => { app.auto = e.target.checked; };
+$('#auto').onchange = (e) => { app.auto = e.target.checked; app.keepManual = !app.auto; };
+// Mandos bajo la imagen cuando vuelas tú
+$('#hand').append(makeStick(false), el('div', { class: 'rods' }, el('button', { class: 'btn', onclick: () => rod(1) }, 'Frenar'), el('button', { class: 'btn', onclick: () => rod(-1) }, 'Bajar más')),
+  el('div', { class: 'rods' }, el('button', { class: 'btn', onclick: () => { app.craft.stopped = true; app.craft.arm(false); } }, 'Parar motor'), el('button', { class: 'btn ab', onclick: () => { const c = app.craft; if (!c.landed && !c.staged) { c.abortStage(); banner('ABORT STAGE', true); } } }, 'ABORT STAGE')));
 let suggested = null;
 $('#do').onclick = () => { if (!suggested || !app.crew) return; if (!app.speed) setSpeed(1); app.crew.perform(suggested); suggested = null; };
 
@@ -95,28 +102,48 @@ const banner = (t, bad) => { const b = $('#banner'); b.textContent = t; b.classL
 export { banner };
 
 // ---- Misiones --------------------------------------------------------------------------------
-$('#mlist').append(...Object.entries(SCENARIOS).map(([id, s]) => el('button', { class: 'mi', type: 'button', onclick: () => { $('#missions').close(); scrollTo(0, 0); start(id); } }, el('strong', {}, s.title), el('small', {}, s.when), el('span', {}, s.text))));
+const item = ([id, s]) => el('button', { class: 'mi', type: 'button', onclick: () => { $('#missions').close(); scrollTo(0, 0); start(id); } }, el('strong', {}, s.title), el('small', {}, s.when), el('span', {}, s.text));
+const all = Object.entries(SCENARIOS); $('#mlist').append(el('h3', {}, 'Como en 1969'), ...all.filter(([k]) => !/^(x|bench)/.test(k)).map(item), el('h3', {}, 'Lo que nunca ocurrió'), ...all.filter(([k]) => k[0] === 'x').map(item), el('h3', {}, 'Banco de pruebas'), ...all.filter(([k]) => k.startsWith('bench')).map(item));
 $('#pick').onclick = () => $('#missions').showModal();
+/** Conecta una nave (nueva o recuperada) con el DSKY, la telemetría y el perfilador. */
+function attach(craft) {
+  const { sym, map } = app;
+  Object.assign(app, { craft, dsky: new Dsky(craft.agc), crew: craft.stage ? new Crew(craft, null) : null, samples: 0, prof: new Map(), lastAct: null });
+  if (app.crew) app.crew.dsky = app.dsky;
+  craft.onTelemetry = (c, v) => app.tm.push(c, v);
+  const lab = app.labels, own = app.own, self = map.modules.indexOf('AGC_BLOCK_TWO_SELF_CHECK');
+  craft.agc.onSample = (pc) => {
+    const p = craft.agc.loc(pc) - 4096; let m = p < 0 ? -1 : own[p];
+    if (m === self || (p >= lab.DUMMYJOB && p < lab.NUDIRECT)) m = -2;
+    app.prof.set(m, (app.prof.get(m) || 0) + 1); app.samples++;
+  };
+  craft.agc.onRestart = (why) => { if (why !== 'standby') banner('El ordenador se ha rearrancado solo y continúa.'); };
+  app.fail = craft.agc.erasable[sym.FAILREG];
+  queue.length = 0; view.reset?.(); suggested = null; stepText = null; $('#result').hidden = true;
+}
+// Puntos de retorno: uno cada 10 segundos de vuelo
+const points = [];
+function keepPoint() {
+  const c = app.craft; if (!c.stage || c.landed || (points.length && c.t - points.at(-1).t < 10)) return;
+  const { done, n68, n68T, alarmT } = app.crew; points.push({ t: c.t, snap: c.save(), crew: { done: { ...done }, n68, n68T, alarmT }, said: { ...app.said } }); if (points.length > 90) points.shift();
+}
+export async function back(seconds = 30) {
+  if (!points.length || !app.craft.stage) return;
+  const end = app.craft.touchdown?.t ?? app.craft.t; while (points.length > 1 && points.at(-1).t > end - seconds) points.pop();
+  const p = points.at(-1), craft = await rewind(app.id, p.snap); attach(craft); Object.assign(app.crew, JSON.parse(JSON.stringify(p.crew))); app.said = { ...p.said };
+  app.trail = app.trail.filter((x) => x[0] <= p.t); for (const k in live) live[k].reset?.(); showTab(app.tab); setSpeed(1); banner(`De vuelta a ${num(Math.round(end - p.t))} segundos antes.`);
+}
 const json = async (u) => (await fetch(u)).json();
 export async function start(id) {
   $('#mission').textContent = 'Cargando…';
   try {
     const rom = SCENARIOS[id].rom;
     const [craft, sym, map, tm] = await Promise.all([load(id), json(`data/${rom}.sym.json`), json(`data/${rom}.map.json`), json(`data/${rom}.tm.json`)]);
-    Object.assign(app, { craft, id, rom, sym, map, dsky: new Dsky(craft.agc), crew: craft.setRHC && craft.stage ? new Crew(craft, null) : null, tm: new Downlink(tm), trail: [], samples: 0, prof: new Map(), lastAct: null, fail: 0, said: {} });
-    if (app.crew) app.crew.dsky = app.dsky;
-    craft.onTelemetry = (c, v) => app.tm.push(c, v);
     const own = new Int16Array(40 * 1024).fill(-1); // dirección -> módulo
-    map.runs.forEach(([a, m], i) => own.fill(m, a, map.runs[i + 1]?.[0] ?? own.length)); app.own = own;
-    const lab = Object.fromEntries(map.labels.map(([a, n]) => [n, a])); app.labels = lab;
-    const self = map.modules.indexOf('AGC_BLOCK_TWO_SELF_CHECK');
-    craft.agc.onSample = (pc) => {
-      const p = craft.agc.loc(pc) - 4096; let m = p < 0 ? -1 : own[p];
-      if (m === self || (p >= lab.DUMMYJOB && p < lab.NUDIRECT)) m = -2;
-      app.prof.set(m, (app.prof.get(m) || 0) + 1); app.samples++;
-    };
-    craft.agc.onRestart = (why) => { if (why !== 'standby') banner('El ordenador se ha rearrancado solo y continúa.'); };
-    queue.length = 0; view.glow = null; suggested = null; stepText = null;
+    map.runs.forEach(([a, m], i) => own.fill(m, a, map.runs[i + 1]?.[0] ?? own.length));
+    Object.assign(app, { id, rom, sym, map, own, labels: Object.fromEntries(map.labels.map(([a, n]) => [n, a])), tm: new Downlink(tm), trail: [], said: {} });
+    points.length = 0; attach(craft); $('#back').hidden = !craft.stage;
+    if (SCENARIOS[id].manual) { app.auto = false; $('#auto').checked = false; } else if (!app.keepManual) { app.auto = true; $('#auto').checked = true; }
     $('#mission').textContent = SCENARIOS[id].title; $('#banner').hidden = true;
     $('.crewrow').hidden = !app.crew; $('#cam').hidden = !!craft.bench || id === 'csm';
     history.replaceState(null, '', '#' + id);
@@ -128,7 +155,7 @@ export async function start(id) {
 // ---- Bucle -----------------------------------------------------------------------------------
 const hms = (t) => `${String(Math.floor(t / 3600)).padStart(3, '0')}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(Math.floor(t) % 60).padStart(2, '0')}`;
 export const agcTime = (agc) => ((agc.erasable[0o24] & 0o37777) * 16384 + (agc.erasable[0o25] & 0o37777)) / 100;
-let last = 0, frame = 0, stepText = null;
+let last = 0, frame = 0, stepText = null, slow = 0;
 function crewStep(dt) {
   const { crew, craft } = app;
   if (queue.length && (qWait -= dt) <= 0) { press(queue.shift()); qWait = 0.3; }
@@ -138,25 +165,29 @@ function crewStep(dt) {
 }
 function tick(now) {
   requestAnimationFrame(tick);
-  const real = Math.min(0.1, (now - last) / 1000); last = now;
+  const gap = now - last, real = Math.min(0.1, gap / 1000); last = now;
   const { craft } = app; if (!craft) return;
   if (app.speed) {
     let left = real * app.speed; const t0 = performance.now();
-    while (left > 0.001 && performance.now() - t0 < 26) { const d = Math.min(0.05, left); craft.advance(d); crewStep(d); left -= d; }
+    while (left > 0.001 && performance.now() - t0 < 26) { const d = Math.min(0.05, left); craft.advance(d); if (!craft.destroyed) { crewStep(d); keepPoint(); } left -= d; }
   }
   frame++;
   sound.update(craft, !app.speed);
   drawDsky();
   const d = app.dsky.read(); view.prog = d.prog;
   view.lpd = d.prog === '64' && d.nounRaw === '64' && /^\d\d$/.test(d.r1.slice(4)) ? +d.r1.slice(4) : null;
-  if (frame % 2 === 0 || app.speed === 0) { view.draw(craft); craft.fired = 0; }
+  // a 60 imágenes por segundo si el dispositivo puede; si no, menos resolución y la mitad de imágenes
+  slow += ((gap > 24 ? 1 : 0) - slow) * 0.02;
+  if (view.pr > 1 && slow > 0.6 && app.speed < 16) { view.pr = Math.max(1, view.pr - 0.5); slow = 0; }
+  if (slow < 0.5 || frame % 2 === 0 || app.speed === 0) { view.draw(craft); craft.fired = 0; }
   if (frame % 6 === 0) { status(d); events(d); }
   if (frame % (app.tab === 'flight' ? 3 : 12) === 0) live[app.tab]?.update?.();
 }
+const OFF = { prog: '  ', verb: '  ', noun: '  ', r1: '      ', r2: '      ', r3: '      ' }; // sin corriente
 function drawDsky() {
-  const d = app.dsky.read();
-  LAMPS.forEach(([k], i) => k && lampEls[i].classList.toggle('on', d[k]));
-  comp.classList.toggle('on', d.comp);
+  const d = app.craft.destroyed ? OFF : app.dsky.read();
+  LAMPS.forEach(([k], i) => k && lampEls[i].classList.toggle('on', !!d[k]));
+  comp.classList.toggle('on', !!d.comp);
   let moved = false; for (const k in D) moved = D[k].set(d[k]) || moved;
   if (moved) sound.relay();
 }
@@ -175,10 +206,12 @@ function status(d) {
     $('#read').innerHTML = rows.map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
     if (frame % 30 === 0 && (!craft.landed || !app.trail.length)) app.trail.push([craft.t, f.alt, f.vh]);
   }
+  $('#hand').hidden = app.auto || !craft.stage || craft.scenario !== 'descent' || craft.landed || craft.staged || !['64', '65', '66', '67'].includes(d.prog);
   const noun = NOUNS.find((n) => n[0] === d.nounRaw && (!n[3] || n[3] === L));
   const pn = PROGRAM_NAMES(rom)[d.prog];
   let m = pn ? `P${d.prog}: ${pn}.` : '';
   if (d.nounRaw === '09' && /\d{5}/.test(d.r1)) { const c = d.r1.trim().slice(-4); m += ` Alarma ${c}: ${ALARMS[c] || (c === '0000' ? 'ninguna' : 'consulta la lista de alarmas')}.`; } else if (noun && d.verbRaw !== '88') m += ` N${d.nounRaw}: ${noun[1]}.`;
+  if (craft.destroyed) m = 'Sin alimentación.';
   if ($('#meaning').textContent !== m) $('#meaning').textContent = m;
   // consejo de la tripulación
   let t = '', act = null;
@@ -189,11 +222,14 @@ function status(d) {
   } else t = craft.bench ? 'Banco de pruebas. Prueba V35 ENTR para encender todas las lámparas, o V16 N36 ENTR para ver el reloj.' : 'Collins espera en órbita. Prueba V37 E 00 E y después V16 N20 ENTR, o mueve la nave con la palanca.';
   if (t !== stepText) { $('#step').textContent = t; stepText = t; }
   suggested = act; const b = $('#do'); b.hidden = app.auto || !act || (!act.keys && !act.do);
-  if (!b.hidden) { const k = act.keys ? 'Teclear ' + pretty(act.keys) : { auto: 'Poner AUTO', arm: 'Armar motor', stop: 'Apagar motor', stage: 'Separar etapa' }[act.do]; if (b.textContent !== k) b.textContent = k; }
+  if (!b.hidden) { const k = act.keys ? 'Teclear ' + pretty(act.keys) : { stageabort: 'ABORT STAGE', auto: 'Poner AUTO', arm: 'Armar motor', stop: 'Apagar motor', stage: 'Separar etapa' }[act.do]; if (b.textContent !== k) b.textContent = k; }
 }
 export const pretty = (s) => s.replace(/[A-Z]\d*/g, (w) => ({ E: ' ENTR ', P: 'PRO ', R: 'RSET ', K: 'KEY REL ', C: 'CLR ' }[w[0]] ?? w[0]) + w.slice(1) + ' ').replace(/\s+/g, ' ').trim();
 function idle(d, c) {
-  if (c.landed && c.touchdown) return c.touchdown.ok ? 'El Eagle está en la superficie.' : 'Aterrizaje fuera de límites. Elige la misión de nuevo para repetir.';
+  if (c.destroyed) return 'Señal perdida. Retrocede 30 segundos y prueba otra cosa.';
+  if (c.staged && c.abort) return c.orbit ? 'El Eagle ha vuelto a la órbita. Collins puede ir a buscarlo.' : 'P71: el programa de aborto lleva la etapa de ascenso de vuelta a la órbita.';
+  if (d.prog === '70') return 'P70: aborto con el motor de descenso a pleno gas. Si se agota, ABORT STAGE.';
+  if (c.landed && c.touchdown) return c.touchdown.ok ? 'El Eagle está en la superficie.' : 'La nave está dañada, pero el ordenador sigue en marcha.';
   if (c.scenario === 'ascent') return c.landed ? 'Cuenta atrás para el despegue. El ordenador encenderá el motor a la hora fijada.' : c.thrust ? 'P12 guía el ascenso. La nave se inclina para ganar velocidad horizontal.' : 'Motor apagado. La etapa de ascenso está en órbita.';
   return { 63: c.thrust > 5000 ? 'P63: el motor frena la nave. El ordenador decide el empuje y la actitud cada dos segundos.' : 'P63: cuenta atrás para el encendido. El ordenador apagará la pantalla unos segundos antes.',
     64: 'P64: la nave se endereza y la tripulación ve el lugar. El ángulo LPD señala en la ventanilla dónde vais a caer.', 65: 'P65: descenso vertical automático, a tres pies por segundo.',
@@ -201,18 +237,34 @@ function idle(d, c) {
 }
 function events(d) {
   const { craft: c, said, sym } = app;
-  const once = (k, t, bad) => { if (!said[k]) { said[k] = 1; banner(t, bad); k === 'land' ? sound.thud() : sound.quindar(); } };
+  const once = (k, t, bad) => { if (!said[k]) { said[k] = 1; banner(t, bad); sound.quindar(); } };
   if (c.stage) {
     if (c.thrust > 1000 && !c.landed) once('ign', c.staged ? 'Despegue desde la Base Tranquilidad' : 'Encendido del motor de descenso');
     if (c.contact && !c.staged && c.scenario !== 'ascent' && !c.landed) once('contact', 'Luz de contacto');
-    if (c.touchdown && c.landed) once('land', c.touchdown.ok ? `El Eagle ha alunizado. ${num(-c.touchdown.vs, 1)} m/s y ${num(c.touchdown.prop)} kg de combustible restante.` : `Impacto a ${num(Math.hypot(c.touchdown.vs, c.touchdown.hs), 1)} m/s. Fuera de los límites del tren de aterrizaje.`, !c.touchdown.ok);
+    if (c.news) { banner(c.news, true); sound.alarm(); c.news = null; }
+    if (c.sep) once('sep' + c.sep, 'Etapa de descenso separada. Motor de ascenso.');
+    if (c.destroyed && !said.boom) { said.boom = 1; sound.crash(); setSpeed(1); }
+    if (c.touchdown && c.landed && !c.destroyed && !said.thud) { said.thud = 1; sound.thud(); if (app.speed > 1) setSpeed(1); }
+    if (c.touchdown && c.landed && c.t > c.touchdown.t + (c.destroyed ? 4 : 5)) result(c);
+    if (c.sep && !c.landed && c.thrust === 0 && c.altitude() > 15000 && c.t > c.sep + 60) { c.orbit = true; if (!said.saved) { said.saved = 1; result(c); } }
     if (c.scenario === 'ascent' && !c.landed && c.liftoff && c.thrust === 0 && c.t > c.liftoff + 60) { c.orbit = true; once('orb', 'En órbita lunar, camino del Columbia'); }
     for (const p of ['64', '65', '66']) if (d.prog === p && !c.landed) once('p' + p, { 64: 'P64: lugar de alunizaje a la vista', 65: 'P65: descenso vertical', 66: 'P66: mando semimanual' }[p]);
     const f = c.agc.erasable[sym.FAILREG]; if (f !== app.fail) { app.fail = f; const k = (f & 0o3777).toString(8).padStart(4, '0'); if (f) sound.alarm(); if (f) banner(`Alarma de programa ${k}. ${ALARMS[k] || ''}`, true); }
   }
 }
+function result(c) {
+  if (app.said.card) return; app.said.card = 1;
+  const T = c.touchdown, r = $('#result'), sp = (v) => num(Math.abs(v), 1) + ' m/s';
+  let h, p, bad = false;
+  if (c.orbit) { h = 'De vuelta en órbita'; p = `El Eagle se ha salvado a ${num(c.altitude() / 1000, 1)} km de altura, con un programa de aborto que nunca se usó en una misión.`; }
+  else if (c.destroyed) { bad = true; h = 'Nave destruida'; p = `Impacto a ${sp(T.vs)} de caída y ${sp(T.hs)} de lado, con ${num(T.tilt)}° de inclinación. El ordenador se ha quedado sin corriente.`; }
+  else if (c.damaged) { bad = true; h = 'Aterrizaje duro'; p = `${sp(T.vs)} de caída, ${sp(T.hs)} de lado y ${num(T.tilt)}° de inclinación. El tren ha cedido, pero estáis vivos y el ordenador funciona.`; }
+  else { const n = Math.max(1, 10 - Math.max(0, -T.vs - 0.9) * 2.2 - T.hs * 2.5 - T.tilt * 0.12); h = `Alunizaje: ${num(n, 1)} sobre 10`; p = `${sp(T.vs)} de caída, ${sp(T.hs)} de lado y ${num(T.tilt, 1)}° de inclinación. Quedan ${num(T.prop)} kg de combustible. Armstrong tocó con unos 350.`; }
+  const go = (t, f) => el('button', { class: 'btn small', onclick: () => { r.hidden = true; f(); } }, t);
+  $('#banner').hidden = true; r.classList.toggle('bad', bad); r.replaceChildren(el('h2', { id: 'rt' }, h), el('p', {}, p), el('div', {}, ...(c.orbit ? [] : [go('Retroceder 30 s', () => back())]), go('Repetir', () => start(app.id)), go('Otra misión', () => $('#missions').showModal()), go('Cerrar', () => {}))); r.hidden = false;
+}
 setInterval(() => { app.prof = new Map(); app.samples = 0; }, 6000);
 requestAnimationFrame((t) => { last = t; tick(t); });
 start(SCENARIOS[location.hash.slice(1)] ? location.hash.slice(1) : 'pdi');
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.__app = app; app.press = press; app.type = type; app.start = start; app.setSpeed = setSpeed; app.view = view; app.sound = sound;
+window.__app = app; app.press = press; app.type = type; app.start = start; app.setSpeed = setSpeed; app.view = view; app.back = back; app.sound = sound;

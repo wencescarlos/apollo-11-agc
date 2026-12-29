@@ -10,7 +10,15 @@ export class Crew {
   next() {
     const { lm, done } = this, d = this.dsky.read(), vn = d.verbRaw + d.nounRaw, f = d.flashing;
     const act = (id, text, keys, extra) => ({ id, text, keys, ...extra });
+    if (lm.destroyed) return null;
     if (lm.scenario === 'ascent') return this.nextAscent(d, vn, f, act);
+    // Decisiones de aborto: lo que harían Armstrong y Aldrin, o Houston
+    if (!lm.landed && !lm.staged && !lm.orbit) {
+      if (lm.fail.engine && lm.ignited && lm.thrust === 0) return act('ab-engine', 'El motor de descenso no responde. ABORT STAGE: soltar la etapa inferior y volver a órbita con P71.', null, { do: 'stageabort', fast: true });
+      if (lm.ignited && lm.mass.descProp < 30 && lm.altitude() > 12) return act('ab-fuel', 'Sin combustible y aún en el aire. ABORT STAGE antes de que se pare el motor.', null, { do: 'stageabort', fast: true });
+    }
+    if (lm.staged) return d.oprErr ? act('rset', 'OPR ERR. Pulsa RSET.', 'R') : null;
+    if (d.prog === '70') return null;
     if (lm.landed) {
       if (lm.touchdown && !lm.stopped) return act('stop', 'Contacto. Apaga el motor de descenso.', null, { do: 'stop' });
       if (d.prog !== '68') return act('p68', 'V37 E 68 E: confirma al ordenador que ya estáis en la superficie.', 'V37E68E');
@@ -25,7 +33,7 @@ export class Crew {
     if (f && vn === '0509') return act('0509', 'Alarma de programa en pantalla. Léela y pulsa RSET para seguir.', 'R');
     if (f && d.prog === '64' && vn === '0664') return act('0664', 'P64: ya ves el lugar de alunizaje. PRO habilita la redesignación.', 'P');
     if (f && ['0661', '0633', '0662', '0663', '0660'].includes(vn)) return act(vn, 'El ordenador espera confirmación. Pulsa PRO.', 'P');
-    if (d.prog === '63' && lm.radar.good && lm.thrust > 40000 && !d.alt && !done.v57) {
+    if (d.prog === '63' && lm.radar.good && lm.thrust > 40000 && !d.alt && !done.v57 && !lm.noV57) {
       return act('v57', 'El radar ya mide altura. V57 ENTR autoriza al ordenador a usarla.', 'V57E');
     }
     if (lm.rrSteal && done.v57 && d.prog === '63' && !f && !d.progAlarm && lm.t > (this.n68T || 0) && (this.n68 || 0) < 3) {
@@ -77,6 +85,7 @@ export class Crew {
     if (a.alarm) this.alarmT = lm.t + 8;
     if (a.do === 'auto') lm.setMode('auto');
     else if (a.do === 'arm') lm.arm(true);
+    else if (a.do === 'stageabort') lm.abortStage();
     else if (a.do === 'stage') lm.stage();
     else if (a.do === 'stop') { lm.stopped = true; lm.arm(false); }
     if (a.keys) { this.queue = [...a.keys]; this.wait = 0; }

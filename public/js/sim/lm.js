@@ -43,6 +43,9 @@ export class LunarModule {
     this.cyc = 0;
     this.radar = { range: 0, vel: [0, 0, 0], good: false };
     this.accel = [0, 0, 0];
+    /** Averías y condiciones que se pueden provocar en cualquier momento. */
+    this.fail = { engine: false, power: 1, leak: 0, jet: -1, radar: false, gravity: 1, drift: 0, ...init.fail };
+    this.abort = init.abort || ''; this.destroyed = false; this.damaged = false;
     this.warp = 1;
     agc.onChannel = (c, v) => this.channel(c, v);
     agc.onRadar = (s) => this.radarWord(s);
@@ -52,6 +55,7 @@ export class LunarModule {
   // ---- Interruptores de cabina (activos a nivel bajo) ----------------------------------------
   setSwitches() {
     const a = this.agc, bit = (ch, n, on) => a.setInput(ch, 1 << (n - 1), on ? 0 : 1 << (n - 1));
+    bit(0o30, 1, this.abort === 'descent'); bit(0o30, 4, this.abort === 'stage');
     bit(0o30, 2, !this.staged);
     bit(0o30, 3, this.armed);
     bit(0o31, 13, this.mode === 'hold');
@@ -60,6 +64,12 @@ export class LunarModule {
   }
   setMode(m) { this.mode = m; this.setSwitches(); }
   arm(on) { this.armed = on; this.setSwitches(); }
+  /** Botón ABORT: volver a órbita con el motor de descenso (P70). */
+  abortDescent() { this.abort = 'descent'; this.mode = 'auto'; this.armed = true; this.stopped = false; this.setSwitches(); }
+  /** Botón ABORT STAGE: soltar la etapa de descenso y subir con el motor de ascenso (P71). */
+  abortStage() { this.abort = 'stage'; this.mode = 'auto'; this.armed = true; this.stopped = false; this.sep = this.t; this.sepState = { r: this.r, v: this.v, body: this.body }; this.stage(); }
+  /** Microcorte de alimentación: el ordenador rearranca por hardware y debe recuperar el vuelo. */
+  powerGlitch() { this.agc.gojam(); }
   setRHC(p, y, r) {
     this.rhc = [p, y, r];
     this.agc.setInput(0o31, 0o40000, p || y || r ? 0 : 0o40000);
@@ -120,7 +130,7 @@ export class LunarModule {
     const f = this.radarFrame();
     const beam = tmv(f, [-Math.cos(20.38 * RAD), 0, -Math.sin(20.38 * RAD)]);
     const up = unit(this.r), dir = tmv(this.body, beam);
-    const c = -dot(up, dir), alt = this.altitude();
+    const c = this.fail.radar ? 0 : -dot(up, dir), alt = this.altitude();
     const range = c > 0.05 ? alt / c / FT : 1e6;
     const good = !this.staged && range > 10 && range < 50000;
     const vel = mulS(mv(f, mv(this.body, this.groundVelocity())), 1 / FT);
@@ -142,10 +152,18 @@ export class LunarModule {
     }
   }
 
+  /** Condiciones de las misiones hipotéticas: se cumplen cuando la nave baja de cierta altura o cada cierto tiempo. */
+  hypotheses() {
+    const w = this.what; if (!w || this.landed) return;
+    if (w.below && !w.done && this.altitude() < w.below) { w.done = true; Object.assign(this.fail, w.fail); this.news = w.news; }
+    if (w.glitch && this.t > (w.next ?? 12) && this.altitude() > 25) { w.next = this.t + w.glitch; this.powerGlitch(); }
+  }
+
   /** Paso de física. */
   step(dt) {
     const a = this.agc, m = this.mass;
     this.flushJets();
+    this.hypotheses();
     this.drains();
     // Motor principal
     const c11 = a.io[0o11];
@@ -153,6 +171,8 @@ export class LunarModule {
     this.engineOn = !!cmd && this.armed && !this.stopped && (this.staged ? m.ascProp > 0 : m.descProp > 0);
     let target = 0;
     if (this.engineOn) target = this.staged ? APS : Math.min(DPS_FTP, DPS_MAX * Math.min(1, 0.1 + this.manualThrottle + this.auto * 0.075));
+    target *= this.fail.power;
+    if (this.fail.engine && !this.staged) target = 0;       // la avería es del motor de descenso
     if (!this.armed) this.auto = 0;
     const slew = (this.staged ? 60000 : 40102) * dt;
     this.thrust += Math.max(-slew * 3, Math.min(slew, target - this.thrust));
@@ -166,6 +186,7 @@ export class LunarModule {
       this.gimbal[1] = Math.max(-lim, Math.min(lim, this.gimbal[1] + pitch * gr));
       this.gimbal[0] = Math.max(-lim, Math.min(lim, this.gimbal[0] - roll * gr));
     }
+    if (this.fail.leak && !this.staged) m.descProp = Math.max(0, m.descProp - this.fail.leak * dt);
     const mass = this.totalMass;
     const cgx = this.staged ? 6.2 : lerp(mass, 7000, 15200, 5.41, 4.75);     // estación del centro de masas, metros
     const fy = this.staged ? 0 : this.gimbal[0], fz = this.staged ? 0 : this.gimbal[1];
@@ -176,7 +197,7 @@ export class LunarModule {
     const cyc = dt * MCT_PER_SECOND;
     let used = 0;
     for (let i = 0; i < 16; i++) {
-      const k = m.rcs > 0 ? Math.min(1, this.jetOn[i] / cyc) : 0;
+      const k = m.rcs > 0 ? (i === this.fail.jet ? 1 : Math.min(1, this.jetOn[i] / cyc)) : 0;
       this.jetLevel[i] = k; this.jetOn[i] = 0;
       if (!k) continue;
       this.fired |= 1 << i;
@@ -187,7 +208,7 @@ export class LunarModule {
     }
     m.rcs = Math.max(0, m.rcs - used * RCS_FLOW * dt);
 
-    const up = unit(this.r), g = MU_MOON / dot(this.r, this.r);
+    const up = unit(this.r), g = this.fail.gravity * MU_MOON / dot(this.r, this.r);
     let acc = mulS(tmv(this.body, F), 1 / mass);       // aceleración específica, inercial
     if (this.landed) {
       if (this.staged && dot(acc, up) > g) { this.landed = false; this.liftoff = this.t; }
@@ -205,7 +226,7 @@ export class LunarModule {
       if ((this.cyc++ & 63) === 0) this.body = orthonormalize(this.body);
       const a0 = add(acc, mulS(up, -g));
       const r1 = add(this.r, add(mulS(this.v, dt), mulS(a0, dt * dt / 2)));
-      const a1 = add(acc, mulS(r1, -MU_MOON / len(r1) ** 3));
+      const a1 = add(acc, mulS(r1, -this.fail.gravity * MU_MOON / len(r1) ** 3));
       this.v = add(this.v, mulS(add(a0, a1), dt / 2)); this.r = r1;
       const alt = this.altitude();
       if (alt < 1.7 && !this.staged) this.contact = true;
@@ -219,6 +240,7 @@ export class LunarModule {
     a.steal = this.rrSteal && this.ignited && !this.landed ? 12800 / MCT_PER_SECOND : 0;
     if (this.rodUntil && this.t > this.rodUntil) { a.writeIO(0o16, 0); this.rodUntil = 0; }
     if (this.proUntil && this.t > this.proUntil) { a.pro(false); this.proUntil = 0; }
+    if (this.fail.drift) this.imu.platform = rotateBasis(this.imu.platform, [0, this.fail.drift * RAD / 60 * dt, 0]);
     this.imu.step(this.body, acc, dt);
     this.t += dt;
   }
@@ -226,7 +248,12 @@ export class LunarModule {
   touch(up) {
     const gv = this.groundVelocity(), vs = dot(gv, up), hs = len(sub(gv, mulS(up, vs)));
     const tilt = Math.acos(Math.min(1, dot(this.body[0], up))) / RAD;
-    this.touchdown = { t: this.t, vs, hs, tilt, prop: this.mass.descProp, ok: vs > -3.05 && hs < 1.22 && tilt < 12 };
+    // Límites del tren: 3 m/s en vertical y 1,2 en horizontal. Bastante más allá, la nave no sobrevive.
+    const ok = !this.staged && vs > -3.05 && hs < 1.22 && tilt < 12;
+    const lethal = this.staged || vs < -7 || hs > 5 || tilt > 35;
+    this.touchdown = { t: this.t, vs, hs, tilt, prop: this.mass.descProp, ok, grade: ok ? 'ok' : lethal ? 'destroyed' : 'damaged' };
+    this.damaged = !ok; this.destroyed = lethal; this.impactV = this.groundVelocity();
+    if (lethal) { this.v = cross(OMEGA, this.r); this.thrust = 0; this.jetLevel.fill(0); this.radar.good = false; }
     this.landed = true; this.r = mulS(up, this.moonRadius + PAD); this.w = [0, 0, 0];
   }
   /** Separa la etapa de descenso: solo queda el motor de ascenso. */
@@ -238,6 +265,7 @@ export class LunarModule {
     const h = 0.01;
     while (this.acc >= h) {
       this.acc -= h;
+      if (this.destroyed) { this.t += h; continue; }   // sin corriente no hay ordenador
       this.frac = (this.frac || 0) + h * MCT_PER_SECOND;
       const n = Math.floor(this.frac); this.frac -= n;
       this.agc.run(n);
@@ -247,7 +275,7 @@ export class LunarModule {
   save() {
     const o = { agc: this.agc.save(), imu: { platform: this.imu.platform, rem: this.imu.rem, angles: this.imu.angles, bias: this.imu.bias, scale: this.imu.scale } };
     for (const k of ['t', 'r', 'v', 'body', 'w', 'moonRadius', 'mass', 'staged', 'landed', 'contact', 'touchdown', 'gimbal', 'auto', 'thrust', 'manualThrottle',
-      'antenna', 'mode', 'armed', 'jetMask', 'jetSince', 'tape', 'rrSteal', 'frac', 'stopped', 'scenario', 'orbit', 'ignited']) o[k] = this[k];
+      'antenna', 'mode', 'armed', 'jetMask', 'jetSince', 'tape', 'rrSteal', 'frac', 'stopped', 'scenario', 'orbit', 'ignited', 'what', 'noV57', 'fail', 'abort', 'destroyed', 'damaged', 'liftoff', 'sep', 'sepState', 'impactV', 'proUntil', 'rodUntil']) o[k] = this[k];
     return JSON.parse(JSON.stringify(o));
   }
   static restore(agc, s) {

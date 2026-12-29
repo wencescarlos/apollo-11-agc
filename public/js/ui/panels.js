@@ -9,6 +9,25 @@ const group = (t, ...k) => el('section', { class: 'group' }, el('h3', {}, t), ..
 const gauge = (t) => { const b = el('b'), e = el('div', { class: 'gauge' }, el('span', {}, t), b, el('i')); return { e, set(txt, v, warn) { b.textContent = txt; e.style.setProperty('--v', Math.max(0, Math.min(1, v))); e.classList.toggle('warn', !!warn); } }; };
 const seg = (opts, on) => { const e = el('div', { class: 'seg', role: 'group' }, ...opts.map(([v, t]) => el('button', { 'data-v': v, onclick: () => on(v) }, t))); return { e, set(v) { for (const b of e.children) b.setAttribute('aria-pressed', b.dataset.v === String(v)); } }; };
 
+/** Palanca de actitud. Si la nave vuela en automático, tocarla pasa a ATT HOLD, como hacía Armstrong. */
+export function makeStick(csm) {
+  const stick = el('div', { class: 'stick', role: 'application', 'aria-label': 'Palanca de actitud: usa las flechas', tabindex: 0 });
+  const set = (x, y) => {
+    stick.style.setProperty('--x', x * 30 + '%'); stick.style.setProperty('--y', y * 30 + '%');
+    const c = app.craft, q = (v) => (Math.abs(v) < 0.12 ? 0 : csm ? Math.sign(v) : v * Math.abs(v) * 0.7);
+    if (c.destroyed) return;
+    if (!csm && (x || y) && c.mode === 'auto' && !c.staged) c.setMode('hold');
+    c.setRHC(q(y), 0, q(x));
+  };
+  const mv = (e) => { const r = stick.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } set(x, y); };
+  stick.onpointerdown = (e) => { stick.setPointerCapture(e.pointerId); mv(e); }; stick.onpointermove = (e) => { if (stick.hasPointerCapture(e.pointerId)) mv(e); };
+  stick.onpointerup = stick.onpointercancel = () => set(0, 0);
+  const arrows = { ArrowUp: [0, -0.7], ArrowDown: [0, 0.7], ArrowLeft: [-0.7, 0], ArrowRight: [0.7, 0] };
+  stick.onkeydown = (e) => { if (arrows[e.key]) { e.preventDefault(); set(...arrows[e.key]); } }; stick.onkeyup = () => set(0, 0);
+  return stick;
+}
+export const rod = (d) => { const c = app.craft; if (c.landed || c.staged) return; if (c.mode === 'auto') c.setMode('hold'); c.rod(d); };
+
 // ---- Vuelo -----------------------------------------------------------------------------------
 export function flightPanel(root) {
   let u = {}, csm;
@@ -17,12 +36,7 @@ export function flightPanel(root) {
     u.ball = el('canvas', { 'aria-label': 'Indicador de actitud' });
     u.thr = gauge('Empuje'); u.fuel = gauge('Combustible'); u.rcs = gauge('RCS'); u.cpu = gauge('Ordenador');
     u.jets = el('div', { class: 'jets' }, ...(csm ? CSM_JETS : JET_NAMES).map((j) => el('span', {}, j)));
-    const stick = el('div', { class: 'stick', role: 'application', 'aria-label': 'Palanca de actitud', tabindex: 0 });
-    const setStick = (x, y) => { stick.style.setProperty('--x', x * 46 + 'px'); stick.style.setProperty('--y', y * 46 + 'px'); const q = (v) => (Math.abs(v) < 0.12 ? 0 : csm ? Math.sign(v) : v * 0.55); app.craft.setRHC(q(y), 0, q(x)); };
-    const mv = (e) => { const r = stick.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } setStick(x, y); };
-    stick.onpointerdown = (e) => { stick.setPointerCapture(e.pointerId); mv(e); }; stick.onpointermove = (e) => { if (stick.hasPointerCapture(e.pointerId)) mv(e); }; stick.onpointerup = stick.onpointercancel = () => setStick(0, 0);
-    const arrows = { ArrowUp: [0, -0.6], ArrowDown: [0, 0.6], ArrowLeft: [-0.6, 0], ArrowRight: [0.6, 0] };
-    stick.onkeydown = (e) => { if (arrows[e.key]) { e.preventDefault(); setStick(...arrows[e.key]); } }; stick.onkeyup = () => setStick(0, 0);
+    const stick = makeStick(csm);
     u.mode = seg(csm ? [['auto', 'Auto'], ['hold', 'Hold'], ['free', 'Free']] : [['auto', 'Auto'], ['hold', 'Hold'], ['off', 'Off']], (v) => { app.craft.setMode(v); });
     root.replaceChildren(
       group(c.bench ? 'Plataforma' : 'Actitud y sistemas', el('div', { class: 'fly' }, u.ball, el('div', { class: 'gauges' }, ...(c.bench ? [u.cpu.e] : csm ? [u.rcs.e, u.cpu.e] : [u.thr.e, u.fuel.e, u.rcs.e, u.cpu.e])))),
@@ -35,7 +49,7 @@ export function flightPanel(root) {
       u.stop = el('button', { class: 'btn stop', onclick: () => { app.craft.stopped = true; app.craft.arm(false); } }, 'Parar');
       ctl.append(el('div', {}, el('p', {}, 'Motor'), el('div', { class: 'pair' }, u.arm, u.stop)));
       if (c.scenario === 'descent') {
-        ctl.append(el('div', {}, el('p', {}, 'ROD, velocidad de bajada'), el('div', { class: 'pair' }, el('button', { class: 'btn', onclick: () => app.craft.rod(1) }, 'Frenar'), el('button', { class: 'btn', onclick: () => app.craft.rod(-1) }, 'Bajar más'))));
+        ctl.append(el('div', {}, el('p', {}, 'ROD, velocidad de bajada'), el('div', { class: 'pair' }, el('button', { class: 'btn', onclick: () => rod(1) }, 'Frenar'), el('button', { class: 'btn', onclick: () => rod(-1) }, 'Bajar más'))));
         u.p66 = el('button', { class: 'btn', onclick: () => { $('#auto').checked && $('#auto').click(); app.craft.setMode('hold'); app.craft.rod(1); banner('Mando en ATT HOLD. El ordenador entra en P66 si ya vuela en P64 o P65.'); } }, 'Tomar el control (P66)');
         u.rr = el('input', { type: 'checkbox', onchange: (e) => { app.craft.rrSteal = e.target.checked; } });
         ctl.append(el('div', {}, el('p', {}, 'Volar a mano'), u.p66), el('div', {}, el('p', {}, 'Avería del 20 de julio'), el('label', { class: 'switch', style: 'margin:0' }, u.rr, el('span'), 'Radar de encuentro')));
@@ -43,6 +57,7 @@ export function flightPanel(root) {
     }
     ctl.append(el('div', {}, el('p', {}, 'Palanca de actitud'), stick));
     root.append(group('Mandos', ctl));
+    if (!csm && c.scenario === 'descent') root.append(group('Aborto', abortButtons()));
     if (!csm) { u.trace = el('canvas', { id: 'trace', 'aria-label': 'Perfil de altitud' }); root.append(group('Altitud', u.trace)); }
   };
   return { reset: () => { u = {}; }, show: () => { if (!u.ball) build(); }, update() {
@@ -50,7 +65,7 @@ export function flightPanel(root) {
     drawBall(u.ball, c.imu.angles, c.w);
     if (app.samples > 60) { const free = (app.prof.get(-2) || 0) / app.samples; u.cpu.set(num((1 - free) * 100) + ' % ocupado', 1 - free, free < 0.08); }
     if (c.bench) return;
-    [...u.jets.children].forEach((s, i) => s.classList.toggle('on', c.jetLevel[i] > 0 || (app.view.glow?.[i] || 0) > 0.2));
+    [...u.jets.children].forEach((s, i) => s.classList.toggle('on', c.jetLevel[i] > 0 || (app.view?.glow?.[i] || 0) > 0.2));
     u.mode.set(c.mode);
     if (!c.stage) { u.rcs.set(num(c.rcs) + ' kg', c.rcs / 500); return; }
     const max = c.staged ? 15569 : 43904; u.thr.set(num(c.thrust / max * 100) + ' %', c.thrust / max);
@@ -59,6 +74,11 @@ export function flightPanel(root) {
     u.arm.textContent = c.armed ? 'Desarmar' : 'Armar'; if (u.rr) u.rr.checked = c.rrSteal;
     trace(u.trace);
   } };
+}
+export function abortButtons() {
+  const go = (f) => () => { const c = app.craft; if (c.landed || c.staged) return; c[f](); if (!app.speed) app.setSpeed(1); banner(f === 'abortStage' ? 'ABORT STAGE' : 'ABORT: a órbita con el motor de descenso', true); };
+  return el('div', {}, el('div', { class: 'abort' }, el('button', { class: 'btn', onclick: go('abortDescent') }, 'ABORT'), el('button', { class: 'btn', onclick: go('abortStage') }, 'ABORT STAGE')),
+    el('p', { class: 'note', style: 'margin-top:.7rem' }, 'ABORT vuelve a órbita con el motor de descenso (P70). ABORT STAGE suelta la etapa inferior y sube con el de ascenso (P71). Funcionan una vez encendido el motor.'));
 }
 function trace(cv) {
   const d = Math.min(2, devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
@@ -177,6 +197,10 @@ export function guidePanel(root) {
 <p>Si VERB y NOUN parpadean, el ordenador espera respuesta: <kbd>PRO</kbd> para aceptar, <kbd>ENTR</kbd> para repetir o confirmar, <kbd>V34 ENTR</kbd> para terminar. <kbd>KEY REL</kbd> le devuelve la pantalla y <kbd>RSET</kbd> apaga las luces de error. En un teclado físico valen V, N, E, P, R, K, C, los números y los signos.</p>
 <h2>El descenso, paso a paso</h2>
 <p>P63 frena la nave desde 15 km y 1.700 m/s. El radar de aterrizaje corrige la altitud cuando tecleas V57 ENTR; sin ese paso, el ordenador cree estar unos 700 metros más abajo. A 2.300 metros entra P64, la nave se endereza y el ángulo LPD señala el lugar. P65 baja en vertical. Para volar como Armstrong, pulsa «Tomar el control (P66)» cerca del suelo.</p>
+<h2>Volar a mano</h2>
+<p>En P66, inclina la nave con la palanca para moverte de lado y vuelve a enderezarla para dejar de acelerar: en la Luna nada te frena. «Bajar más» y «Frenar» cambian la velocidad de caída un pie por segundo cada vez. El tren aguanta 3 m/s de caída y 1,2 de lado. Por encima de 7, la nave no sobrevive.</p>
+<p>Frena primero el movimiento lateral y baja después: tienes combustible para unos dos minutos y medio.</p>
+<p>Arrastra la vista para girar la cámara y pellizca para acercarte. El botón −30 s te devuelve atrás en el tiempo.</p>
 <h2>Las alarmas 1201 y 1202</h2>
 <p>Con el radar de encuentro mal configurado, sus acopladores pedían 12.800 incrementos de contador por segundo. Cada uno roba un ciclo de memoria: el 15 % del ordenador. Al añadir V16 N68, el Executive se queda sin sitio para trabajos nuevos, da la alarma, borra lo prescindible y retoma la guía donde estaba. En esta simulación ocurre por la misma causa, sin guion.</p>
 <h2>La máquina</h2>
@@ -186,9 +210,9 @@ export function guidePanel(root) {
   const e = el('div', { class: 'prose' });
   e.innerHTML = `<p class="note">Las marcadas con * necesitan EXTEND delante.</p>
 <h2>Qué está simplificado</h2>
-<p>La Luna es una esfera sin relieve ni achatamiento. El motor empuja sin desalineación y el combustible no chapotea. El radar de encuentro solo existe como fuente de la avería. El Columbia tiene órbita, plataforma y propulsores, pero no óptica ni motor principal.</p>
+<p>La Luna es una esfera sin relieve ni achatamiento. El motor empuja sin desalineación y el combustible no chapotea. El radar de encuentro solo existe como fuente de la avería. Los daños de un choque son una estimación sencilla, no un cálculo estructural. El Columbia tiene órbita, plataforma y propulsores, pero no óptica ni motor principal.</p>
 <h2>Créditos</h2>
-<p>Software de vuelo del MIT Instrumentation Laboratory, cuyo equipo de programación dirigía Margaret Hamilton, transcrito y ensamblado por <a href="https://www.ibiblio.org/apollo/" rel="noopener">Virtual AGC</a>. La memoria borrable inicial y la orientación de la nave proceden de los escenarios de <a href="https://github.com/orbiternassp/NASSP" rel="noopener">NASSP</a>. El simulador se publica con licencia GPL.</p>`;
+<p>Software de vuelo del MIT Instrumentation Laboratory, cuyo equipo de programación dirigía Margaret Hamilton, transcrito y ensamblado por <a href="https://www.ibiblio.org/apollo/" rel="noopener">Virtual AGC</a>. La memoria borrable inicial y la orientación de la nave proceden de los escenarios de <a href="https://github.com/orbiternassp/NASSP" rel="noopener">NASSP</a>. Gráficos 3D con <a href="https://threejs.org" rel="noopener">three.js</a>. El simulador se publica con licencia GPL.</p>`;
   root.append(d, el('div', { class: 'scroll' }, t), e);
   return {};
 }

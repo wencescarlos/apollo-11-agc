@@ -61,11 +61,22 @@ export class Sound {
     const c = this.ctx; if (!this.ready || c.currentTime < this.alarmEnd) return; this.alarmEnd = c.currentTime + 1.7;
     for (let i = 0; i < 8; i++) this.tone(i % 2 ? 2000 : 750, i % 2 ? 0.07 : 0.12, i * 0.2, 0.2);
   }
+  /** Impacto: el golpe llega por la estructura; después, nada. */
+  crash() {
+    if (!this.ready) return; const t = this.ctx.currentTime;
+    for (const l of [this.fan, this.low, this.mid]) { l.g.cancelScheduledValues(t); l.g.setTargetAtTime(0, t, 0.02); }
+    this.burst('lowpass', 70, 1.2, 3, 1.6); this.burst('lowpass', 500, 0.7, 1.4, 0.5); this.burst('bandpass', 1700, 0.7, 0.8, 0.28);
+    for (let i = 0; i < 7; i++) this.burst('bandpass', 500 + Math.random() * 2400, 7, 0.55, 0.12, 0.05 + Math.random() * 0.45);
+    this.burst('highpass', 2500, 0.5, 0.1, 1.5, 0.6);                            // la portadora, perdida
+  }
+  /** Pernos pirotécnicos de la separación de etapas. */
+  bang() { if (this.ready) { this.burst('lowpass', 150, 1, 2, 0.35); this.burst('bandpass', 1100, 0.8, 0.6, 0.09); } }
   thud() { if (this.ready) { this.burst('lowpass', 85, 1, 1.6, 0.7); this.burst('lowpass', 400, 1, 0.35, 0.25); } }
 
   /** Una vez por fotograma. */
   update(craft, paused) {
-    if (!this.ready) return;
+    if (!this.ready || craft.destroyed) return;
+    if (craft.staged && this.wasStaged === false) this.bang(); this.wasStaged = !!craft.staged;
     const t = this.ctx.currentTime, k = paused ? 0 : 1, set = (p, v, s = 0.12) => p.setTargetAtTime(v, t, s);
     const th = craft.stage ? Math.min(1, craft.thrust / (craft.staged ? 22000 : 43904)) : 0;
     set(this.fan.g, 0.018 * k, 0.4);

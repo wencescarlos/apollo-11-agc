@@ -19,6 +19,10 @@ const write = (n, craft, done) => {
   lm.advance(0.5); write('early', lm, {});
   while (dsky.read().prog !== '64') { lm.advance(0.1); crew.tick(0.1); if (!crew.w && lm.t > 862) { crew.w = 1; write('pdi', lm, { ...crew.done }); } }
   write('p64', lm, { ...crew.done });
+  while (lm.altitude() > 160) { lm.advance(0.1); crew.tick(0.1); }
+  lm.setMode('hold'); lm.rod(1);
+  while (dsky.read().prog !== '66') lm.advance(0.1);
+  lm.advance(1.5); write('final', lm, { ...crew.done });
 }
 { const { lm } = eagle(lift, 'ascent'); lm.advance(0.5); write('ascent', lm, {}); }
 {

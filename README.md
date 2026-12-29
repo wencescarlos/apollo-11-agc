@@ -17,6 +17,9 @@ El ordenador no está imitado: es un emulador de la CPU que ejecuta la memoria d
 | DSKY | Pantalla, luces y teclado completos, con explicación en español de cada dato |
 | Módulo lunar | Plataforma inercial, acelerómetros, motores de descenso y ascenso, 16 propulsores RCS, radar de aterrizaje |
 | Módulo de mando | Órbita lunar, plataforma y propulsores bajo el autopiloto digital |
+| Situaciones hipotéticas | Averías, abortos P70 y P71, gravedad, potencia, fugas y cortes de corriente en pleno vuelo |
+| Retroceder | Un punto de retorno cada 10 segundos de vuelo |
+| Gráficos | Escena 3D con cráteres calculados en la tarjeta gráfica, sombras, polvo, choques y separación de etapas |
 | Sonido | Motor, propulsores, teclas, relés, alarma y tonos Quindar, sintetizados en el navegador |
 | Código | 60.000 líneas del fuente original de cada nave, sincronizadas con la ejecución, con búsqueda y paso a paso |
 | Telemetría | El enlace descendente que recibía Houston, descodificado |
@@ -24,13 +27,15 @@ El ordenador no está imitado: es un emulador de la CPU que ejecuta la memoria d
 
 ## Misiones
 
-Cada una tiene enlace directo: `#pdi`, `#alarm`, `#p64`, `#early`, `#ascent`, `#csm`, `#benchlm`, `#benchcm`.
+Cada una tiene enlace directo: `#pdi`, `#alarm`, `#p64`, `#final`, `#early`, `#ascent`, `#csm`, `#benchlm`, `#benchcm`.
+
+Situaciones que nunca ocurrieron: `#xengine`, `#xfuel`, `#xradar`, `#xreset`, `#xjet`, `#xgravity`.
 
 Con «Tripulación automática» activada, el simulador teclea los procedimientos. Desactívala para hacerlos tú: te irá diciendo el paso siguiente.
 
 ## Usarlo en tu ordenador
 
-Son archivos estáticos, sin compilación ni dependencias:
+Son archivos estáticos, sin compilación. La única biblioteca, three.js, va incluida en `public/vendor`:
 
 ```sh
 npm run dev      # http://localhost:8080
@@ -48,6 +53,9 @@ npm run deploy   # publica en Cloudflare
 |---|---|
 | Descenso | Alunizaje a unos 1 m/s, con unos 515 kg de combustible |
 | Descenso con avería del radar | Alarmas 1202 y 1201, y alunizaje correcto |
+| Motor muerto a 900 m | P71 devuelve la etapa de ascenso a la órbita |
+| Un corte de corriente cada 15 s | 11 rearranques y alunizaje correcto |
+| Un 5 % más de gravedad | El programa no se adapta y se estrella |
 | Despegue | Órbita a 5.534 pies/s y 60.000 pies de altura |
 
 Para repetir la comparación con yaAGC, con una copia de `virtualagc/virtualagc`:
@@ -66,6 +74,7 @@ El robo se aplica desde el encendido del motor, no antes.
 ## Simplificaciones
 
 - La Luna es una esfera sin relieve, sin achatamiento ni concentraciones de masa.
+- Los daños de un choque son una estimación sencilla: a partir de 7 m/s de caída, 5 de lado o 35° la nave se destruye.
 - El motor empuja sin desalineación y el combustible no chapotea.
 - El radar de encuentro solo existe como fuente de la avería.
 - El *Columbia* no tiene óptica ni motor principal.
@@ -88,6 +97,7 @@ test/             Pruebas de misión y comparación con yaAGC
 - Software de vuelo: MIT Instrumentation Laboratory para la NASA, 1969. Dominio público.
 - Transcripción, ensamblador y emulador de referencia: [Virtual AGC](https://www.ibiblio.org/apollo/), de Ronald Burkey y colaboradores. `cpu.js` sigue el comportamiento de `agc_engine.c` (GPL-2.0-or-later).
 - Memoria borrable inicial, orientación de la nave y modelo del radar de aterrizaje: [NASSP](https://github.com/orbiternassp/NASSP) (GPL-2.0-or-later).
+- Gráficos 3D: [three.js](https://threejs.org) (MIT).
 - Tipografías: Jost y Courier Prime (SIL Open Font License).
 
 Este proyecto se distribuye con licencia **GPL-2.0-or-later** (`LICENSE`). No tiene relación con la NASA ni con el MIT.

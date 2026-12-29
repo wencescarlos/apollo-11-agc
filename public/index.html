@@ -20,18 +20,21 @@
 <main>
   <section class="left">
     <div class="viewbox">
-      <canvas id="view" aria-label="Vista de la nave"></canvas>
+      <canvas id="gl" aria-hidden="true"></canvas>
+      <canvas id="view" aria-label="Vista de la nave. Arrastra para girar la cámara"></canvas>
       <div id="read" class="read"></div>
       <button id="snd" class="btn small"></button>
       <button id="cam" class="btn small">Vista: automática</button>
       <div id="banner" class="banner" role="status" hidden></div>
+      <div id="result" class="result" role="alertdialog" aria-labelledby="rt" hidden></div>
     </div>
     <div class="time">
-      <div class="clock"><span id="get">000:00:00</span><small>desde el lanzamiento</small></div>
+      <div class="clock"><span id="get">000:00:00</span><small>de misión</small></div>
       <div class="seg" id="speed" role="group" aria-label="Velocidad de la simulación">
-        <button data-s="0">Pausa</button><button data-s="1" aria-pressed="true">1×</button><button data-s="4">4×</button><button data-s="16">16×</button>
+        <button id="back" aria-label="Retroceder 30 segundos">−30 s</button><button data-s="0">Pausa</button><button data-s="1" aria-pressed="true">1×</button><button data-s="4">4×</button><button data-s="16">16×</button>
       </div>
     </div>
+    <div id="hand" class="hand" hidden></div>
     <div class="crew">
       <p id="step"></p>
       <div class="crewrow">
@@ -53,6 +56,7 @@
   <section class="right">
     <nav id="tabs" role="tablist" aria-label="Paneles">
       <button role="tab" data-t="flight" aria-selected="true">Vuelo</button>
+      <button role="tab" data-t="what" aria-selected="false">¿Y si…?</button>
       <button role="tab" data-t="cmds" aria-selected="false">Comandos</button>
       <button role="tab" data-t="code" aria-selected="false">Código</button>
       <button role="tab" data-t="cpu" aria-selected="false">CPU</button>
@@ -60,6 +64,7 @@
       <button role="tab" data-t="guide" aria-selected="false">Guía</button>
     </nav>
     <div class="panel" id="p-flight" role="tabpanel"></div>
+    <div class="panel" id="p-what" role="tabpanel" hidden></div>
     <div class="panel" id="p-cmds" role="tabpanel" hidden></div>
     <div class="panel" id="p-code" role="tabpanel" hidden></div>
     <div class="panel" id="p-cpu" role="tabpanel" hidden></div>
