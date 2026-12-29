@@ -201,7 +201,7 @@ export class EarthView {
   occlude(cam, R, h) { const s = R / (R + h), d = new T.Vector3(0, 1, 0), m = this.stars.material; if (!m.defines?.EV) { m.defines = { EV: 1 }; m.onBeforeCompile = (sh) => { sh.uniforms.uS = this.us = { value: 0 }; sh.vertexShader = 'uniform float uS; varying float vH;\n' + sh.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n vec3 wd=normalize((modelMatrix*vec4(position,0.)).xyz); vH=wd.y+uS;'); sh.fragmentShader = 'varying float vH;\n' + sh.fragmentShader.replace('void main() {', 'void main() { if(vH<0.004) discard;'); }; m.needsUpdate = true; } if (this.us) this.us.value = sqrt(max(0, 1 - s * s)); }
 
   camera(c, H, alt, X, tq, B, tg, P3, rel, padr, dt, vd) {
-    const cam = this.cam, W = H.w, h = H.h, mode = H.mode, auto = mode === 'auto', S = c.stack, cap = S === 'CM', dock = c.phase === 'dock' || c.phase === 'rte' || c.phase === 'coast'; cam.clearViewOffset(); cam.aspect = W / h; cam.up.set(0, 1, 0); const wide = W / h < 1.2 ? 1.12 : 1;
+    const cam = this.cam, W = H.w, h = H.h, mode = H.mode, auto = mode === 'auto', S = c.stack, cap = S === 'CM', dock = c.phase === 'dock' || c.phase === 'rte' || c.phase === 'coast'; cam.clearViewOffset(); cam.aspect = W / h; cam.up.set(0, 1, 0); const wide = max(W / h < 1.2 ? 1.12 : 1, S === 'CSM' || S === 'CM' ? 1.12 * h / W : 0) * (1 + (H.inset || 0) / h);
     const st = cap ? 0 : dock ? (S === 'CSM' ? 0 : -8) : { S1: 38 - REF, S2: 70 - REF, S4: 86 - REF }[S], D0 = cap ? (c.chute && !c.chute.cut ? 92 : c.les ? 26 : 11) : dock ? (S === 'CSM' ? 24 : 46) : { S1: 250, S2: 128, S4: 62 }[S]; this.foc ??= [st, D0]; const k = 1 - exp(-max(dt, 0.004) * 0.9); this.foc[0] += (st - this.foc[0]) * k; this.foc[1] += (D0 - this.foc[1]) * k;
     const foc = X.clone().multiplyScalar(this.foc[0]); if (c.chute && !c.chute.cut) foc.y += 19; let D = this.foc[1] * H.zoom * wide, info = { focus: foc };
     const pr = dock || c.target?.kind === 'lm' ? c.probe?.() : null, near = pr && !c.docked && pr.ang < 40;
@@ -214,10 +214,10 @@ export class EarthView {
     this.cm.visible = true; cam.near = cap ? 0.3 : 0.8;
     if (c.phase === 'launch' && padr && !cap && (mode === 'ground' || (auto && alt < 1500))) { // cámara de seguimiento junto a la rampa y después teleobjetivo
       const pu = P3(unit(padr)), tele = mode === 'ground' && alt > 1500, base = rel(padr).addScaledVector(pu, -REF - PAD_Y + 2), az = H.az + 0.55, dist = tele ? 5200 : (300 + 160 * smooth(-10, 12, c.met)) * min(2.2, H.zoom); cam.position.copy(base).add(new T.Vector3(sin(az) * dist, tele ? 30 : 9 + 30 * max(0, H.el), cos(az) * dist)); const look = foc.clone().addScaledVector(X, -8), d = cam.position.distanceTo(look); cam.fov = max(1.1, min(46, 2 * Math.atan(86 / d) * 180 / PI * (tele ? 1.1 : 1.02) * (W / h < 1.3 ? 1 : 1))); cam.lookAt(look);
-      const sh = c.engines ? 0.0014 : 0; cam.rotateZ((Math.random() - 0.5) * sh); cam.rotateX((Math.random() - 0.5) * sh); cam.far = 60000; const cx = W < 600 ? 0.1 : 0.05; cam.setViewOffset(W, h, -cx * W, 0, W, h); cam.updateProjectionMatrix(); return info;
+      const sh = c.engines ? 0.0014 : 0; cam.rotateZ((Math.random() - 0.5) * sh); cam.rotateX((Math.random() - 0.5) * sh); cam.far = 60000; const cx = W < 600 ? (W < h * 0.8 ? 0.03 : 0.1) : 0.05; cam.setViewOffset(W, h, -cx * W, -0.45 * (H.inset || 0), W, h); cam.updateProjectionMatrix(); return info;
     }
     const e = new T.Vector3(sin(H.az) * cos(H.el), sin(H.el), cos(H.az) * cos(H.el)).multiplyScalar(D); if (c.phase === 'dock' && S === 'CSM' && pr && !c.docked) { const mid = rel(tg.r).multiplyScalar(0.42 * clamp01(1 - pr.range / 400)); foc.copy(mid); e.multiplyScalar(1 + min(2.4, pr.range / 38)); info.focus = foc; } cam.position.copy(foc).add(e); cam.position.y = max(cam.position.y, -alt + (c.landed ? 1.6 : 2.5)); cam.fov = 42; cam.lookAt(foc); const s2 = (c.engines && S !== 'CSM' ? 0.0012 : 0) + min(0.004, (c.gload > 1.5 && cap ? c.gload : 0) * 0.0005); cam.rotateZ((Math.random() - 0.5) * s2); cam.rotateX((Math.random() - 0.5) * s2);
-    const cx = W < 600 ? 0.1 : 0.05; cam.setViewOffset(W, h, -cx * W, 0, W, h); cam.updateProjectionMatrix(); return info;
+    const cx = W < 600 ? (W < h * 0.8 ? 0.03 : 0.1) : 0.05; cam.setViewOffset(W, h, -cx * W, -0.45 * (H.inset || 0), W, h); cam.updateProjectionMatrix(); return info;
   }
 }
 const N3 = (v) => v.normalize();

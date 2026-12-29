@@ -5,7 +5,7 @@ import { JET_NAMES } from '../sim/lm.js';
 import { CSM_JETS } from '../sim/csm.js';
 
 const oct = (v, n = 5) => (v & (n === 6 ? 0o177777 : 0o77777)).toString(8).padStart(n, '0');
-const group = (t, ...k) => el('section', { class: 'group' }, el('h3', {}, t), ...k);
+const group = (t, ...k) => el('section', { class: 'group', 'data-g': t }, el('h3', {}, t), ...k);
 const gauge = (t) => { const b = el('b'), e = el('div', { class: 'gauge' }, el('span', {}, t), b, el('i')); return { e, set(txt, v, warn) { b.textContent = txt; e.style.setProperty('--v', Math.max(0, Math.min(1, v))); e.classList.toggle('warn', !!warn); } }; };
 const seg = (opts, on) => { const e = el('div', { class: 'seg', role: 'group' }, ...opts.map(([v, t]) => el('button', { 'data-v': v, onclick: () => on(v) }, t))); return { e, set(v) { for (const b of e.children) b.setAttribute('aria-pressed', b.dataset.v === String(v)); } }; };
 
@@ -71,7 +71,7 @@ export function flightPanel(root) {
         ctl.append(el('div', {}, el('p', {}, 'Volar a mano'), u.p66), el('div', {}, el('p', {}, 'Avería del 20 de julio'), el('label', { class: 'switch', style: 'margin:0' }, u.rr, el('span'), 'Radar de encuentro')));
       }
     }
-    ctl.append(el('div', {}, el('p', {}, 'Palanca de actitud'), stick));
+    ctl.append(el('div', { class: 'palanca' }, el('p', {}, 'Palanca de actitud'), stick));
     if (!(c.apollo && (c.phase === 'launch' || c.phase === 'tli'))) root.append(group('Mandos', ctl));
     if (c.apollo) root.append(group('Altitud', u.trace));
     if (!csm && c.scenario === 'descent') root.append(group('Aborto', abortButtons()));
@@ -213,7 +213,7 @@ export function guidePanel(root) {
   d.innerHTML = `
 <h2>Qué estás viendo</h2>
 <p>Un emulador del Apollo Guidance Computer que ejecuta, sin cambiar un bit, los programas que volaron en julio de 1969: Luminary 099 en el módulo lunar y Comanche 055 en el de mando. La nave es un modelo físico: el ordenador lee sus sensores simulados y mueve sus motores. Nada del aterrizaje está grabado.</p>
-<div class="install"><h2>Llevarlo en el iPhone como una app</h2>
+<h2>Manejarlo en el teléfono</h2><p>La nave se queda siempre arriba. Abajo eliges qué ver con ella: DSKY, Mandos, Datos o Más; si tocas otra vez el mismo botón, la imagen ocupa casi toda la pantalla. En Datos, toca una casilla para fijarla sobre la nave o quitarla. El asa de la hoja la agranda si tiras hacia arriba y la cierra si tiras hacia abajo. Un dedo sobre la imagen gira la cámara y dos la acercan.</p><p>Para volar tú, apaga «Auto»: cuando toque pilotar, los mandos aparecen solos. Con el teléfono tumbado, la palanca queda bajo un pulgar y los botones bajo el otro, con la nave en medio.</p><div class="install"><h2>Llevarlo en el iPhone como una app</h2>
 <p>Abre esta página en Safari, toca Compartir y elige «Añadir a pantalla de inicio». Se abrirá a pantalla completa y funcionará sin conexión.</p></div>
 <h2>Cómo hablar con el DSKY</h2>
 <p>Se teclea un verbo y un nombre: <kbd>VERB</kbd> <kbd>1</kbd> <kbd>6</kbd> <kbd>NOUN</kbd> <kbd>3</kbd> <kbd>6</kbd> <kbd>ENTR</kbd> significa «vigila el reloj». Los tres registros no llevan coma decimal ni unidades: la tripulación las sabía de memoria. Aquí las tienes debajo de la pantalla.</p>

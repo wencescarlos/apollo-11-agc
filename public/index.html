@@ -54,7 +54,7 @@
 <body>
 <header>
   <div class="id"><h1>Apollo 11</h1><p id="mission">Cargando…</p></div>
-  <button id="pick" class="btn">Elegir misión</button>
+  <button id="pick" class="btn"><span class="lg">Elegir misión</span><span class="sm">Misiones</span></button>
 </header>
 <main>
   <section class="left">
@@ -76,11 +76,13 @@
         <button id="back" aria-label="Retroceder 30 segundos">−30 s</button><button data-s="0">Pausa</button><button data-s="1" aria-pressed="true">1×</button><button data-s="4">4×</button><button data-s="16">16×</button>
       </div>
     </div>
+    <div class="hands">
     <div id="hand" class="hand" hidden></div>
     <div id="hand2" class="hand two" hidden></div>
     <div id="hand3" class="hand one" hidden></div>
     <div id="hand5" class="hand sat" hidden></div>
     <div id="hand4" class="hand sat" hidden></div>
+    </div>
     <div class="crew">
       <p id="step"></p>
       <div class="crewrow">
@@ -112,6 +114,9 @@
       <button role="tab" data-t="vox" aria-selected="false">Voces</button>
       <button role="tab" data-t="guide" aria-selected="false">Guía</button>
     </nav>
+    <div id="quick" class="quick" aria-label="Datos del vuelo. Toca uno para fijarlo sobre la nave"></div>
+    <div id="more" class="more"></div>
+    <p id="nomand">En esta fase la nave vuela sola y no hay mandos que tocar. Puedes provocar averías en Más, ¿Y si…?</p>
     <div class="panel" id="p-flight" role="tabpanel"></div>
     <div class="panel" id="p-saturn" role="tabpanel" hidden></div>
     <div class="panel" id="p-prog" role="tabpanel" hidden></div>
@@ -124,6 +129,8 @@
     <div class="panel" id="p-guide" role="tabpanel" hidden></div>
   </section>
 </main>
+<button id="grab"><span id="grabt"></span></button>
+<nav id="bar" aria-label="Hojas"></nav>
 <dialog id="missions"><form method="dialog"><div class="dh"><h2>Elige misión</h2><button class="btn small">Cerrar</button></div><div id="mlist"></div></form></dialog>
 <noscript>El simulador necesita JavaScript.</noscript>
 <script type="module" src="js/app.js"></script>

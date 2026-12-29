@@ -13,6 +13,7 @@ import { NOUNS, PROGRAM_NAMES, ALARMS } from './ui/reference.js';
 import { whatPanel } from './ui/whatif.js';
 import { saturnPanel } from './ui/saturn.js';
 import { programsPanel } from './ui/programs.js';
+import { phone } from './ui/phone.js';
 import { drawTelescope } from './ui/telescope.js';
 import { flightPanel, commandsPanel, codePanel, cpuPanel, telemetryPanel, guidePanel, makeStick, makeThc, makeEye, rod } from './ui/panels.js';
 
@@ -22,7 +23,7 @@ export const el = (tag, attrs = {}, ...kids) => {
   for (const [k, v] of Object.entries(attrs)) k === 'class' ? (e.className = v) : k.startsWith('on') ? e.addEventListener(k.slice(2), v) : v === true ? e.setAttribute(k, '') : v !== false && v != null && e.setAttribute(k, v);
   e.append(...kids.filter((k) => k != null)); return e;
 };
-export const num = (v, d = 0) => (Number.isFinite(v) ? v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
+export const num = (v, d = 0) => (Number.isFinite(v) ? (Math.abs(v) < 0.5 / 10 ** d ? 0 : v).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
 
 export const app = { craft: null, dsky: null, crew: null, id: null, speed: 1, auto: true, trail: [], prof: new Map(), samples: 0, profTime: 0 };
 let view = new View($('#view'));
@@ -30,8 +31,10 @@ let view = new View($('#view'));
 import('./ui/view3d.js').then(({ View3D }) => { const v = new View3D($('#gl'), $('#view')); v.mode = view.mode; v.az = view.az ?? v.az; v.el = view.el ?? v.el; view = app.view = v; }).catch((e) => { console.warn('Vista 3D no disponible:', e.message); $('#gl').remove(); });
 const sound = new Sound();
 // Rótulo de quien habla: la frase original y su traducción, por partes si la conversación es larga
+// En frases cortas, si la traducción tiene las mismas: así el rótulo no tapa la nave
+const short = ([a, b]) => { const cut = (s) => s.split(/(?<=[.?!…]) +/), A = cut(a), B = cut(b); if (A.length !== B.length) return [[a, b]]; const out = []; A.forEach((x, i) => { const l = out.at(-1); if (l && l[0].length + x.length < 58 && l[1].length + B[i].length < 64) { l[0] += ' ' + x; l[1] += ' ' + B[i]; } else out.push([x, B[i]]); }); return out; };
 let capT = []; const caption = (v) => {
-  capT.forEach(clearTimeout); capT = []; const b = $('#vox'); if (!v) { b.hidden = true; return; } const en = v[4].split(' — '), es = v[5].split(' — '), pair = en.length === es.length, parts = pair ? en.map((x, i) => [x, es[i]]) : [[v[4], v[5]]], tot = parts.reduce((n, x) => n + x[0].length + 8, 0); let at = 0;
+  capT.forEach(clearTimeout); capT = []; const b = $('#vox'); if (!v) { b.hidden = true; return; } const en = v[4].split(' — '), es = v[5].split(' — '), pair = en.length === es.length, parts = (pair ? en.map((x, i) => [x, es[i]]) : [[v[4], v[5]]]).flatMap(short), tot = parts.reduce((n, x) => n + x[0].length + 8, 0); let at = 0;
   parts.forEach((x, i) => { const show = () => { b.replaceChildren(el('small', {}, v[3]), el('strong', { lang: 'en' }, x[0]), el('span', {}, x[1])); b.hidden = false; }; if (i) capT.push(setTimeout(show, at)); else show(); at += (x[0].length + 8) / tot * v[1] * 1000; });
 };
 const voices = new Voices(sound, caption); voices.bingo = () => banner('Bingo: quedan 20 segundos para posarse o abortar.', true);
@@ -82,7 +85,7 @@ export function press(k) {
   const b = keyEls[k]; b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 130); navigator.vibrate?.(8); sound.key();
   if (k === 'P') { app.craft.agc.pro(true); app.craft.proUntil = app.craft.t + 0.2; } else app.craft.agc.key(KEYS[k]);
 }
-export function type(s) { if (!app.speed) setSpeed(1); queue.push(...s); if (innerWidth < 760) $('.dsky').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+export function type(s) { if (!app.speed) setSpeed(1); queue.push(...s); hojas.keys(); }
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || $('#missions').open) return;
   const k = e.key === 'Enter' ? (e.target.closest?.('button') ? null : 'E') : { p: 'P', r: 'R', k: 'K', c: 'C', v: 'V', n: 'N', e: 'E', Backspace: 'C', '−': '-' }[e.key.length === 1 ? e.key.toLowerCase() : e.key] ?? (/^[0-9+-]$/.test(e.key) ? e.key : null);
@@ -97,6 +100,7 @@ function showTab(t) {
   for (const b of $('#tabs').children) { const on = b.dataset.t === t; b.setAttribute('aria-selected', on); $('#p-' + b.dataset.t).hidden = !on; if (on) { const n = $('#tabs'); n.scrollLeft = b.offsetLeft - n.offsetLeft - n.clientWidth / 2 + b.offsetWidth / 2; } }
   live[t] ??= panels[t]($('#p-' + t)); live[t].show?.(); live[t].update?.(true);
 }
+const hojas = phone({ app, $, el, showTab }); app.hojas = hojas;
 $('#tabs').addEventListener('click', (e) => e.target.dataset.t && showTab(e.target.dataset.t));
 
 // ---- Tiempo, vista, tripulación ---------------------------------------------------------------
@@ -196,7 +200,7 @@ function tick(now) {
     let left = real * app.speed; const t0 = performance.now();
     while (left > 0.001 && performance.now() - t0 < 26) { const d = Math.min(0.05, left); craft.advance(d); if (!craft.destroyed) { crewStep(d); keepPoint(); } left -= d; }
   }
-  frame++; view.manual = !app.auto;
+  frame++; view.manual = !app.auto; view.inset = app.inset;
   sound.update(craft, !app.speed);
   drawDsky();
   const d = app.dsky.read(); view.prog = d.prog;
@@ -222,6 +226,16 @@ function drawDsky() {
   let moved = false; for (const k in D) moved = D[k].set(d[k]) || moved;
   if (moved) sound.relay();
 }
+/** Datos que no caben siempre sobre la imagen: el tercer valor los deja sin fijar de entrada. */
+function extras(c, f, d) {
+  const x = [], up = unit(c.r), t = c.thrust, add = (a, b) => x.push([a, b, 1]);
+  if (c.stage && !c.landed) { add('Inclinación', num(Math.acos(Math.max(-1, Math.min(1, dot(c.body[0], up)))) * 57.29578, 1) + '°'); if (!c.staged && c.scenario === 'descent') { const s = c.mass.descProp / Math.max(3, t / 2980) - 20; add('Hasta bingo', t > 1000 ? s > 0 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : 'pasado' : '–'); } }
+  if (c.stage || c.apollo) add('Empuje', t > 1e6 ? num(t / 9806.65) + ' t' : num(t / 9806.65, 1) + ' t');
+  const r = c.stage ? c.mass.rcs : c.apollo ? (c.stack === 'CM' ? c.cmrcs : c.smrcs) : c.rcs; if (Number.isFinite(r)) add('Propulsores', num(r) + ' kg');
+  add('Giro', num(len(c.w) * 57.29578, 1) + '°/s'); add('Programa', 'P' + (d.prog.trim() || '–'));
+  if (app.samples > 60) add('Ordenador', num((1 - (app.prof.get(-2) || 0) / app.samples) * 100) + ' %');
+  return x;
+}
 export function flightData(c) {
   const up = unit(c.r), gv = c.groundVelocity(), vv = dot(gv, up);
   return { alt: c.altitude(), vv, vh: len(sub(gv, mulS(up, vv))) };
@@ -229,18 +243,20 @@ export function flightData(c) {
 function status(d) {
   const { craft, crew, rom } = app, L = rom === 'luminary099' ? 'L' : 'C';
   $('#get').textContent = craft.apollo && craft.phase === 'launch' ? (craft.met < 0 ? '−' + hms(Math.ceil(-craft.met)).slice(4) : hms(craft.met)) : hms(agcTime(craft.agc)); $('#get').nextElementSibling.textContent = craft.apollo && craft.phase === 'launch' && craft.met < 0 ? 'para el despegue' : 'de misión';
-  if (craft.bench) $('#read').replaceChildren();
+  if (craft.bench) { $('#read').replaceChildren(); app.rows = extras(craft, null, d); }
   else {
     const f = flightData(craft), h = Math.max(0, f.alt);
     const p = craft.apollo && craft.probe && craft.target?.kind !== 'saturn' && craft.target ? craft.probe() : null;
     const rows = craft.apollo && (craft.phase === 'dock' || craft.phase === 'redock') ? (p && !craft.docked ? [['Blanco a', num(Math.max(0, p.d), 1) + ' m'], ['Acercamiento', num(-p.v[0], 2) + ' m/s'], ['Desvío', num(p.off, 2) + ' m'], ['Ángulo', num(p.ang, 1) + '°']] : [['Altitud', num(h / 1000) + ' km'], ['Velocidad', num(len(craft.v)) + ' m/s']]) : [['Altitud', h > 9999 ? num(h / 1000, 1) + ' km' : num(h) + ' m'], ['Horizontal', num(f.vh, f.vh < 20 ? 1 : 0) + ' m/s'], ['Vertical', num(f.vv, 1) + ' m/s']];
     if (craft.apollo && craft.earth && craft.phase !== 'dock' && !(craft.phase === 'rte' && !craft.thrust && !craft.homing)) { rows[1] = [craft.phase === 'launch' && craft.abortT == null ? 'Vel. inercial' : 'Velocidad', num(len(craft.phase === 'entry' || craft.abortT != null ? craft.groundAir() : craft.v)) + ' m/s']; rows.push(['Aceleración', num(craft.gload, 1) + ' g']); } else if (craft.apollo && craft.phase === 'burn') { rows[1] = ['Velocidad', num(len(craft.v)) + ' m/s']; rows.push(['Combustible', num(craft.sps) + ' kg']); }
     if (craft.stage) rows.push(['Combustible', num(craft.staged ? craft.mass.ascProp : craft.mass.descProp) + ' kg']);
-    $('#read').innerHTML = rows.map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
+    app.rows = [...rows, ...extras(craft, f, d)];
+    $('#read').innerHTML = app.rows.filter(hojas.pinned).map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
     if (frame % 30 === 0 && (!craft.landed || !app.trail.length)) app.trail.push([craft.t, f.alt, f.vh]);
   }
   $('#hand5').hidden = app.auto || !sighting(); $('#hand4').hidden = !(!app.auto && craft.lv?.cmcGuid && craft.stack !== 'CM' && !craft.ended && crew?.done.v46); $('#hand2').hidden = app.auto || !craft.apollo || !(craft.phase === 'dock' || craft.phase === 'redock') || craft.stack !== 'CSM' || craft.docked || craft.destroyed; $('#hand3').hidden = !(craft.apollo && craft.phase === 'launch' && craft.abortT == null && !craft.ended && !craft.destroyed);
   $('#hand').hidden = app.auto || !craft.stage || craft.scenario !== 'descent' || craft.landed || craft.staged || !['64', '65', '66', '67'].includes(d.prog);
+  hojas.update();
   const noun = NOUNS.find((n) => n[0] === d.nounRaw && (!n[3] || n[3] === L));
   const pn = PROGRAM_NAMES(rom)[d.prog];
   let m = pn ? `P${d.prog}: ${pn}.` : '';
@@ -322,7 +338,7 @@ function result(c) {
   else if (c.damaged) { bad = true; h = 'Aterrizaje duro'; p = `${sp(T.vs)} de caída, ${sp(T.hs)} de lado y ${num(T.tilt)}° de inclinación. El tren ha cedido, pero estáis vivos y el ordenador funciona.`; }
   else { const n = Math.max(1, 10 - Math.max(0, -T.vs - 0.9) * 2.2 - T.hs * 2.5 - T.tilt * 0.12); h = `Alunizaje: ${num(n, 1)} sobre 10`; p = `${sp(T.vs)} de caída, ${sp(T.hs)} de lado y ${num(T.tilt, 1)}° de inclinación. Quedan ${num(T.prop)} kg de combustible. Armstrong tocó con unos 350.`; }
   const go = (t, f) => el('button', { class: 'btn small', onclick: () => { r.hidden = true; f(); } }, t);
-  $('#banner').hidden = true; r.classList.toggle('bad', bad); const nx = !bad && nextOf(app.id); r.replaceChildren(el('h2', { id: 'rt' }, h), el('p', {}, p), ...(nx ? [el('p', { class: 'nx' }, nx[1])] : []), el('div', {}, ...(nx ? [el('button', { class: 'btn small go', onclick: () => { r.hidden = true; start(nx[0]); } }, 'Sigue: ' + SCENARIOS[nx[0]].title)] : []), ...(c.orbit || (c.apollo && !bad) ? [] : [go('Retroceder 30 s', () => back())]), go('Repetir', () => start(app.id)), go('Otra misión', () => $('#missions').showModal()), go('Cerrar', () => { clearTimeout(app.nextT); }))); r.hidden = false; clearTimeout(app.nextT);
+  $('#banner').hidden = true; r.classList.toggle('bad', bad); const nx = !bad && nextOf(app.id); r.replaceChildren(el('h2', { id: 'rt' }, h), el('p', {}, p), ...(nx ? [el('p', { class: 'nx' }, nx[1])] : []), el('div', {}, ...(nx ? [el('button', { class: 'btn small go', onclick: () => { r.hidden = true; start(nx[0]); } }, 'Sigue: ' + SCENARIOS[nx[0]].title)] : []), ...(c.orbit || (c.apollo && !bad) ? [] : [go('Retroceder 30 s', () => back())]), go('Repetir', () => start(app.id)), go('Otra misión', () => $('#missions').showModal()), go('Cerrar', () => { clearTimeout(app.nextT); }))); hojas.clear(); r.hidden = false; clearTimeout(app.nextT);
   if (nx && app.tour && app.auto) app.nextT = setTimeout(() => { if (!r.hidden) { r.hidden = true; start(nx[0]); } }, 12000);
 }
 function apolloResult(c, T, sp) {

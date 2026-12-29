@@ -8,7 +8,7 @@ export function programsPanel(root) {
   const go = async (n) => {
     const p = PROGRAM[n], own = ['csm', 'stars'].includes(p[3]); if (!home(p)) await start(p[3]);
     if (own) { app.crew.try(n); if (!app.auto) document.querySelector('#auto').click(); }
-    if (!app.speed) setSpeed(1); scrollTo({ top: 0, behavior: 'smooth' }); if (!own) banner(p[5] ? `P${n} entra solo en este vuelo. La tripulación se encarga.` : `P${n}: la tripulación lo abre en este vuelo.`);
+    if (!app.speed) setSpeed(1); scrollTo({ top: 0, behavior: 'smooth' }); app.hojas.keys(); if (!own) banner(p[5] ? `P${n} entra solo en este vuelo. La tripulación se encarga.` : `P${n}: la tripulación lo abre en este vuelo.`);
   };
   const build = () => {
     built = true; root.append(el('p', { class: 'note' }, 'Los programas que la tripulación podía pedir con V37, también los que ningún vuelo necesitó. Pulsa «Ver» y la tripulación lo abre, contesta a lo que pide y te explica cada pantalla. Con la tripulación automática apagada, tecleas tú.'), now,
