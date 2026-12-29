@@ -102,7 +102,18 @@ export class Crew {
   }
 
   /** Ejecuta en tiempo simulado lo que toque; se llama tras cada avance de la simulación. */
+  /** P66 con la palanca en la mano: quita la deriva y baja cada vez más despacio con el interruptor ROD. */
+  land(dt) {
+    const { lm } = this; if (lm.scenario !== 'descent' || lm.landed || lm.staged || lm.mode === 'auto' || lm.docked || this.dsky.read().prog !== '66') { this.cmd = null; return; }
+    if ((this.flyT = (this.flyT || 0) + dt) < 0.1) return; this.flyT = 0;
+    const d = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], up = lm.r.map((x) => x / Math.hypot(...lm.r)), gv = lm.groundVelocity(), vv = d(gv, up), lim = (v, m) => Math.max(-m, Math.min(m, v)), q = (x) => (Math.abs(x) < 0.02 ? 0 : lim(x, 0.5));
+    const vb = lm.body.map((b) => d(b, gv)), tl = lm.body.map((b) => d(b, up)), h = lm.altitude();
+    lm.setRHC(q(2 * (lim(0.05 * vb[2], 0.2) - tl[2]) - lm.w[1] * 3), 0, q(-2 * (lim(0.05 * vb[1], 0.2) - tl[1]) - lm.w[2] * 3));
+    if (this.cmd == null) { const e = lm.agc.erasable, o = (x) => (x & 0o40000 ? -(0o77777 & ~x) : x); this.cmd = this.vdg ? (o(e[this.vdg]) + o(e[this.vdg + 1]) / 16384) * 0.78125 : vv; }
+    if ((this.rodN = (this.rodN || 0) + 1) % 15 === 0) { const vh = Math.hypot(vb[1], vb[2]), want = vh > 1 && h < 25 ? 0 : -Math.max(0.8, Math.min(2.5, h / 25)); if (this.cmd < want - 0.2) { lm.rod(1); this.cmd += 0.305; } else if (this.cmd > want + 0.2) { lm.rod(-1); this.cmd -= 0.305; } }
+  }
   tick(dt) {
+    this.land(dt);
     this.release -= dt;
     if (this.queue.length) {
       this.wait -= dt;

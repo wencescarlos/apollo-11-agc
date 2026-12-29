@@ -288,3 +288,6 @@ dialog{max-height:calc(94dvh - env(safe-area-inset-top) - env(safe-area-inset-bo
 .vuelos{display:grid;grid-template-columns:repeat(10,1fr);gap:.3rem;margin:.2rem 0 .9rem;position:sticky;top:0;background:var(--panel);padding:.3rem 0;z-index:1}.vuelos button{min-height:46px;padding:0;background:var(--panel-lo);border:1.5px solid var(--panel-hi);border-radius:4px;font-weight:600;font-variant-numeric:tabular-nums}.vuelos button[aria-pressed=true]{background:var(--ink);color:#1c2221;border-color:var(--ink)}
 @media(max-width:430px){.vuelos{grid-template-columns:repeat(5,1fr)}}
 .ficha{padding:0 .2rem .8rem}.ficha h3{font-size:1.2rem;margin-bottom:.25rem}.ficha p{color:var(--ink-2);line-height:1.4}
+
+.read b.bad{color:#ff8a73}
+.mi .hecho{float:right;margin-left:.6rem;font-style:normal;font-size:.88rem;color:#9fe08c}

@@ -23,6 +23,10 @@ for (const [id, want] of [['xengine', 'orbit'], ['xfuel', 'orbit'], ['xradar', '
   const got = orbit ? 'orbit' : lm.touchdown?.grade; const up = lm.altitude();
   check(id, got === want, `${got} t=${lm.t.toFixed(0)} h=${up.toFixed(0)} v=${Math.hypot(...lm.v).toFixed(0)} P${dsky.read().prog} desc=${lm.mass.descProp.toFixed(0)} asc=${lm.mass.ascProp.toFixed(0)} rcs=${lm.mass.rcs.toFixed(0)} rearranques=${lm.agc.restarts} ${lm.touchdown ? lm.touchdown.vs.toFixed(2) + ' ' + lm.touchdown.hs.toFixed(2) + ' tilt ' + lm.touchdown.tilt.toFixed(1) : ''}`);
 }
+for (const id of ['final', 'a12final', 'a13final', 'a14final', 'a15final', 'a16final', 'a17final']) { // «Aterriza tú» con la tripulación automática
+  const lm = open(id), c = new Crew(lm, new Dsky(lm.agc)); while (!lm.landed && lm.t < 500) { lm.advance(0.1); c.tick(0.1); }
+  check(`${id} auto`, lm.touchdown?.ok, `t=${lm.t.toFixed(0)} s ${lm.touchdown?.vs.toFixed(2)} ${lm.touchdown?.hs.toFixed(2)} tilt ${lm.touchdown?.tilt.toFixed(1)}`);
+}
 { // «Aterriza tú»: un piloto sencillo que solo usa la palanca y el interruptor ROD
   const lm = open('final'), clamp = (v, m) => Math.max(-m, Math.min(m, v)); let n = 0, cmd; // recuerda la velocidad pedida: cada toque son 0,3 m/s
   while (!lm.landed && lm.t < 500) {

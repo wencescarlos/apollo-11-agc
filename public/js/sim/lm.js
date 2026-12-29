@@ -301,6 +301,7 @@ export class LunarModule {
     const { agc: cpu, imu, ...rest } = s;
     Object.assign(lm, rest); if (rest.valve === undefined) lm.valve = lm.thrust; Object.assign(lm.imu, imu);
     agc.load(cpu);
+    agc.setInput(0o30, 0o20, 0);   // mando de gases en automático: sin esta señal, P66 no hace caso al interruptor ROD
     return lm;
   }
 }

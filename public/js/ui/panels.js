@@ -224,6 +224,7 @@ export function guidePanel(root) {
 <p>La pestaña «Saturn V» sigue al LVDC, el ordenador de IBM que guiaba el cohete: su secuencia de órdenes, su guiado y las órdenes que Houston podía mandarle. «Programas» reúne todo lo que el ordenador del Columbia sabía hacer, también lo que nadie llegó a pedirle. Pulsa «Ver» y la tripulación lo abre y explica cada pantalla.</p>
 <p>En los programas de estrellas puedes apagar la tripulación automática, mover el sextante con la palanca y pulsar MARK tú.</p>
 <h2>Volar a mano</h2>
+<p>A mano, la cámara se pone detrás: palanca arriba es adelante. El círculo del suelo marca dónde vas a tocar si no cambias nada. En verde, la deriva cabe en el tren de aterrizaje. «Bajada pedida» es la velocidad que has encargado al ordenador, y mantener pulsado «Frenar» repite el toque. Con Auto, la tripulación se posa sola. Después, «Salir a la superficie» os deja dar un paseo. Tus mejores notas se guardan en este dispositivo.</p>
 <p>En P66, inclina la nave con la palanca para moverte de lado y vuelve a enderezarla para dejar de acelerar: en la Luna nada te frena. «Bajar más» y «Frenar» cambian la velocidad de caída un pie por segundo cada vez. El tren aguanta 3 m/s de caída y 1,2 de lado. Por encima de 7, la nave no sobrevive.</p>
 <p>Frena primero el movimiento lateral y baja después: tienes combustible para unos dos minutos y medio.</p>
 <p>Arrastra la vista para girar la cámara y pellizca para acercarte. El botón −30 s te devuelve atrás en el tiempo.</p>
