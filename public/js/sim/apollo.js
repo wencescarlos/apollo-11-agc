@@ -280,7 +280,8 @@ export class Apollo extends CommandModule {
   }
   advance(s) {
     if (this.landed && !this.destroyed) { // flotando: la mar, y el ordenador sigue en marcha
-      this.t += s; this.met += s; this.v = mulS(cross(this.pole, this.r), OMEGA_EARTH); this.frac = (this.frac || 0) + s * MCT_PER_SECOND; const n = Math.floor(this.frac); this.frac -= n; this.agc.run(n);
+      this.t += s; this.met += s; { const th = mulS(this.pole, OMEGA_EARTH * s), R = len(this.r); this.body = rotateBasis(this.body, mv(this.body, th)); this.r = mulS(unit(add(this.r, cross(th, this.r))), R); } // gira con la Tierra
+      this.v = mulS(cross(this.pole, this.r), OMEGA_EARTH); this.frac = (this.frac || 0) + s * MCT_PER_SECOND; const n = Math.floor(this.frac); this.frac -= n; this.agc.run(n);
       if (this.proUntil && this.t > this.proUntil) { this.agc.pro(false); this.proUntil = 0; } this.accel = [0, 0, 0]; return;
     }
     if (this.destroyed) { this.t += s; this.met += s; return; }
