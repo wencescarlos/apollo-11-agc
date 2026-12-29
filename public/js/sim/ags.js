@@ -45,7 +45,7 @@ export class AGS {
     if (k === 'C') { d.d.fill(15); d.n = 0; d.err = false; d.mute = 1; this.hold(13); } else if (k === 'R') { if (d.n === 3) this.hold(10); else d.err = true; } else if (k === 'E') { if (d.n === 9) this.hold(11); else d.err = true; } else if (k === 'H') { if (d.n === 3 || d.n === 9) this.hold(12); else d.err = true; } else if (k === '+' || k === '-') { if (d.n === 3) d.d[d.n++] = k === '+' ? 0 : 1; else d.err = true; } else if (d.n < 3 ? +k <= 7 : d.n > 3 && d.n < 9) d.d[d.n++] = +k; else d.err = true;
   }
   /** Teclea solo, al ritmo de una persona. */
-  enter(s) { this.feed.push(...s); }
+  enter(s) { if (s[0] === 'C') this.feed.length = 0; this.feed.push(...s); }
   type(s, wait) { for (const k of s) { this.press(k); wait('CREH'.includes(k) ? 1200 : 5); } }
   /** El programa solo mira el teclado cada medio segundo: una tecla de función espera a que haya visto la anterior. */
   hold(n) { this.deda.wait = n; }
@@ -89,7 +89,7 @@ export class AGS {
       wait(1); if (lm.landed || this.ms < 11000 || m[0o340] === last) continue;
       wait(1); fall(lm.r, lm.v, (T * 1000 + 1000 - this.ms) / 1000).forEach((q, i) => q.forEach((x, k) => put([0o340, 0o360][i] + k, x / FT, i ? 13 : 23))); last = m[0o340];
     }
-    this.type('C', () => {}); this.queue = [];
+    this.press('C'); this.feedT = this.ms + 900; this.enter('367R'); this.queue = [];           // la tripulación lo deja leyendo la velocidad vertical
     this.align(lm); m[0o400] = 1 << 14; m[0o410] = 0;
     return this;
   }

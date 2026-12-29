@@ -236,8 +236,8 @@ const dead = {
   text(A) {
     const c = A.c, h = c.altitude(); if (this.t0 === null) return 'P64: todo va bien. El ordenador principal baja la nave y el AGS escucha en silencio.'; if (this.over) return '';
     if (this.tg === null) return '¡DSKY apagado! El motor sigue como estaba, pero nadie sujeta la nave. GUID CONT a AGS.'; if (this.ta === null) return 'El AGS sujeta la nave, pero no sabe aterrizar. ABORT STAGE: suelta la etapa inferior y sube.';
-    if (this.cut !== null) return 'Motor cortado. ¿Vale esta órbita? CLR, 403, READ OUT: el punto más bajo, en décimas de milla náutica.'; if (c.groundVelocity && dot(c.groundVelocity(), unit(c.r)) < 0) return 'Motor de ascenso en marcha. Primero frena la caída; después, arriba.';
-    return h < 8000 ? 'Sube derecho y luego se tumba para ganar velocidad. Para seguirlo: CLR, 367, READ OUT.' : 'Siete minutos hasta la órbita; puedes acelerar el tiempo. CLR, 500, READ OUT dice la velocidad que falta.';
+    if (this.cut !== null) return 'Motor cortado. ¿Vale esta órbita? Toca «Órbita», o CLR, 403, READ OUT: el punto más bajo, en décimas de milla náutica.'; if (c.groundVelocity && dot(c.groundVelocity(), unit(c.r)) < 0) return 'Motor de ascenso en marcha. Primero frena la caída; después, arriba.';
+    return h < 8000 ? 'Sube derecho y luego se tumba para ganar velocidad. En el DEDA, la velocidad a la que subes.' : 'Siete minutos hasta la órbita; puedes acelerar el tiempo. «Falta» dice la velocidad que queda por ganar.';
   },
   draw() {},
 };
