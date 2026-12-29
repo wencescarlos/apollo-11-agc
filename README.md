@@ -61,6 +61,8 @@ Son estimaciones la fuerza del escape de oxígeno, la caída de presión del tan
 
 Los cortes salen de las grabaciones de la NASA (dominio público) que recopila NASSP, con `tools/make-voices.py`: solo se cortan y se iguala el volumen. Su contenido se ha contrastado con reconocimiento de voz y con la transcripción del *Apollo Lunar Surface Journal*. `node test/voices.js` comprueba cuándo suena cada una.
 
+Cada cifra suena cuando la nave pasa por ella: `voices-num.js` guarda en qué segundo se pronuncia, y la grabación empieza ese tiempo antes. El rótulo da la equivalencia en metros y, debajo, el valor de la nave en ese instante. Si una frase fuera a llegar tarde, se calla.
+
 El descenso simulado va casi a la par del real: cruza 33.500 pies a los 325 s del encendido (330 en 1969) y 16.300 a los 447 s (450).
 
 ## Los demás Apolos

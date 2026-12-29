@@ -1,10 +1,11 @@
 import { VOICES } from './voices-data.js';
+import { SAID } from './voices-num.js';
 import { BANG } from '../sim/apollo.js';
 /*
  * Las voces originales de cada vuelo, en el momento equivalente del vuelo simulado. Solo suenan si lo que dicen está pasando:
  * las alarmas, cuando el ordenador las da; los avisos de combustible, cuando de verdad queda ese combustible.
  */
-const PLAN = VOICES.map((v) => { const w = v[2], k = w[0]; return { id: v[0], len: v[1], kind: k, at: k === 'e' ? w.slice(2) : +w.slice(1), flight: v[6] || 11, v }; }), FT = 3.28084;
+const PLAN = VOICES.map((v) => { const w = v[2], k = w[0]; return { id: v[0], len: v[1], kind: k, at: k === 'e' ? w.slice(2) : +w.slice(1), flight: v[6] || 11, v, o: SAID[v[0]]?.[0] || 0 }; }), FT = 3.28084;
 export class Voices {
   constructor(sound, caption) { Object.assign(this, { sound, caption, on: true, cache: {}, queue: [], said: new Set(), playing: null }); try { this.on = localStorage.getItem('voces') !== 'no'; } catch { /* sin almacenamiento */ } }
   toggle() { this.on = !this.on; try { localStorage.setItem('voces', this.on ? 'si' : 'no'); } catch { /* */ } if (!this.on) this.stop(); }
@@ -12,20 +13,24 @@ export class Voices {
   reset(craft, id) { this.stop(); this.said = new Set(); this.id = id; this.fresh = true; this.n1202 = 0; this.tig = null; this.peak = 0; this.wait = 0; this.fail = craft?.agc.erasable[this.reg]; this.lit = 0; }
   stop() { this.queue = []; clearTimeout(this.timer); try { this.playing?.src?.stop(); } catch { /* ya parado */ } this.playing = null; this.caption(null); }
   async load(id) { return (this.cache[id] ??= fetch(`audio/${id}.mp3`).then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => this.sound.ctx.decodeAudioData(b, ok, no))).catch((e) => { delete this.cache[id]; throw e; })); }
+  /** Altura y velocidad que tendrá la nave cuando se pronuncie la cifra, «o» segundos después de empezar la grabación. */
+  ahead(p) { const m = this.m; return !m ? NaN : p.kind === 'h' ? m.h + m.vd * p.o : m.v + m.a * p.o; }
   /** Pone una grabación en la cola. Las cifras que llegan tarde se callan. */
   say(id, keep) { const p = PLAN.find((x) => x.id === id); if (!p || this.said.has(id)) return; this.said.add(id); this.queue.push({ p, t: performance.now(), keep }); this.next(); }
   next() {
-    if (this.playing || !this.on || !this.sound.ready) return; let q; do q = this.queue.shift(); while (q && !q.keep && performance.now() - q.t > 5000); if (!q) return;
-    const me = (this.playing = { id: q.p.id }); this.load(q.p.id).then((buf) => { if (this.playing !== me) return; me.src = this.sound.voice(buf); this.caption(q.p.v); this.timer = setTimeout(() => { this.playing = null; this.caption(null); this.next(); }, buf.duration * 1000 + 350); }).catch(() => { if (this.playing === me) this.playing = null; });
+    if (this.playing || !this.on || !this.sound.ready) return; let q; do q = this.queue.shift(); while (q && !q.keep && (performance.now() - q.t > 5000 || this.off(q.p))); if (!q) return;
+    const me = (this.playing = { id: q.p.id }); this.load(q.p.id).then((buf) => { if (this.playing !== me) return; me.src = this.sound.voice(buf); this.caption(q.p.v, q.solo ? null : SAID[q.p.id]); this.timer = setTimeout(() => { this.playing = null; this.caption(null); this.next(); }, buf.duration * 1000 + 350); }).catch(() => { if (this.playing === me) this.playing = null; });
   }
+  /** Si la cifra ya no coincidiría con la nave, mejor callar. */
+  off(p) { return (p.kind === 'h' || p.kind === 'v') && p.o > 0 && Math.abs(this.ahead(p) - p.at) > Math.max(12, p.at * 0.06); }
   /** Escuchar una suelta, desde la lista. */
-  solo(id) { this.stop(); this.said.delete(id); this.sound.unlock(); this.say(id, true); }
+  solo(id) { this.stop(); this.said.delete(id); this.sound.unlock(); this.say(id, true); const q = this.queue.at(-1); if (q) q.solo = true; }
   /** Llamar unas diez veces por segundo. */
   update(c, d, speed) {
     const F = c.flight || 11;
     if (speed !== 1 || c.destroyed) { if (this.playing && (speed > 1 || c.destroyed)) this.stop(); this.fresh = true; if (speed !== 1) return; }
     if (c.destroyed) return; const say = (id, keep) => { if (!this.fresh) this.say(id, keep); else this.said.add(id); };
-    const upto = (kind, x, down) => { for (const p of PLAN) if (p.flight === F && p.kind === kind && !this.said.has(p.id) && (down ? x <= p.at : x >= p.at)) { const late = down ? p.at - x > 90 + p.at * 0.02 : x - p.at > 4; if (this.fresh || late) this.said.add(p.id); else this.say(p.id); } };
+    const upto = (kind, x, down) => { for (const p of PLAN) if (p.flight === F && p.kind === kind && !this.said.has(p.id) && (down ? this.ahead(p) <= p.at : x >= p.at)) { const late = down ? p.at - x > 90 + p.at * 0.02 : x - p.at > 4; if (this.fresh || late) this.said.add(p.id); else this.say(p.id); } };
     if (F !== 11) this.others(c, F, say, upto); else if (c.stage && c.scenario !== 'ascent') this.eagle(c, d, say, upto); else if (c.apollo && !c.stage) this.columbia(c, say, upto); this.fresh = false; this.next();
   }
   /** Los demás vuelos: menos grabaciones, con las mismas reglas. */
@@ -38,9 +43,11 @@ export class Voices {
     if (c.phase === 'tli' && !this.fresh && m.reign === undefined && (this.wait = (this.wait || 0) + 1) > 25) ev('tli');
   }
   eagle(c, d, say, upto) {
-    const h = c.altitude() * FT, tig = this.tig, calm = !c.staged && !c.abort && !c.fail.engine && c.fail.gravity === 1 && c.fail.power === 1 && c.fail.jet < 0 && !c.fail.radar && !c.noV57 && d.prog !== '70' && d.prog !== '71';
+    const h = c.altitude() * FT, gv = c.groundVelocity(), R = Math.hypot(...c.r), vd = gv.reduce((n, x, i) => n + x * c.r[i], 0) / R * FT, v = Math.hypot(...gv) * FT, old = this.m, dt = old ? c.t - old.t : 0;
+    this.m = { t: c.t, h, vd, v, a: dt > 0 && dt < 2 ? old.a + ((v - old.v) / dt - old.a) * Math.min(1, dt) : old?.a || 0 };
+    const tig = this.tig, calm = !c.staged && !c.abort && !c.fail.engine && c.fail.gravity === 1 && c.fail.power === 1 && c.fail.jet < 0 && !c.fail.radar && !c.noV57 && d.prog !== '70' && d.prog !== '71';
     if (c.thrust > 1000 && this.tig == null && !c.landed) this.tig = c.t; if (!calm) { this.queue = []; if (c.staged || c.abort) return; }
-    if (calm && !c.landed) { const t = this.tig != null ? c.t - this.tig : null; if (d.prog === '63' && t !== null) upto('t', t); if (c.r && c.thrust > 0) upto('h', h, true); }
+    if (calm && !c.landed) { const t = this.tig != null ? c.t - this.tig : null; if (d.prog === '63' && t !== null) upto('t', t); if (c.r && c.thrust > 0) { upto('h', h, true); if (d.prog === '63' && t > 60) upto('v', this.m.v, true); } }
     if (calm && c.radar.good && !this.said.has('radar') && d.prog === '63') { say('radar', true); say('luzalt', true); say('deltah', true); }
     if (calm && d.prog === '64' && !this.said.has('p64')) say('p64');
     if (calm && d.prog === '63' && tig != null && c.t - tig > 330 && this.peak > 40000 && c.thrust < 32000 && !this.said.has('gases')) say('gases', true); this.peak = Math.max((this.peak || 0) * 0.999, c.thrust);

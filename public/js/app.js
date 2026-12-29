@@ -34,9 +34,24 @@ const sound = new Sound();
 // Rótulo de quien habla: la frase original y su traducción, por partes si la conversación es larga
 // En frases cortas, si la traducción tiene las mismas: así el rótulo no tapa la nave
 const short = ([a, b]) => { const cut = (s) => s.split(/(?<=[.?!…]) +/), A = cut(a), B = cut(b); if (A.length !== B.length) return [[a, b]]; const out = []; A.forEach((x, i) => { const l = out.at(-1); if (l && l[0].length + x.length < 58 && l[1].length + B[i].length < 64) { l[0] += ' ' + x; l[1] += ' ' + B[i]; } else out.push([x, B[i]]); }); return out; };
-let capT = []; const caption = (v) => {
-  capT.forEach(clearTimeout); capT = []; const b = $('#vox'); if (!v) { b.hidden = true; return; } const en = v[4].split(' — '), es = v[5].split(' — '), pair = en.length === es.length, parts = (pair ? en.map((x, i) => [x, es[i]]) : [[v[4], v[5]]]).flatMap(short), tot = parts.reduce((n, x) => n + x[0].length + 8, 0); let at = 0;
-  parts.forEach((x, i) => { const show = () => { b.replaceChildren(el('small', {}, v[3]), el('strong', { lang: 'en' }, x[0]), el('span', {}, x[1])); b.hidden = false; }; if (i) capT.push(setTimeout(show, at)); else show(); at += (x[0].length + 8) / tot * v[1] * 1000; });
+let capT = []; const caption = (v, said) => {
+  capT.forEach(clearTimeout); capT = []; app.saying = v && said && app.craft?.stage ? { what: said[1], till: performance.now() + said[0] * 1000, e: el('em') } : null; compare(); const b = $('#vox'); if (!v) { b.hidden = true; return; } const en = v[4].split(' — '), es = v[5].split(' — '), pair = en.length === es.length, parts = (pair ? en.map((x, i) => [x, es[i]]) : [[v[4], v[5]]]).flatMap(short), tot = parts.reduce((n, x) => n + x[0].length + 8, 0); let at = 0;
+  parts.forEach((x, i) => { const show = () => { b.replaceChildren(el('small', {}, v[3]), el('strong', { lang: 'en' }, x[0]), el('span', {}, x[1]), ...(app.saying ? [app.saying.e] : [])); b.hidden = false; }; if (i) capT.push(setTimeout(show, at)); else show(); at += (x[0].length + 8) / tot * v[1] * 1000; });
+};
+/** Debajo del rótulo, lo mismo en tu nave: se mueve hasta que dicen la cifra, y ahí se queda. */
+const big = (v, d = 0) => (Math.abs(v) < 0.5 / 10 ** d ? 0 : v).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' });
+function compare() {
+  const s = app.saying, c = app.craft; if (!s || !c?.stage || (s.done && s.e.textContent)) return; if (performance.now() >= s.till) s.done = true;
+  const f = flightData(c), n = app.nasa, sp = (x, d) => (n ? big(x * FT, x * FT < 10 ? 1 : 0) + ' pies/s' : big(x, d) + ' m/s'), alone = s.what === 'a';
+  s.e.textContent = 'Tu nave: ' + [...s.what].map((k) => (k === 'a' ? (alone ? `${big(f.alt)} m, ${big(f.alt * FT)} pies` : n ? big(f.alt * FT) + ' pies' : big(f.alt) + ' m') : k === 'b' ? (f.vv > 0.05 ? 'sube a ' : 'baja a ') + sp(Math.abs(f.vv), 1) : k === 'd' ? 'avanza a ' + sp(f.vh, 1) : k === 'q' ? `queda el ${big(c.mass.descProp / 82.48, 1)} % del combustible` : `${big(Math.hypot(f.vh, f.vv))} m/s, ${big(Math.hypot(f.vh, f.vv) * FT)} pies/s`)).join(', ');
+}
+const FT = 3.28084; try { app.nasa = localStorage.getItem('unidades') === 'nasa'; } catch { /* */ }
+/** Los datos en las unidades de la NASA de 1969, para compararlos con las voces y con el DSKY. */
+app.units = (on) => { app.nasa = on ?? !app.nasa; try { localStorage.setItem('unidades', app.nasa ? 'nasa' : 'metro'); } catch { /* */ } wake(); if (app.craft) status(app.dsky.read()); };
+const U = { m: [FT, 'pies'], 'm/s': [FT, 'pies/s'], km: [0.539957, 'millas n.'], kg: [2.204623, 'libras'], t: [2204.623, 'libras'] };
+const unit1969 = (r) => {
+  if (!app.nasa) return r; if (r[0] === 'Altitud' && app.craft.stage) return [r[0], big(Math.max(0, app.craft.altitude()) * FT) + ' pies', r[2], r[3]];
+  const m = /^(-?[\d.]+(?:,(\d+))?) (m\/s|km|m|kg|t)$/.exec(r[1]); if (!m) return r; const [k, u] = U[m[3]]; return [r[0], big(+m[1].replace(/\./g, '').replace(',', '.') * k, m[3] === 't' ? 0 : m[2]?.length || 0) + ' ' + u, r[2], r[3]];
 };
 const voices = new Voices(sound, caption); voices.bingo = () => banner('Bingo: quedan 20 segundos para posarse o abortar.', true);
 /** Luz y tono de la alarma maestra, hasta que alguien la pulsa. */
@@ -298,7 +313,7 @@ function status(d) {
       if (h < 60) { if (f.vh > 1.22) rows[1][3] = 1; if (f.vv < -3.05) rows[2][3] = 1; }
     }
     if (view.drive) { const q = view.drive, T = goals.dest, k = q.to(T[0], T[1]), H0 = q.to(0, 0), m = (x) => (x < 1000 ? num(x) + ' m' : num(x / 1000, 1) + ' km'); rows.splice(0, 9, ['Velocidad', num(Math.abs(q.v) * 3.6, 1) + ' km/h'], ['Destino', m(k.d) + ' ' + '↑↗→↘↓↙←↖'[Math.round(((k.a + 2 * Math.PI) % (2 * Math.PI)) / (Math.PI / 4)) % 8]], ['A la nave', m(H0.d)], ['Cuesta', num(q.pitch * 57.3) + '°'], ['Recorrido', num(q.odo / 1000, 2) + ' km', 1], ['Batería', num(q.bat, 1) + ' %', 1], ['Más rápido', num(q.top * 3.6, 1) + ' km/h', 1]); app.rows = rows; } else
-    app.rows = [...rows, ...extras(craft, f, d)];
+    app.rows = [...rows, ...extras(craft, f, d)].map(unit1969); compare();
     $('#read').innerHTML = app.rows.filter(hojas.pinned).map(([a, b, , bad]) => `<span>${a}</span><b${bad ? ' class="bad"' : ''}>${b}</b>`).join('');
     if (frame % 30 === 0 && (!craft.landed || !app.trail.length)) app.trail.push([craft.t, f.alt, f.vh]);
   }

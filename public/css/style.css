@@ -300,3 +300,4 @@ dialog{max-height:calc(94dvh - env(safe-area-inset-top) - env(safe-area-inset-bo
 .phone.lesson .vox{display:none}
 .phone.land[data-sheet=mandos] .banner{left:13.5rem;max-width:42%}
 #upd{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);background:#e9ece8;color:#1c201f;min-height:48px;padding:.4rem 1rem;z-index:6;white-space:nowrap}
+.vox em{display:block;font-style:normal;color:#8dff7a;font-variant-numeric:tabular-nums}.uni{grid-column:1/-1;min-height:46px}

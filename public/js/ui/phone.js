@@ -41,11 +41,11 @@ export function phone({ app, $, el, showTab }) {
 
   // ---- Menú rápido de datos: cada casilla se toca para fijarla sobre la imagen de la nave
   let pins = {}; try { pins = JSON.parse(store('datos') || '{}') || {}; } catch { /* vacío */ }
-  const pinned = (r) => pins[r[0]] ?? !r[2]; const cells = {}; let sig = '';
+  const pinned = (r) => pins[r[0]] ?? !r[2]; const cells = {}, uni = el('button', { class: 'btn uni', onclick: () => { app.units(); tiles(); } }); let sig = '';
   const toggle = (r) => { pins[r[0]] = !pinned(r); store('datos', JSON.stringify(pins)); tiles(); };
   function tiles() {
     const rows = app.rows || [], s = rows.map((r) => r[0]).join();
-    if (s !== sig) { sig = s; quick.replaceChildren(...rows.map((r) => { const b = el('b'), e = el('button', { class: 'dato', onclick: () => toggle(r) }, el('span', {}, r[0]), b); cells[r[0]] = { e, b }; return e; })); }
+    if (s !== sig) { sig = s; quick.replaceChildren(...rows.map((r) => { const b = el('b'), e = el('button', { class: 'dato', onclick: () => toggle(r) }, el('span', {}, r[0]), b); cells[r[0]] = { e, b }; return e; }), uni); } uni.textContent = app.nasa ? 'Ver en metros y kilos' : 'Ver en pies y libras, como hablaban ellos';
     for (const r of rows) { const { e, b } = cells[r[0]]; if (b.textContent !== r[1]) b.textContent = r[1]; e.setAttribute('aria-pressed', pinned(r)); }
   }
 
