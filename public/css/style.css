@@ -176,3 +176,11 @@ dialog::backdrop{background:#101413cc}
 .prog{list-style:none;margin:0;padding:0}.prog li{display:grid;grid-template-columns:2.6rem 1fr auto;gap:.6rem;align-items:center;padding:.55rem 0;border-bottom:1px solid var(--panel-hi);line-height:1.3}.prog li:last-child{border:0}
 .prog b{font-weight:600;font-variant-numeric:tabular-nums;font-size:1.08rem;align-self:start}.prog strong{font-weight:500;display:block}.prog small{display:block;color:var(--ink-2);font-size:.92rem;margin-top:.1rem}.prog li.on b{color:var(--el)}
 #eye{pointer-events:none}.hand .go{min-height:3.2rem}
+
+/* Como app en la pantalla de inicio: nada queda bajo la barra de estado ni bajo el indicador inferior */
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top);background:var(--panel);z-index:5}
+header{padding:calc(env(safe-area-inset-top) + .6rem) 1rem .6rem}
+nav{top:env(safe-area-inset-top)}
+body{padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+dialog{max-height:calc(94dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+@media(display-mode:standalone){html{overscroll-behavior:none}body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,.paper,.prose{-webkit-user-select:text;user-select:text}.install{display:none}}

@@ -7,7 +7,8 @@
   "license": "GPL-2.0-or-later",
   "scripts": {
     "dev": "python3 -m http.server 8080 -d public",
-    "test": "node test/missions.js && node test/voyage.js && node test/programs.js",
+    "test": "python3 tools/make-sw.py --comprobar && node test/missions.js && node test/voyage.js && node test/programs.js",
+    "sw": "python3 tools/make-sw.py",
     "deploy": "npx wrangler deploy"
   }
 }

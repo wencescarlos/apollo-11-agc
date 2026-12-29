@@ -213,6 +213,8 @@ export function guidePanel(root) {
   d.innerHTML = `
 <h2>Qué estás viendo</h2>
 <p>Un emulador del Apollo Guidance Computer que ejecuta, sin cambiar un bit, los programas que volaron en julio de 1969: Luminary 099 en el módulo lunar y Comanche 055 en el de mando. La nave es un modelo físico: el ordenador lee sus sensores simulados y mueve sus motores. Nada del aterrizaje está grabado.</p>
+<div class="install"><h2>Llevarlo en el iPhone como una app</h2>
+<p>Abre esta página en Safari, toca Compartir y elige «Añadir a pantalla de inicio». Se abrirá a pantalla completa y funcionará sin conexión.</p></div>
 <h2>Cómo hablar con el DSKY</h2>
 <p>Se teclea un verbo y un nombre: <kbd>VERB</kbd> <kbd>1</kbd> <kbd>6</kbd> <kbd>NOUN</kbd> <kbd>3</kbd> <kbd>6</kbd> <kbd>ENTR</kbd> significa «vigila el reloj». Los tres registros no llevan coma decimal ni unidades: la tripulación las sabía de memoria. Aquí las tienes debajo de la pantalla.</p>
 <p>Si VERB y NOUN parpadean, el ordenador espera respuesta: <kbd>PRO</kbd> para aceptar, <kbd>ENTR</kbd> para repetir o confirmar, <kbd>V34 ENTR</kbd> para terminar. <kbd>KEY REL</kbd> le devuelve la pantalla y <kbd>RSET</kbd> apaga las luces de error. En un teclado físico valen V, N, E, P, R, K, C, los números y los signos.</p>

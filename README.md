@@ -85,8 +85,13 @@ Son archivos estáticos, sin compilación. La única biblioteca, three.js, va in
 ```sh
 npm run dev      # http://localhost:8080
 npm test         # vuela todas las misiones y comprueba el resultado
+npm run sw       # tras cambiar cualquier archivo de public/: actualiza la copia sin conexión
 npm run deploy   # publica en Cloudflare
 ```
+
+## Como app en el iPhone
+
+En Safari: Compartir, «Añadir a pantalla de inicio». Se abre a pantalla completa, funciona sin conexión y vuelve a la última misión. El icono, los arranques y la portada salen de `tools/make-images.py`.
 
 ## Cómo se ha verificado
 

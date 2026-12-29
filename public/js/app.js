@@ -160,7 +160,7 @@ export async function start(id) {
     clearTimeout(app.nextT); if (SCENARIOS[id].manual) { app.auto = false; $('#auto').checked = false; } else if (!app.keepManual) { app.auto = true; $('#auto').checked = true; }
     $('#mission').textContent = SCENARIOS[id].title; $('#banner').hidden = true;
     $('.crewrow').hidden = !app.crew; $('#cam').hidden = !!craft.bench || id === 'csm'; view.mode = 'auto'; $('#cam').textContent = 'Vista: automática'; view.az = id === 'launch' || SCENARIOS[id].file === 'launch' ? 0.4 : 1.02; view.el = SCENARIOS[id].file === 'dock' ? 1.18 : 0.2; view.touched = false;
-    history.replaceState(null, '', '#' + id);
+    history.replaceState(null, '', '#' + id); try { localStorage.setItem('mision', id); } catch { /* sin almacenamiento */ }
     for (const k in live) { live[k].reset?.(); }
     if (SCENARIOS[id].run) app.crew.try(SCENARIOS[id].run); showTab(app.tab); setSpeed(1);
   } catch (e) { $('#mission').textContent = e.message; $('#step').textContent = 'No se ha podido cargar la misión. Comprueba la conexión y elige una misión otra vez.'; }
@@ -328,6 +328,11 @@ function apolloResult(c, T, sp) {
 }
 setInterval(() => { app.prof = new Map(); app.samples = 0; }, 6000);
 requestAnimationFrame((t) => { last = t; tick(t); });
-start(SCENARIOS[location.hash.slice(1)] ? location.hash.slice(1) : 'launch');
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// Como app, vuelve a la última misión: iOS cierra las apps en segundo plano y la página empieza de cero
+const asApp = navigator.standalone || matchMedia('(display-mode: standalone)').matches, saved = () => { try { return asApp && localStorage.getItem('mision'); } catch { return null; } };
+start([location.hash.slice(1), saved()].find((k) => SCENARIOS[k]) || 'launch');
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+// La pantalla no se apaga mientras corre la simulación
+let lock = null; const awake = async () => { const want = app.speed > 0 && !document.hidden; if (want && !lock) { lock = 'pide'; try { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } catch { lock = null; } } else if (!want && lock?.release) lock.release(); };
+if (navigator.wakeLock) { setInterval(awake, 5000); document.addEventListener('visibilitychange', awake); }
 window.__app = app; app.press = press; app.type = type; app.start = start; app.setSpeed = setSpeed; app.view = view; app.back = back; app.sound = sound;

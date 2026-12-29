@@ -1,0 +1,23 @@
+{
+  "id": "/",
+  "name": "Apollo 11: simulador del ordenador de a bordo",
+  "short_name": "Apollo 11",
+  "description": "Pilota la misión con el software original de 1969.",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#4d5453",
+  "theme_color": "#4d5453",
+  "categories": ["education", "games"],
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Despegue del Saturn V", "url": "/#launch" },
+    { "name": "Aterriza tú en la Luna", "url": "/#final" },
+    { "name": "Alinear con las estrellas", "url": "/#stars" }
+  ]
+}
