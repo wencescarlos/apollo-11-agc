@@ -2,6 +2,9 @@ import { KEYS } from '../agc/dsky.js';
 import { Crew } from './crew.js';
 import { RAD, add, mulS, dot, cross, unit, mv, tmv, len } from './math.js';
 import { altitude } from './earth.js';
+import { stateVector, send } from './uplink.js';
+import { guide, PROGRAM } from './programs.js';
+import { angles, starDir, visible, horizonDir } from './optics.js';
 
 // Cartilla para llevar el Saturn a mano: velocidad inercial, cabeceo sobre el horizonte, altitud en km y velocidad vertical
 const CARD = [[2610, 23, 63, 850], [2820, 23.4, 92, 630], [3076, 33.2, 114, 484], [3374, 30.5, 132, 371], [3725, 27.7, 145, 277], [4135, 24.7, 154, 202], [4613, 21.5, 161, 152], [5176, 18.4, 167, 131], [5770, 14, 172, 136], [6394, 9.8, 178, 133], [6750, 8.5, 181, 136], [6988, 6.9, 185, 88], [7215, 4.1, 188, 47], [7457, 1.6, 189.4, 17], [7717, 0, 189.7, -2], [7800, 0, 189.6, -3]];
@@ -14,6 +17,7 @@ export class FlightCrew extends Crew {
     const { lm: c, done } = this, d = this.look(), vn = d.verbRaw + d.nounRaw, f = d.flashing, act = (id, text, keys, extra) => ({ id, text, keys, ...extra });
     if (c.destroyed || c.abortT != null) return null;
     if (d.oprErr) return act('rset', 'OPR ERR. Pulsa RSET.', 'R');
+    if (this.run) return this.nextProgram(d, act);
     const lv = c.lv;
     if ((c.phase === 'launch' || c.phase === 'tli') && lv) {
       if (lv.lvfail && !lv.cmcGuid) return act('lvguid', 'Luz LV GUID: la plataforma del Saturn ha fallado. Interruptor LV GUIDANCE a CMC: ahora gobierna el ordenador de la nave.', null, { do: 'lvguid', fast: true });
@@ -53,6 +57,32 @@ export class FlightCrew extends Crew {
     if (vn === '0618' || c.probe().ang > 25) return act('turn', 'El ordenador da la vuelta a la nave: 180 grados.', null, {});
     return act('fly', this.hint(), null, { fly: true });
   }
+  /** Prueba un programa del catálogo: lo abre, contesta a lo que pide y, si hace falta, pasa antes por el que lo precede. */
+  try(n) { const pre = PROGRAM[n]?.[6]; this.run = { list: pre ? [pre, n] : [n], done: {}, open: false }; this.queue = []; this.lm.pickStar = null; }
+  nextProgram(d, act) {
+    const R = this.run, n = R.list[0], c = this.lm, p = PROGRAM[n], t = c.t;
+    if (n === '27') return this.nextRadio(d, act, R, t);
+    if (!R.open && d.prog === n) R.open = t;
+    if (!R.open) return { ...act('open' + n, `V37 E ${n} E. ${p[1]}.`, 'V37E' + n + 'E'), step: () => { R.open = t; } };
+    if (t < R.open + 5) return null;
+    if (R.marking && t < R.marking) return null;
+    if (d.nounRaw === '92' && d.verbRaw === '06' && !d.flashing) { R.n92 ??= t; return t - R.n92 > 14 ? { ...act('opt', 'El ordenador ya apunta el sextante. Pásalo a manual para centrar la estrella.', null, { do: 'optman' }), step: () => { R.n92 = undefined; } } : act('n92', 'N92: el ordenador mueve el sextante hacia la estrella.', null); }
+    const g = guide(d, R.done, c); if (!g) return null; g.slow = true;
+    g.step = () => { if (g.mark) R.done[g.mark] = true; if (g.star) c.pickStar = null, R.star = g.star; if (g.end && !g.keys) this.endProgram(); };
+    if (g.end) { if (R.list.length > 1) return { ...act('next' + R.list[1], `Terminado. Ahora P${R.list[1]}.`, 'R'), step: () => { R.list.shift(); R.open = false; } }; this.over = t; if (!g.keys) return { ...g, over: true }; g.step = () => this.endProgram(); }
+    if (g.do === 'mark') { const code = d.prog === '51' || d.prog === '53'; if (code) { const v = visible(c), one = R.first && v.find((x) => x.n === R.first), far = one ? v.filter((x) => x.n !== one.n).sort((a, b) => sep(c, b, one) - sep(c, a, one))[0] : v[0]; if (far) c.pickStar = [far.n, far.name]; } g.text = `V51: centra ${c.pickStar ? c.pickStar[1] : 'la estrella'} en el sextante y pulsa MARK.`; }
+    if (d.verbRaw === '50' && d.r1.trim().slice(-2) === '16') g.step = () => { R.first ??= c.pickStar?.[0]; c.optics.set('cmc'); };
+    return g;
+  }
+  /** P27: Houston manda el vector de estado por radio, una tecla cada décima de segundo. */
+  nextRadio(d, act, R, t) {
+    if (!R.radio) { if (d.prog !== '00') return act('p00', 'V37 E 00 E: el ordenador solo acepta órdenes de tierra en reposo.', 'V37E00E'); return { ...act('radio', 'Houston, recibido. El conmutador UP TLM, en ACCEPT.', null, { do: 'radio' }), step: () => { R.radio = [...stateVector(this.lm)]; R.n = R.radio.length; } }; }
+    if (R.radio.length) return act('radio2', `Houston teclea por radio: ${R.n - R.radio.length} de ${R.n} teclas. Es la posición, la velocidad y la hora, en octal.`, null);
+    R.end ??= t; if (t > R.end + 8) this.endProgram(); return act('radio3', 'V33 desde tierra: datos aceptados. El ordenador ya usa la posición corregida.', null);
+  }
+  /** Marca con la óptica donde esté, si el programa la ha pedido. */
+  sight() { const c = this.lm, v = this.dsky.read().verbRaw; if (v !== '51' && v !== '59') return; c.optics.set('man'); c.optics.mark(); if (this.run) this.run.marking = c.t + 3; }
+  endProgram() { this.run = null; }
   /** Regreso de urgencia: P37 calcula la vuelta sin ayuda de tierra y P40 la ejecuta. */
   nextReturn(d, vn, f, act) {
     const { lm: c, done } = this;
@@ -100,7 +130,7 @@ export class FlightCrew extends Crew {
     return ['0509'].includes(vn) ? act('0509', 'Alarma de programa. RSET.', 'R') : null;
   }
   tick(dt) {
-    const c = this.lm, a = super.tick(dt);
+    const c = this.lm, a = super.tick(dt), q = this.run?.radio; if (q?.length && (this.beat = (this.beat || 0) + dt) > 0.12) { this.beat = 0; send(c.agc, q[0]); this.run.radio = q.slice(1); }
     if (c.destroyed || c.docked) return a;
     const n = this.queue.length ? null : this.next();
     if (n?.steer) this.steer(); else if (this.steering) { this.steering = false; c.setRHC(0, 0, 0); }
@@ -122,7 +152,11 @@ export class FlightCrew extends Crew {
     const p = s(e[1], last[0]), y = s(e[2], last[1]); if (p !== last[0] || y !== last[1]) c.setRHC(p, y, 0);
   }
   perform(a) {
-    const c = this.lm; if (a.mark) this.done[a.mark] = true;
+    const c = this.lm; a.step?.(); if (a.mark) this.done[a.mark] = true;
+    if (a.do === 'radio') return;
+    if (a.do === 'optman') { c.optics.set('man'); this.run.marking = c.t + 2; return; }
+    if (a.do === 'mark0') { c.optics.set('man'); c.optics.aim(c.optics.shaft, 0); c.optics.mark(); this.run.marking = c.t + 3; return; }
+    if (a.do === 'mark') { const n = c.pickStar?.[0] || this.run?.star; if (n) { c.optics.set('man'); const st = starDir(c, n), o = angles(st); if (this.dsky.read().prog === '23') o[1] = Math.acos(dot(st, horizonDir(c, n))) / RAD; c.optics.aim(...o); c.optics.mark(); if (this.run) this.run.marking = c.t + 3; } return; }
     if (a.do === 'sep') { c.separate(); this.done[a.id] = true; return; }
     if (a.do === 'abort') { c.abortLaunch(); this.done[a.id] = true; return; }
     if (a.do === 'smsep') { c.separateSM(); this.done[a.id] = true; return; }
@@ -132,6 +166,7 @@ export class FlightCrew extends Crew {
     super.perform(a);
   }
 }
+const sep = (c, a, b) => Math.acos(dot(starDir(c, a.n), starDir(c, b.n)));
 /** Error de apuntado, en grados y ejes de la nave, respecto a la cartilla de vuelo manual. */
 export function steerError(c) {
   const V = len(c.v), u = unit(c.r), i = Math.max(1, CARD.findIndex((r) => r[0] > V) < 0 ? CARD.length - 1 : CARD.findIndex((r) => r[0] > V)), a = CARD[i - 1], b = CARD[i], f = Math.max(0, Math.min(1, (V - a[0]) / (b[0] - a[0]))), at = (k) => a[k] + f * (b[k] - a[k]);

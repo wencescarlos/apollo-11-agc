@@ -1,3 +1,4 @@
+import { CATALOG } from '../sim/programs.js';
 // Fuente: ASSEMBLY_AND_OPERATION_INFORMATION.agc de Luminary 099 y Comanche 055.
 // Cada entrada: [código, descripción, teclas opcionales]. 'L' o 'C' al final: solo módulo lunar o de mando.
 export const VERBS = [
@@ -49,14 +50,12 @@ export const PROGRAMS = {
     ['35', 'Encuentro: corrección a medio curso'], ['40', 'Encendido con motor de descenso'], ['41', 'Maniobra con propulsores RCS'], ['42', 'Encendido con motor de ascenso'], ['47', 'Vigilancia de empuje'],
     ['51', 'Determinación de la orientación'], ['52', 'Realineación de la plataforma'], ['57', 'Alineación en la superficie'], ['63', 'Descenso: frenado'], ['64', 'Descenso: aproximación'], ['65', 'Descenso: vertical automático'],
     ['66', 'Descenso: vertical con mando manual (ROD)'], ['67', 'Descenso: gases manuales'], ['68', 'Confirmación de alunizaje', 'V37E68E'], ['70', 'Aborto con motor de descenso'], ['71', 'Aborto con motor de ascenso']],
-  C: [['00', 'Ordenador en espera', 'V37E00E'], ['01', 'Inicialización antes del lanzamiento'], ['02', 'Alineación por girocompás'], ['06', 'Apagado controlado del ordenador'], ['11', 'Vigilancia del ascenso a la órbita terrestre'],
-    ['20', 'Navegación de encuentro'], ['21', 'Trayectoria sobre la superficie', 'V37E21E'], ['22', 'Navegación orbital con marcas'], ['23', 'Navegación translunar con estrellas'], ['30', 'Delta-V externo'], ['37', 'Regreso a la Tierra'],
-    ['40', 'Encendido del motor principal SPS'], ['41', 'Maniobra con propulsores RCS'], ['47', 'Vigilancia de empuje'], ['51', 'Determinación de la orientación'], ['52', 'Realineación de la plataforma'],
-    ['61', 'Reentrada: preparación'], ['62', 'Reentrada: separación del módulo de servicio'], ['63', 'Reentrada: inicialización'], ['64', 'Reentrada: tras 0,05 g'], ['65', 'Reentrada: control ascendente'], ['66', 'Reentrada: balística'], ['67', 'Reentrada: fase final']],
+  C: CATALOG.flatMap(([, l]) => l).map(([n, t, , , , , ]) => [n, t]).sort((a, b) => a[0] - b[0]),
 };
 export const ALARMS = {
   '0210': 'La plataforma inercial no está funcionando', '0211': 'Error en la alineación gruesa', '0220': 'Plataforma sin alinear: falta REFSMMAT', '0401': 'La actitud pedida bloquearía los cardanes',
   '0402': 'FINDCDUW no controla la actitud', '0404': 'No hay dos estrellas disponibles en ninguna posición del telescopio', '0405': 'No hay dos estrellas disponibles', '0113': 'Interrupción de marca sin ninguna entrada activa',
+  '0124': 'P17: no hay transferencia con una órbita segura', '0600': 'CSI: la primera iteración no da solución', '0601': 'CSI: la órbita pasaría demasiado cerca del suelo', '0602': 'CDH: la órbita pasaría demasiado cerca del suelo', '0603': 'Muy poco tiempo entre CSI y CDH', '0604': 'Muy poco tiempo entre CDH y TPI', '0605': 'La solución no converge', '0606': 'La maniobra necesita demasiada velocidad', '0611': 'No hay transferencia con ese ángulo de elevación', '0612': 'P37 no sirve cerca de la Luna', '1521': 'P01 no se puede abrir en vuelo',
   '0511': 'El radar de aterrizaje no está en la posición 2 o se está moviendo', '0520': 'Interrupción de radar inesperada', '0521': 'No se pudo leer el radar', '0522': 'El radar de aterrizaje cambió de posición',
   '0523': 'La antena no alcanzó la posición 2', '0430': 'Desbordamiento al integrar la órbita', '0607': 'Sin solución de tiempo y ángulo', '1102': 'Error en la autocomprobación', '1103': 'Rama CCS no usada ejecutada',
   '1104': 'Rutina de espera ocupada', '1105': 'Telemetría descendente demasiado rápida', '1106': 'Telemetría ascendente demasiado rápida', '1107': 'Tabla de fases dañada: se fuerza un arranque limpio',

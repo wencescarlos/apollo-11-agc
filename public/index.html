@@ -22,6 +22,7 @@
     <div class="viewbox">
       <canvas id="gl" aria-hidden="true"></canvas>
       <canvas id="view" aria-label="Vista de la nave. Arrastra para girar la cámara"></canvas>
+      <canvas id="eye" aria-label="Telescopio y sextante" hidden></canvas>
       <div id="read" class="read"></div>
       <button id="snd" class="btn small"></button>
       <button id="cam" class="btn small">Vista: automática</button>
@@ -37,6 +38,7 @@
     <div id="hand" class="hand" hidden></div>
     <div id="hand2" class="hand two" hidden></div>
     <div id="hand3" class="hand one" hidden></div>
+    <div id="hand5" class="hand sat" hidden></div>
     <div id="hand4" class="hand sat" hidden></div>
     <div class="crew">
       <p id="step"></p>
@@ -60,6 +62,7 @@
     <nav id="tabs" role="tablist" aria-label="Paneles">
       <button role="tab" data-t="flight" aria-selected="true">Vuelo</button>
       <button role="tab" data-t="saturn" aria-selected="false">Saturn V</button>
+      <button role="tab" data-t="prog" aria-selected="false">Programas</button>
       <button role="tab" data-t="what" aria-selected="false">¿Y si…?</button>
       <button role="tab" data-t="cmds" aria-selected="false">Comandos</button>
       <button role="tab" data-t="code" aria-selected="false">Código</button>
@@ -69,6 +72,7 @@
     </nav>
     <div class="panel" id="p-flight" role="tabpanel"></div>
     <div class="panel" id="p-saturn" role="tabpanel" hidden></div>
+    <div class="panel" id="p-prog" role="tabpanel" hidden></div>
     <div class="panel" id="p-what" role="tabpanel" hidden></div>
     <div class="panel" id="p-cmds" role="tabpanel" hidden></div>
     <div class="panel" id="p-code" role="tabpanel" hidden></div>

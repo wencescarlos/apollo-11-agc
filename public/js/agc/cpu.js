@@ -380,8 +380,9 @@ export class AGC {
           | this.burst(0o10000, REG.CDUZCMD, 0o176, 2);
       }
     }
-    if (e[REG.OPTX] && (c14 & 0o2000)) { this.emit(0o172, e[REG.OPTX]); e[REG.OPTX] = 0; }
-    if (e[REG.OPTY] && (c14 & 0o4000)) { this.emit(0o171, e[REG.OPTY]); e[REG.OPTY] = 0; }
+    // (en el módulo de mando los contadores 35 y 36 son la lectura del sextante: no se tocan)
+    if (!this.onOptics && e[REG.OPTX] && (c14 & 0o2000)) { this.emit(0o172, e[REG.OPTX]); e[REG.OPTX] = 0; }
+    if (!this.onOptics && e[REG.OPTY] && (c14 & 0o4000)) { this.emit(0o171, e[REG.OPTY]); e[REG.OPTY] = 0; }
     // Mandos de la tobera del SPS (TVCYAW y TVCPITCH): contadores 53 y 54, que yaAGC no saca
     if (this.onOptics && (c14 & 0o6000)) {
       if ((c14 & 0o2000) && e[0o53]) { this.onOptics(0, e[0o53]); e[0o53] = 0; }

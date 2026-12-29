@@ -76,7 +76,7 @@ export class Crew {
     }
     const a = this.next();
     if (!a || (!a.keys && !a.do)) { this.seen = a ? a.id : null; return null; }
-    if (this.seen !== a.id) { this.seen = a.id; this.think = a.fast ? 1 : a.alarm ? 2 : 3; }
+    if (this.seen !== a.id) { this.seen = a.id; this.think = a.fast ? 1 : a.alarm ? 2 : a.slow ? 5 : 3; }
     this.think -= dt;
     if (this.think > 0) return null;
     this.think = 5;

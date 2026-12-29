@@ -1,5 +1,7 @@
 import { MCT_PER_SECOND, REG } from '../agc/cpu.js';
 import { IMU } from './imu.js';
+import { Optics } from './optics.js';
+import { refsmmat } from './uplink.js';
 import { MU_MOON } from './lm.js';
 import { add, sub, mulS, dot, cross, len, unit, mv, tmv, rotateBasis, orthonormalize } from './math.js';
 
@@ -27,10 +29,12 @@ export class CommandModule {
     this.imu = new IMU(agc, { pipa: init.pipa ?? 0.0585, bias: init.pipaBias, scale: init.pipaScale });
     this.fired = 0;
     this.jetMask = 0; this.jetSince = 0; this.jetOn = new Float64Array(16); this.jetLevel = new Float64Array(16);
-    this.rhc = [0, 0, 0];
+    this.rhc = [0, 0, 0]; this.optics = new Optics(agc); agc.onOptics = (axis, v) => this.optics.drive(axis, v);
     agc.onChannel = (c, v) => this.channel(c, v);
     agc.onRadar = () => 0;
   }
+  /** Ejes de referencia de las estrellas en los de la simulación: los de la plataforma cuando se creó el escenario. */
+  get ref() { return (this.refT ??= refsmmat(this.agc)); }
   channel(ch, v) {
     if (ch === 5 || ch === 6) {
       this.flush();
@@ -57,7 +61,7 @@ export class CommandModule {
   altitude() { return this.bench ? 0 : len(this.r) - this.moonRadius; }
   groundVelocity() { return this.v; }
   step(dt) {
-    this.flush();
+    this.flush(); this.optics.tick(dt);
     const a = this.agc;
     if (this.bench) this.accel = mulS(this.gravity || [9.80665, 0, 0], 1);
     else {
@@ -94,14 +98,14 @@ export class CommandModule {
   }
   save() {
     const o = { kind: 'csm', agc: this.agc.save(), imu: { platform: this.imu.platform, rem: this.imu.rem, angles: this.imu.angles, bias: this.imu.bias, scale: this.imu.scale, pipa: this.imu.pipa } };
-    for (const k of ['scenario', 'bench', 't', 'r', 'v', 'body', 'w', 'moonRadius', 'rcs', 'dry', 'mode', 'jetMask', 'jetSince', 'frac']) o[k] = this[k];
+    for (const k of ['scenario', 'bench', 't', 'r', 'v', 'body', 'w', 'moonRadius', 'rcs', 'dry', 'mode', 'jetMask', 'jetSince', 'frac', 'refT', 'optMode']) o[k] = this[k]; o.optMode = this.optics.mode;
     return JSON.parse(JSON.stringify(o));
   }
   static restore(agc, s) {
     s = JSON.parse(JSON.stringify(s));
     const c = new CommandModule(agc, { ...s, pipaBias: s.imu.bias, pipaScale: s.imu.scale, pipa: s.imu.pipa });
     const { agc: cpu, imu, kind, ...rest } = s;
-    Object.assign(c, rest); Object.assign(c.imu, imu); agc.load(cpu);
+    Object.assign(c, rest); Object.assign(c.imu, imu); agc.load(cpu); c.optics.mode = s.optMode || 'zero'; if (!s.bench) c.ref;
     return c;
   }
 }

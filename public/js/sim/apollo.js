@@ -26,7 +26,7 @@ export class Apollo extends CommandModule {
     Object.assign(this, { apollo: true, met: init.met ?? 0, marks: {}, news: [], fail: { sps: false, leak: false, jet: -1, gravity: 1 }, engines: 0, out: 0, thrust: 0, throttle: 0, gimbal: [0, 0], gcmd: [0, 0], trim: [0, 0], thc: [0, 0, 0],
       gload: 0, peakG: 0, maxQ: 0, heat: 0, target: null, chute: null, splash: null, les: 0, inter: 0, s1: 0, s2: 0, s4: 0, lm: 0, sps: 18508, smrcs: 600, cmrcs: 111, aim: null, ...init });
     for (const k of KEEP) if (init[k] !== undefined) this[k] = init[k];
-    agc.onOptics = (axis, v) => { if (this.agc.io[0o12] & 2) this.gcmd[axis] += (v & 0o40000 ? -(v ^ 0o77777) : v) * 85.41 / 3600 * RAD; };
+    agc.onOptics = (axis, v) => { if (!(this.agc.io[0o12] & 0o200)) this.optics.drive(axis, v); else if (this.agc.io[0o12] & 2) this.gcmd[axis] += (v & 0o40000 ? -(v ^ 0o77777) : v) * 85.41 / 3600 * RAD; };
     this.moonRadius = init.moonRadius || 1737400;
   }
   get earth() { return this.phase !== 'burn' && this.phase !== 'redock'; }
@@ -75,7 +75,7 @@ export class Apollo extends CommandModule {
       const n = this.lv.needle; if (ch >= 0o174 && ch <= 0o176 && (this.agc.io[0o12] & 0o40) && !(this.agc.io[0o12] & 0o10)) { const d = (v & 0o777) * (v & 0o40000 ? -1 : 1), i = ch - 0o174; n[i] = clamp(n[i] + NS[i] * d, 384); } else if (ch === 0o12 && !(v & 0o40)) n.fill(0);
     } if (ch === 0o11) { const on = !!(v & 0o10000); this.spsOn = on; } }
   step(dt) {
-    this.met += dt;
+    this.met += dt; this.optics.tick(dt);
     if (this.at?.length && this.met > this.at[0][0]) { const [, f] = this.at.shift(); this[f](); if (f === 'powerGlitch') this.news.push(['¡Rayo! El ordenador se rearranca', true]); }
     if (this.destroyed) { this.t += dt; return; }
     if (this.proUntil && this.t > this.proUntil) { this.agc.pro(false); this.proUntil = 0; }
@@ -225,7 +225,7 @@ export class Apollo extends CommandModule {
   attachSaturn(image, saved) { this.lv = new SaturnV(this, image, saved); return this; }
   static restore(agc, s, image) {
     s = JSON.parse(JSON.stringify(s)); const { agc: cpu, imu, kind, lvs, ...rest } = s;
-    const c = new Apollo(agc, { ...rest, pipaBias: imu.bias, pipaScale: imu.scale, pipa: imu.pipa }); Object.assign(c, rest); c.fail = { ...{ sps: false, leak: false, jet: -1, gravity: 1 }, ...(rest.fail || {}) }; c.news = []; Object.assign(c.imu, imu); agc.load(cpu); if (s.lvs && image) c.attachSaturn(image, s.lvs); return c;
+    const c = new Apollo(agc, { ...rest, pipaBias: imu.bias, pipaScale: imu.scale, pipa: imu.pipa }); Object.assign(c, rest); c.fail = { ...{ sps: false, leak: false, jet: -1, gravity: 1 }, ...(rest.fail || {}) }; c.news = []; Object.assign(c.imu, imu); agc.load(cpu); c.optics.mode = s.optMode || 'zero'; if (s.lvs && image) c.attachSaturn(image, s.lvs); return c;
   }
 }
 

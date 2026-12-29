@@ -7,7 +7,7 @@ import { CommandModule } from '../public/js/sim/csm.js';
 import { AGC } from '../public/js/agc/cpu.js';
 import { Dsky, KEYS } from '../public/js/agc/dsky.js';
 import { FlightCrew } from '../public/js/sim/flightcrew.js';
-import { fromGimbals, unit, dot, sub, mulS, add, mv, cross, len } from '../public/js/sim/math.js';
+import { fromGimbals, unit, dot, sub, mulS, add, mv, cross, len, rotateBasis } from '../public/js/sim/math.js';
 import { platformAt } from '../public/js/sim/saturn.js';
 import { stateVector, send } from '../public/js/sim/uplink.js';
 import { loadAGC, root } from './lib.js';
@@ -47,7 +47,10 @@ for (const [n, id, tig, o] of [['06', 'loi', 273450.9, { lem: LM_MASS }], ['13',
 { // Regreso de urgencia: P37, P40, la caída hasta la Tierra y una corrección de la navegación por radio (P27)
   const c = Apollo.restore(new AGC(readFileSync(root + 'public/roms/comanche055.bin')), JSON.parse(readFileSync(root + 'public/data/dock.json'))), w = new FlightCrew(c, new Dsky(c.agc)); c.phase = c.scenario = 'rte';
   while (!(c.ended && c.met > c.ended + 45)) { c.advance(0.1); w.tick(0.1); } console.log('encendido', c.marks.sps, c.marks.spsoff, 'pantalla', w.dsky.read().prog);
+  { // a tres horas de la Tierra, en caída libre: la plataforma se ha desviado medio grado
+    while (c.met < c.ended + 10800) c.advance(1); const k = Apollo.restore(new AGC(readFileSync(root + 'public/roms/comanche055.bin')), c.save()); k.agc.key(KEYS.R); k.optics.set('zero'); k.advance(25); k.optics.set('cmc'); k.advance(2);
+    k.imu.platform = rotateBasis(k.imu.platform, [0.0052, -0.0071, 0.0044]); Object.assign(k, { phase: 'coast', scenario: 'coast', ended: undefined, marks: {}, news: [], target: null }); write('stars', k); }
   const h = () => len(c.r) - 6378137; while (!(h() < 2.6e6 && dot(c.v, c.r) < 0)) c.advance(1);
-  for (const k of stateVector(c, sym)) { send(c.agc, k); c.advance(0.12); } c.advance(20);
+  for (const k of stateVector(c)) { send(c.agc, k); c.advance(0.12); } c.advance(20);
   const e = c.agc.erasable; c.aim = ['LAT(SPL)', 'LNG(SPL)'].map((k) => (one(e[sym[k]]) / 16384 + one(e[sym[k] + 1]) / 268435456) * 360); while (h() > 1.55e6) c.advance(1);
   Object.assign(c, { homing: true, ended: undefined, marks: {}, news: [], spsOn: false, peakG: 0, dropped: [] }); console.log('objetivo', c.aim); write('rteentry', c); }

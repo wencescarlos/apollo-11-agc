@@ -15,16 +15,43 @@ Nueve capítulos encadenados, todos con el programa original en marcha: despegue
 
 | Prueba | Resultado del simulador | Vuelo real |
 |---|---|---|
-| Órbita terrestre | 187 × 185 km, corte a los 710 s | 186 × 183 km, 699 s |
-| La misma órbita según el ordenador, solo con sus acelerómetros | 191 × 183 km | |
-| Inyección translunar | 338 s hasta 10.830 m/s | 347 s, 10.834 m/s |
+| Órbita terrestre | 185 × 183 km, corte a los 712 s | 186 × 183 km, 699 s |
+| Inyección translunar | 337 s hasta 10.828 m/s | 347 s, 10.834 m/s |
 | Frenado lunar con P40 | 316 × 108 km | 314 × 111 km |
 | Reentrada con P63 a P67 | 7,3 g de pico, a 6 km del objetivo | 6,6 g, a 3 km |
 | Dos rayos durante la subida | El ordenador se rearranca dos veces y sigue en P11 | |
 
-El guiado del Saturn V lo hacía otro ordenador, el LVDC: aquí es un modelo propio. La primera etapa sigue el polinomio de cabeceo que Comanche 055 lleva en su memoria.
-
 Se comprueba con `node test/voyage.js`.
+
+## El ordenador del Saturn V
+
+El LVDC de IBM guiaba el cohete y daba todas las órdenes a las etapas. **El programa que voló en AS-506 no se conserva**, que se sepa. Aquí corre la reconstrucción de NASSP, hecha a partir de los documentos de ecuaciones de IBM, traducida a JavaScript con `tools/port-lvdc.py` y cargada con los datos y la secuencia de órdenes de AS-506:
+
+- guiado iterativo (IGM), guiado orbital y prueba de reencendido, que decide sola cuándo salir hacia la Luna
+- bases de tiempo 0 a 7, más la 4A (segunda etapa soltada antes de tiempo) y la 6C (inyección cancelada)
+- selector de órdenes, con 431 entradas, y órdenes por radio desde Houston
+- piloto analógico (FCC) y detección de emergencias (EDS)
+
+Situaciones previstas que nunca se dieron, comprobadas en las pruebas:
+
+| Situación | Resultado |
+|---|---|
+| La plataforma del Saturn falla a los 90 s | La rutina original SATURN TAKEOVER de Comanche 055 gobierna el cohete, y con V46 y la palanca llega a 204 × 182 km |
+| Dos motores menos en la segunda etapa, minuto 7:10 | Base de tiempo 4A: órbita de 185 × 185 km solo con la tercera etapa |
+| Dos motores menos en la primera etapa | El EDS aborta solo |
+| TLI INHIBIT a un minuto del encendido | Secuencia 6C, vuelta a la órbita y segunda oportunidad 1 h 29 min después |
+
+## Los programas del ordenador de mando
+
+La pestaña «Programas» reúne los que acepta V37 en Comanche 055, y la tripulación los abre y contesta a sus pantallas. `node test/programs.js` los recorre.
+
+| Prueba | Resultado |
+|---|---|
+| Regreso de urgencia: P37, P40, P61 a P67 | Amerizaje a 10 km del punto que calculó P37, trece horas antes |
+| P52, con dos marcas de estrella | Corrige una desviación de 0,6° hasta 0,01° |
+| P51 | Recupera la orientación desde cero, con 0,01° de error |
+| P23, estrella y horizonte | Corrección de una milla náutica |
+| P27 | Vector de estado por radio, por la interrupción UPRUPT |
 
 ## Qué incluye
 
@@ -33,7 +60,8 @@ Se comprueba con `node test/voyage.js`.
 | CPU | Todas las instrucciones, interrupciones, contadores, alarmas de hardware y rearranque (GOJAM) |
 | DSKY | Pantalla, luces y teclado completos, con explicación en español de cada dato |
 | Módulo lunar | Plataforma inercial, acelerómetros, motores de descenso y ascenso, 16 propulsores RCS, radar de aterrizaje |
-| Módulo de mando | Órbita lunar, plataforma y propulsores bajo el autopiloto digital |
+| Módulo de mando | Plataforma, propulsores, motor principal, sextante y telescopio |
+| Saturn V | Tres etapas, LVDC, piloto analógico y detección de emergencias |
 | Situaciones hipotéticas | Averías, abortos P70 y P71, gravedad, potencia, fugas y cortes de corriente en pleno vuelo |
 | Retroceder | Un punto de retorno cada 10 segundos de vuelo |
 | Gráficos | Escena 3D con cráteres calculados en la tarjeta gráfica, sombras, polvo, choques y separación de etapas |
@@ -44,9 +72,9 @@ Se comprueba con `node test/voyage.js`.
 
 ## Misiones
 
-Cada una tiene enlace directo: `#pdi`, `#alarm`, `#p64`, `#launch`, `#tli`, `#dock`, `#loi`, `#redock`, `#tei`, `#entry`, `#final`, `#early`, `#ascent`, `#csm`, `#benchlm`, `#benchcm`.
+Cada una tiene enlace directo: `#pdi`, `#alarm`, `#p64`, `#launch`, `#tli`, `#dock`, `#loi`, `#redock`, `#tei`, `#entry`, `#final`, `#early`, `#ascent`, `#csm`, `#stars`, `#benchlm`, `#benchcm`.
 
-Situaciones que nunca ocurrieron: `#xlaunch`, `#xsecond`, `#xlightning`, `#xsps`, `#xlift`, `#xchute`, `#xengine`, `#xfuel`, `#xradar`, `#xreset`, `#xjet`, `#xgravity`.
+Situaciones que nunca ocurrieron: `#xguid`, `#xstage`, `#xinhibit`, `#tli2`, `#rte`, `#rteentry`, `#xlaunch`, `#xsecond`, `#xlightning`, `#xsps`, `#xlift`, `#xchute`, `#xengine`, `#xfuel`, `#xradar`, `#xreset`, `#xjet`, `#xgravity`.
 
 Con «Tripulación automática» activada, el simulador teclea los procedimientos. Desactívala para hacerlos tú: te irá diciendo el paso siguiente.
 
@@ -94,7 +122,9 @@ El robo se aplica desde el encendido del motor, no antes.
 - Los daños de un choque son una estimación sencilla: a partir de 7 m/s de caída, 5 de lado o 35° la nave se destruye.
 - El motor empuja sin desalineación y el combustible no chapotea.
 - El radar de encuentro solo existe como fuente de la avería.
-- El *Columbia* no tiene óptica ni motor principal.
+- La retícula de la ventanilla (P53 y P54), las marcas del terreno (P22) y el radar VHF (P20) no están.
+- Entre la Tierra y la Luna solo cuenta la gravedad de la Tierra; en el regreso de urgencia, Houston corrige la posición con P27 antes de la reentrada.
+- El programa del LVDC es una reconstrucción, no el original.
 - No está el sistema de aborto AGS.
 
 ## Estructura
@@ -113,7 +143,7 @@ test/             Pruebas de misión y comparación con yaAGC
 
 - Software de vuelo: MIT Instrumentation Laboratory para la NASA, 1969. Dominio público.
 - Transcripción, ensamblador y emulador de referencia: [Virtual AGC](https://www.ibiblio.org/apollo/), de Ronald Burkey y colaboradores. `cpu.js` sigue el comportamiento de `agc_engine.c` (GPL-2.0-or-later).
-- Memoria borrable inicial, orientación de la nave y modelo del radar de aterrizaje: [NASSP](https://github.com/orbiternassp/NASSP) (GPL-2.0-or-later).
+- Ecuaciones del LVDC, datos de AS-506, memoria borrable inicial, orientación de la nave y modelo del radar de aterrizaje: [NASSP](https://github.com/orbiternassp/NASSP) (GPL-2.0-or-later).
 - Costas: [Natural Earth](https://www.naturalearthdata.com), dominio público.
 - Aerodinámica del módulo de mando: libro de datos del CSM, a través de NASSP.
 - Gráficos 3D: [three.js](https://threejs.org) (MIT).

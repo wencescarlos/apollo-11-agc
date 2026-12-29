@@ -10,7 +10,9 @@ import { len, dot, unit, sub, mulS } from './sim/math.js';
 import { NOUNS, PROGRAM_NAMES, ALARMS } from './ui/reference.js';
 import { whatPanel } from './ui/whatif.js';
 import { saturnPanel } from './ui/saturn.js';
-import { flightPanel, commandsPanel, codePanel, cpuPanel, telemetryPanel, guidePanel, makeStick, makeThc, rod } from './ui/panels.js';
+import { programsPanel } from './ui/programs.js';
+import { drawTelescope } from './ui/telescope.js';
+import { flightPanel, commandsPanel, codePanel, cpuPanel, telemetryPanel, guidePanel, makeStick, makeThc, makeEye, rod } from './ui/panels.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const el = (tag, attrs = {}, ...kids) => {
@@ -77,7 +79,7 @@ addEventListener('keydown', (e) => {
 });
 
 // ---- Paneles ---------------------------------------------------------------------------------
-const panels = { flight: flightPanel, saturn: saturnPanel, what: whatPanel, cmds: commandsPanel, code: codePanel, cpu: cpuPanel, tm: telemetryPanel, guide: guidePanel };
+const panels = { flight: flightPanel, saturn: saturnPanel, prog: programsPanel, what: whatPanel, cmds: commandsPanel, code: codePanel, cpu: cpuPanel, tm: telemetryPanel, guide: guidePanel };
 const live = {}; app.tab = 'flight';
 function showTab(t) {
   app.tab = t;
@@ -103,6 +105,7 @@ $('#hand').append(makeStick(false), el('div', { class: 'rods' }, el('button', { 
 $('#hand2').append(el('div', {}, makeThc(), el('small', {}, 'Mover')), el('div', { class: 'rods' }, el('button', { class: 'btn', ...hold([1, 0, 0]) }, 'Avanzar'), el('button', { class: 'btn', ...hold([-1, 0, 0]) }, 'Frenar')), el('div', {}, makeStick(true), el('small', {}, 'Girar')));
 $('#hand3').append(el('button', { class: 'btn ab', onclick: () => { const c = app.craft; if (c.abortT == null && c.phase === 'launch' && c.met > -30) c.abortLaunch(); } }, 'ABORTAR'));
 function hold(v) { const on = (e) => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); app.craft.setTHC?.(...v); }, off = () => app.craft.setTHC?.(0, 0, 0); return { onpointerdown: on, onpointerup: off, onpointercancel: off, onkeydown: (e) => { if (e.key === ' ' || e.key === 'Enter') app.craft.setTHC?.(...v); }, onkeyup: off }; }
+$('#hand5').append(makeEye(), el('div', { class: 'rods' }, el('button', { class: 'btn go', onclick: () => { app.crew?.sight(); } }, 'MARK'), el('small', {}, 'Lleva la estrella al centro de la cruz del sextante y márcala.')));
 $('#hand4').append(makeStick(true), el('div', { class: 'rods' }, el('small', {}, 'La palanca gira el Saturn a medio grado por segundo.'), el('button', { class: 'btn', onclick: () => { app.craft.lv?.manualCutoff(); } }, 'Cortar el motor')));
 let suggested = null;
 $('#do').onclick = () => { if (!suggested || !app.crew) return; if (!app.speed) setSpeed(1); app.crew.perform(suggested); suggested = null; };
@@ -119,7 +122,7 @@ $('#pick').onclick = () => $('#missions').showModal();
 /** Conecta una nave (nueva o recuperada) con el DSKY, la telemetría y el perfilador. */
 function attach(craft) {
   const { sym, map } = app;
-  Object.assign(app, { craft, dsky: new Dsky(craft.agc), crew: craft.stage ? new Crew(craft, null) : craft.apollo ? new FlightCrew(craft, null) : null, samples: 0, prof: new Map(), lastAct: null });
+  Object.assign(app, { craft, dsky: new Dsky(craft.agc), crew: craft.stage ? new Crew(craft, null) : craft.bench ? null : new FlightCrew(craft, null), samples: 0, prof: new Map(), lastAct: null });
   if (app.crew) app.crew.dsky = app.dsky;
   craft.onTelemetry = (c, v) => app.tm.push(c, v);
   const lab = app.labels, own = app.own, self = map.modules.indexOf('AGC_BLOCK_TWO_SELF_CHECK');
@@ -136,7 +139,7 @@ function attach(craft) {
 const points = [];
 function keepPoint() {
   const c = app.craft; if (!app.crew || c.landed || (c.apollo && (c.docked || c.destroyed)) || (points.length && c.t - points.at(-1).t < 10)) return;
-  const { done, n68, n68T, alarmT } = app.crew; points.push({ t: c.t, snap: c.save(), crew: { done: { ...done }, n68, n68T, alarmT }, said: { ...app.said } }); if (points.length > 90) points.shift();
+  const { done, n68, n68T, alarmT, run } = app.crew; points.push({ t: c.t, snap: c.save(), crew: { done: { ...done }, n68, n68T, alarmT, run: run && JSON.parse(JSON.stringify(run)) }, said: { ...app.said } }); if (points.length > 90) points.shift();
 }
 export async function back(seconds = 30) {
   if (!points.length || !app.crew) return;
@@ -159,7 +162,7 @@ export async function start(id) {
     $('.crewrow').hidden = !app.crew; $('#cam').hidden = !!craft.bench || id === 'csm'; view.mode = 'auto'; $('#cam').textContent = 'Vista: automática'; view.az = id === 'launch' || SCENARIOS[id].file === 'launch' ? 0.4 : 1.02; view.el = SCENARIOS[id].file === 'dock' ? 1.18 : 0.2; view.touched = false;
     history.replaceState(null, '', '#' + id);
     for (const k in live) { live[k].reset?.(); }
-    showTab(app.tab); setSpeed(1);
+    if (SCENARIOS[id].run) app.crew.try(SCENARIOS[id].run); showTab(app.tab); setSpeed(1);
   } catch (e) { $('#mission').textContent = e.message; $('#step').textContent = 'No se ha podido cargar la misión. Comprueba la conexión y elige una misión otra vez.'; }
 }
 
@@ -190,9 +193,15 @@ function tick(now) {
   // a 60 imágenes por segundo si el dispositivo puede; si no, menos resolución y la mitad de imágenes
   slow += ((gap > 24 ? 1 : 0) - slow) * 0.02;
   if (view.pr > 1 && slow > 0.6 && app.speed < 16) { view.pr = Math.max(1, view.pr - 0.5); slow = 0; }
-  if (slow < 0.5 || frame % 2 === 0 || app.speed === 0) { view.draw(craft); craft.fired = 0; }
+  if (slow < 0.5 || frame % 2 === 0 || app.speed === 0) { view.draw(craft); craft.fired = 0; scope(craft); }
   if (frame % 6 === 0) { status(d); events(d); }
   if (frame % (app.tab === 'flight' ? 3 : 12) === 0) live[app.tab]?.update?.();
+}
+/** El ocular tapa la escena mientras la tripulación usa la óptica. */
+const SIGHT = ['51', '52', '23'], sighting = () => { const c = app.craft; if (!app.crew?.run || !c.optics || c.destroyed) return false; const p = app.dsky.read(); return SIGHT.includes(p.prog) && (c.optics.mode !== 'zero') && (['92', '87'].includes(p.nounRaw) || ['51', '59'].includes(p.verbRaw) || (p.verbRaw === '50' && p.r1.trim().slice(-2) === '16')); };
+function scope(c) {
+  const cv = $('#eye'), on = sighting() && view.mode === 'auto'; cv.hidden = !on; $('#read').hidden = on; if (!on) return; const d = Math.min(2, devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight; if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+  const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); c.stars = { target: c.pickStar?.[0] || app.crew.run.star }; drawTelescope(g, w, h, c);
 }
 const OFF = { prog: '  ', verb: '  ', noun: '  ', r1: '      ', r2: '      ', r3: '      ' }; // sin corriente
 function drawDsky() {
@@ -219,7 +228,7 @@ function status(d) {
     $('#read').innerHTML = rows.map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
     if (frame % 30 === 0 && (!craft.landed || !app.trail.length)) app.trail.push([craft.t, f.alt, f.vh]);
   }
-  $('#hand4').hidden = !(!app.auto && craft.lv?.cmcGuid && craft.stack !== 'CM' && !craft.ended && crew?.done.v46); $('#hand2').hidden = app.auto || !craft.apollo || !(craft.phase === 'dock' || craft.phase === 'redock') || craft.stack !== 'CSM' || craft.docked || craft.destroyed; $('#hand3').hidden = !(craft.apollo && craft.phase === 'launch' && craft.abortT == null && !craft.ended && !craft.destroyed);
+  $('#hand5').hidden = app.auto || !sighting(); $('#hand4').hidden = !(!app.auto && craft.lv?.cmcGuid && craft.stack !== 'CM' && !craft.ended && crew?.done.v46); $('#hand2').hidden = app.auto || !craft.apollo || !(craft.phase === 'dock' || craft.phase === 'redock') || craft.stack !== 'CSM' || craft.docked || craft.destroyed; $('#hand3').hidden = !(craft.apollo && craft.phase === 'launch' && craft.abortT == null && !craft.ended && !craft.destroyed);
   $('#hand').hidden = app.auto || !craft.stage || craft.scenario !== 'descent' || craft.landed || craft.staged || !['64', '65', '66', '67'].includes(d.prog);
   const noun = NOUNS.find((n) => n[0] === d.nounRaw && (!n[3] || n[3] === L));
   const pn = PROGRAM_NAMES(rom)[d.prog];
@@ -231,16 +240,19 @@ function status(d) {
   let t = '', act = null;
   if (crew) {
     act = crew.queue.length || queue.length ? null : crew.next();
-    if (app.auto) t = app.lastAct && craft.t - app.lastAct.t < 9 ? app.lastAct.text : act ? act.text : idle(d, craft);
+    if (act && !act.keys && !act.do) t = act.text; else if (app.auto) t = app.lastAct && craft.t - app.lastAct.t < 9 ? app.lastAct.text : act ? act.text : idle(d, craft);
     else t = act ? act.text : idle(d, craft);
   } else t = craft.bench ? 'Banco de pruebas. Prueba V35 ENTR para encender todas las lámparas, o V16 N36 ENTR para ver el reloj.' : 'Collins espera en órbita. Prueba V37 E 00 E y después V16 N20 ENTR, o mueve la nave con la palanca.';
   if (t !== stepText) { $('#step').textContent = t; stepText = t; }
   suggested = act; const b = $('#do'); b.hidden = app.auto || !act || (!act.keys && !act.do);
-  if (!b.hidden) { const k = act.keys ? 'Teclear ' + pretty(act.keys) : { stageabort: 'ABORT STAGE', auto: 'Poner AUTO', arm: 'Armar motor', stop: 'Apagar motor', sep: 'Separar la nave', smsep: 'Soltar el módulo de servicio', lvguid: 'LV GUIDANCE a CMC', cut: 'Cortar el motor', stage2: 'Soltar la segunda etapa', abort: 'ABORTAR', stage: 'Separar etapa' }[act.do]; if (b.textContent !== k) b.textContent = k; }
+  if (!b.hidden) { const k = act.keys ? 'Teclear ' + pretty(act.keys) : { stageabort: 'ABORT STAGE', auto: 'Poner AUTO', arm: 'Armar motor', stop: 'Apagar motor', sep: 'Separar la nave', smsep: 'Soltar el módulo de servicio', optman: 'Óptica en manual', mark: 'Centrar y marcar', radio: 'Aceptar las órdenes', mark0: 'Calibrar y marcar', lvguid: 'LV GUIDANCE a CMC', cut: 'Cortar el motor', stage2: 'Soltar la segunda etapa', abort: 'ABORTAR', stage: 'Separar etapa' }[act.do]; if (b.textContent !== k) b.textContent = k; }
 }
 export const pretty = (s) => s.replace(/[A-Z]\d*/g, (w) => ({ E: ' ENTR ', P: 'PRO ', R: 'RSET ', K: 'KEY REL ', C: 'CLR ' }[w[0]] ?? w[0]) + w.slice(1) + ' ').replace(/\s+/g, ' ').trim();
 function idle(d, c) {
   if (c.destroyed) return 'Señal perdida. Retrocede 30 segundos y prueba otra cosa.';
+  if (app.crew?.run) return d.prog === '20' ? 'P20: la nave apunta al Eagle y sigue su órbita. Espera marcas o distancias por radio.' : d.comp || !d.flashing ? 'El ordenador está calculando. Algunas cuentas le llevan más de un minuto.' : '';
+  if (c.phase === 'coast') return 'En caída libre. Elige un programa en la pestaña Programas.';
+  if (!c.apollo && !c.stage) return 'Collins espera en órbita. Elige un programa en la pestaña Programas, o mueve la nave con la palanca.';
   if (c.apollo) return apolloIdle(d, c);
   if (c.staged && c.abort) return c.orbit ? 'El Eagle ha vuelto a la órbita. Collins puede ir a buscarlo.' : 'P71: el programa de aborto lleva la etapa de ascenso de vuelta a la órbita.';
   if (d.prog === '70') return 'P70: aborto con el motor de descenso a pleno gas. Si se agota, ABORT STAGE.';

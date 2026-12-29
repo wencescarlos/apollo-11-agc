@@ -35,6 +35,8 @@ export const SCENARIOS = {
     text: 'Un solo motor, sin repuesto, durante dos minutos y medio. P40 os saca de la órbita lunar.' },
   entry: { ...C, file: 'entry', title: 'Reentrada en la Tierra', when: '3 min antes de tocar la atmósfera',
     text: 'P63 a P67 gobiernan la cápsula a 39.000 km/h, girándola para llegar al punto exacto del Pacífico.' },
+  stars: { ...C, file: 'stars', title: 'Alinear con las estrellas', when: 'En caída libre, a tres horas de la Tierra', run: '52',
+    text: 'La plataforma se ha desviado medio grado. Dos marcas de estrella con el sextante y P52 la devuelve a su sitio.' },
   csm: { rom: 'comanche055', file: 'csm', craft: 'Columbia', title: 'Columbia en órbita lunar', when: 'Collins, solo a bordo',
     text: 'Ordenador del módulo de mando, con Comanche 055, durante el descenso del Eagle.' },
   xlaunch: { ...C, file: 'launch', at: [[75, 'engineOut'], [77, 'engineOut']], title: 'Dos motores menos al despegar', when: 'A los 75 segundos de vuelo',
@@ -106,7 +108,7 @@ export function build(id, rope, snap, image) {
   return craft;
 }
 /** Reconstruye la nave a partir de una instantánea propia (retroceder en el tiempo). */
-export async function rewind(id, snap) { return (snap.kind === 'apollo' ? Apollo : LunarModule).restore(new AGC(new Uint8Array(await get(`roms/${SCENARIOS[id].rom}.bin`, 'bin'))), snap, snap.lvs && await get('data/as506.json')); }
+export async function rewind(id, snap) { return (snap.kind === 'apollo' ? Apollo : snap.kind === 'csm' ? CommandModule : LunarModule).restore(new AGC(new Uint8Array(await get(`roms/${SCENARIOS[id].rom}.bin`, 'bin'))), snap, snap.lvs && await get('data/as506.json')); }
 export async function load(id) {
   const s = SCENARIOS[id];
   const [rope, snap] = await Promise.all([get(`roms/${s.rom}.bin`, 'bin'), s.file ? get(`data/${s.file}.json`) : null]);

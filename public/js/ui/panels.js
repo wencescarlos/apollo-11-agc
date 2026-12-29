@@ -34,6 +34,13 @@ export function makeThc() {
   s.onpointerdown = (e) => { s.setPointerCapture(e.pointerId); mv(e); }; s.onpointermove = (e) => { if (s.hasPointerCapture(e.pointerId)) mv(e); }; s.onpointerup = s.onpointercancel = () => set(0, 0);
   const A = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }; s.onkeydown = (e) => { if (A[e.key]) { e.preventDefault(); set(...A[e.key]); } }; s.onkeyup = () => set(0, 0); return s;
 }
+/** Palanca de la óptica: mueve el ocular, despacio cerca del centro. */
+export function makeEye() {
+  const s = el('div', { class: 'stick', role: 'application', 'aria-label': 'Palanca de la óptica: usa las flechas', tabindex: 0 }), set = (x, y) => { s.style.setProperty('--x', x * 30 + '%'); s.style.setProperty('--y', y * 30 + '%'); const q = (v) => v * Math.abs(v) * 1.2, o = app.craft.optics; if (o) o.rate = [q(x), -q(y)]; };
+  const mv = (e) => { const r = s.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } set(x, y); };
+  s.onpointerdown = (e) => { s.setPointerCapture(e.pointerId); mv(e); }; s.onpointermove = (e) => { if (s.hasPointerCapture(e.pointerId)) mv(e); }; s.onpointerup = s.onpointercancel = () => set(0, 0);
+  const A = { ArrowUp: [0, -0.25], ArrowDown: [0, 0.25], ArrowLeft: [-0.25, 0], ArrowRight: [0.25, 0] }; s.onkeydown = (e) => { if (A[e.key]) { e.preventDefault(); set(...A[e.key]); } }; s.onkeyup = () => set(0, 0); return s;
+}
 export const rod = (d) => { const c = app.craft; if (c.landed || c.staged) return; if (c.mode === 'auto') c.setMode('hold'); c.rod(d); };
 
 // ---- Vuelo -----------------------------------------------------------------------------------
@@ -211,6 +218,9 @@ export function guidePanel(root) {
 <p>Si VERB y NOUN parpadean, el ordenador espera respuesta: <kbd>PRO</kbd> para aceptar, <kbd>ENTR</kbd> para repetir o confirmar, <kbd>V34 ENTR</kbd> para terminar. <kbd>KEY REL</kbd> le devuelve la pantalla y <kbd>RSET</kbd> apaga las luces de error. En un teclado físico valen V, N, E, P, R, K, C, los números y los signos.</p>
 <h2>El descenso, paso a paso</h2>
 <p>P63 frena la nave desde 15 km y 1.700 m/s. El radar de aterrizaje corrige la altitud cuando tecleas V57 ENTR; sin ese paso, el ordenador cree estar unos 700 metros más abajo. A 2.300 metros entra P64, la nave se endereza y el ángulo LPD señala el lugar. P65 baja en vertical. Para volar como Armstrong, pulsa «Tomar el control (P66)» cerca del suelo.</p>
+<h2>Los otros dos ordenadores</h2>
+<p>La pestaña «Saturn V» sigue al LVDC, el ordenador de IBM que guiaba el cohete: su secuencia de órdenes, su guiado y las órdenes que Houston podía mandarle. «Programas» reúne todo lo que el ordenador del Columbia sabía hacer, también lo que nadie llegó a pedirle. Pulsa «Ver» y la tripulación lo abre y explica cada pantalla.</p>
+<p>En los programas de estrellas puedes apagar la tripulación automática, mover el sextante con la palanca y pulsar MARK tú.</p>
 <h2>Volar a mano</h2>
 <p>En P66, inclina la nave con la palanca para moverte de lado y vuelve a enderezarla para dejar de acelerar: en la Luna nada te frena. «Bajar más» y «Frenar» cambian la velocidad de caída un pie por segundo cada vez. El tren aguanta 3 m/s de caída y 1,2 de lado. Por encima de 7, la nave no sobrevive.</p>
 <p>Frena primero el movimiento lateral y baja después: tienes combustible para unos dos minutos y medio.</p>
@@ -224,9 +234,9 @@ export function guidePanel(root) {
   const e = el('div', { class: 'prose' });
   e.innerHTML = `<p class="note">Las marcadas con * necesitan EXTEND delante.</p>
 <h2>Qué está simplificado</h2>
-<p>La Luna es una esfera sin relieve ni achatamiento. El motor empuja sin desalineación y el combustible no chapotea. El radar de encuentro solo existe como fuente de la avería. Los daños de un choque son una estimación sencilla, no un cálculo estructural. El Columbia tiene órbita, plataforma y propulsores, pero no óptica ni motor principal.</p>
+<p>La Luna es una esfera sin relieve ni achatamiento. El programa del Saturn que voló en 1969 no se conserva: el que corre aquí es una reconstrucción. En el viaje de vuelta solo cuenta la gravedad de la Tierra. El motor del Eagle empuja sin desalineación y el combustible no chapotea. El radar de encuentro solo existe como fuente de la avería. Los daños de un choque son una estimación sencilla, no un cálculo estructural. El Columbia tiene órbita, plataforma y propulsores, pero no óptica.</p>
 <h2>Créditos</h2>
-<p>Software de vuelo del MIT Instrumentation Laboratory, cuyo equipo de programación dirigía Margaret Hamilton, transcrito y ensamblado por <a href="https://www.ibiblio.org/apollo/" rel="noopener">Virtual AGC</a>. La memoria borrable inicial y la orientación de la nave proceden de los escenarios de <a href="https://github.com/orbiternassp/NASSP" rel="noopener">NASSP</a>. Gráficos 3D con <a href="https://threejs.org" rel="noopener">three.js</a>. El simulador se publica con licencia GPL.</p>`;
+<p>Software de vuelo del MIT Instrumentation Laboratory, cuyo equipo de programación dirigía Margaret Hamilton, transcrito y ensamblado por <a href="https://www.ibiblio.org/apollo/" rel="noopener">Virtual AGC</a>. La memoria borrable inicial y la orientación de la nave proceden de los escenarios de <a href="https://github.com/orbiternassp/NASSP" rel="noopener">NASSP</a>, igual que la reconstrucción de las ecuaciones del LVDC y los datos de AS-506. Gráficos 3D con <a href="https://threejs.org" rel="noopener">three.js</a>. El simulador se publica con licencia GPL.</p>`;
   root.append(d, el('div', { class: 'scroll' }, t), e);
   return {};
 }
