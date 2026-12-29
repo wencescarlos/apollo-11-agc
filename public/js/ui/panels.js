@@ -21,7 +21,7 @@ export function makeStick(csm, out) {
   };
   const mv = (e) => { const r = stick.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } set(x, y); };
   stick.onpointerdown = (e) => { stick.setPointerCapture(e.pointerId); mv(e); }; stick.onpointermove = (e) => { if (stick.hasPointerCapture(e.pointerId)) mv(e); };
-  stick.onpointerup = stick.onpointercancel = () => set(0, 0);
+  stick.onpointerup = stick.onpointercancel = stick.onlostpointercapture = () => set(0, 0);
   const arrows = { ArrowUp: [0, -0.7], ArrowDown: [0, 0.7], ArrowLeft: [-0.7, 0], ArrowRight: [0.7, 0] };
   stick.onkeydown = (e) => { if (arrows[e.key]) { e.preventDefault(); set(...arrows[e.key]); } }; stick.onkeyup = () => set(0, 0);
   return stick;
