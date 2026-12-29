@@ -100,7 +100,7 @@ En P64, los toques de palanca entran por el canal 31 y los atienden las rutinas 
 
 ## Maniobras a mano
 
-`public/js/sim/stunts.js` y `public/js/ui/acts.js`. Enlaces `#m1` a `#m8`.
+`public/js/sim/stunts.js` y `public/js/ui/acts.js`. Enlaces `#m1` a `#m9`.
 
 | Maniobra | Qué se simula | En la prueba automática |
 |---|---|---|
@@ -211,8 +211,16 @@ Recibe pulsos de sus propios giróscopos y acelerómetros, escucha la telemetrí
 
 Para repetir la comparación, compila `test/reference-ags.c` con `yaAGS` y usa `test/compare-ags.js`.
 
+## El EMS y el SCS
+
+`public/js/sim/ems.js` modela el monitor de reentrada del módulo de mando: arranque a 0,05 g, prueba del pasillo a los diez segundos, integrador de velocidad y contador de millas, con las constantes de NASSP. Es un aparato, no un ordenador, así que no hay programa original que ejecutar. El patrón de la cinta es el de vuelo; la fórmula del contador coincide con sus líneas de alcance al 1 % en los puntos leídos. En una reentrada automática se separa menos de 9 millas del valor real.
+
+Con el ordenador muerto y SC CONT en SCS, un piloto automático que solo mira el EMS cae a entre 15 y 200 km del blanco. El [ensayo de la NASA](https://ntrs.nasa.gov/citations/19700025399) con pilotos da una media de unas 50 millas náuticas.
+
 ## Simplificaciones
 
+- El EMS solo funciona en la reentrada: no están el contador de ΔV de los encendidos ni sus cinco autopruebas. La cartilla con la velocidad y las millas la calcula la simulación, y el fallo lateral no se ve en ningún instrumento, como entonces.
+- Del SCS está el control de actitud de la reentrada, no el del resto del vuelo.
 - La Luna tiene relieve en los siete lugares de alunizaje y es una esfera lisa en el resto, sin achatamiento ni concentraciones de masa.
 - Los daños de un choque son una estimación sencilla: a partir de 7 m/s de caída, 5 de lado o 35° la nave se destruye.
 - El motor empuja sin desalineación y el combustible no chapotea.
@@ -239,6 +247,7 @@ test/             Pruebas de misión y comparación con yaAGC
 - Software de vuelo: MIT Instrumentation Laboratory para la NASA, 1969. Dominio público.
 - Transcripción, ensamblador y emulador de referencia: [Virtual AGC](https://www.ibiblio.org/apollo/), de Ronald Burkey y colaboradores. `cpu.js` sigue el comportamiento de `agc_engine.c` (GPL-2.0-or-later).
 - `aea.js` sigue el comportamiento de `aea_engine.c`, el yaAGS de Virtual AGC, en la versión de NASSP. Los programas FP6 y FP8 son de TRW para la NASA, dominio público.
+- Cinta y constantes del EMS (`img/ems.png`, `ems.js`): NASSP, GPL-2.0-or-later.
 - Ecuaciones del LVDC, datos de AS-506, memoria borrable inicial, orientación de la nave, modelo del radar de aterrizaje y señales, electrónica ATCA y cargas de memoria del AGS: [NASSP](https://github.com/orbiternassp/NASSP) (GPL-2.0-or-later).
 - Costas: [Natural Earth](https://www.naturalearthdata.com), dominio público.
 - Aerodinámica del módulo de mando: libro de datos del CSM, a través de NASSP.

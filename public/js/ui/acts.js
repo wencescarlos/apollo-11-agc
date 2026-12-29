@@ -1,10 +1,11 @@
 import { el, num } from '../app.js';
 import { Manual13, Chase, Walker, Ball, gate, H_CSM } from '../sim/stunts.js';
 import { makeStick } from './panels.js';
+import { makeEms, verdict } from './ems.js';
 import { makeDeda, guidSwitch } from './ags.js';
 import { dot, unit, len, sub, cross, mulS, add, RAD } from '../sim/math.js';
 /*
- * Las ocho maniobras. Cada una tiene: hand (sus mandos), begin, tick, rows (los datos), text (qué hacer) y draw (lo que se pinta sobre la imagen).
+ * Las nueve maniobras. Cada una tiene: hand (sus mandos), begin, tick, rows (los datos), text (qué hacer) y draw (lo que se pinta sobre la imagen).
  * finish(...) saca la ficha con la nota.
  */
 const { PI, sin, cos, abs, max, min, round, hypot, atan2 } = Math, FONT = '600 15px Jost, sans-serif', AMBER = '#ffb347', GREEN = '#8dff7a', YEL = '#ffd166', wrap = (a) => atan2(sin(a), cos(a));
@@ -241,8 +242,31 @@ const dead = {
   draw() {},
 };
 
+// ---- 9. Reentrada sin ordenador ----------------------------------------------------------------
+const blind = {
+  begin(c) { this.at = c.t + 9; this.t0 = this.ts = null; this.over = false; this.last = 0; this.gd = 0; c.scs = null; c.solo = false; },
+  hand() { this.E = makeEms(); return [this.E.e]; },
+  tick(A, dt) {
+    const c = A.c, e = c.ems; this.E.update(); if (e && dt > 0) { this.gd += ((e.g - this.last) / dt - this.gd) * min(1, dt / 1.2); this.last = e.g; } if (this.over) return;
+    if (this.t0 === null && c.t > this.at) { this.t0 = c.t; c.killAGC(); c.solo = true; A.master(true); A.flash(true); A.banner('El ordenador ha muerto', true); if (A.app.speed > 1) A.app.setSpeed(1); } if (this.t0 === null) return;
+    if (this.ts === null && c.scs) { this.ts = c.t - this.t0; A.master(false); }
+    const h = c.altitude(); if (c.destroyed) { this.over = true; A.finish({ bad: true, h: 'Cápsula perdida', p: `${num(c.peakG)} g. Con la sustentación hacia abajo, la cápsula se hunde en el aire denso a once kilómetros por segundo.` }); return; }
+    if (e?.trace.length && h > 124000 && dot(c.v, c.r) > 0) { this.over = true; A.finish({ bad: true, h: 'Rebote', p: `Fuera de la atmósfera otra vez, a ${num(len(c.v))} m/s. Cuando las g empiezan a caer por encima de 26.000 pies por segundo hay que girar hacia abajo, y pronto: la cápsula tarda nueve segundos en dar media vuelta.` }); return; }
+    if (c.chute) { this.over = true; const m = c.miss(), k = m.km, g = c.peakG, pts = max(0.1, min(10, 10.2 - k * 0.012 - max(0, k - 250) * 0.008 - max(0, g - 8) * 0.8 - max(0, (this.ts ?? 60) - 15) * 0.05)); A.finish({ pts, h: 'Paracaídas fuera', p: `A ${num(k, k < 20 ? 1 : 0)} km del portaaviones, con un pico de ${num(g, 1)} g. El EMS cree que faltan ${num(e.miles, 1)} millas. ${this.ts === null ? 'Y sin nadie a los mandos. ' : ''}${k < 60 ? 'Mejor que la media de los pilotos que lo ensayaron.' : k < 200 ? 'En los ensayos de la NASA, la media era fallar por unos 90 km.' : 'El rescate va a tardar.'}` }); }
+  },
+  rows(A) { const c = A.c, e = c.ems; if (!e) return [['Altitud', num(c.altitude() / 1000, 1) + ' km']]; return [['Aceleración', num(e.g, 1) + ' g', 0, e.g > 8], ['Velocidad', num(e.v / 1000, 1) + ' mil pies/s'], ['Al blanco', num(e.miles) + ' millas', 1], ['Pico', num(c.peakG, 1) + ' g', 1], ['Propulsores', num(c.cmrcs) + ' kg', 1]]; },
+  text(A) {
+    const c = A.c, e = c.ems; if (this.t0 === null) return 'Últimos segundos en el vacío. El ordenador gobierna y el EMS está ajustado.'; if (c.chute) return 'Paracaídas de frenado. El resto es cosa del viento.'; if (!c.scs) return '¡Pantalla negra! Nadie sujeta la cápsula. SC CONT a SCS.'; if (!e) return '';
+    if (!e.on) return 'Sustentación hacia arriba, con la flecha verde en lo alto, y a esperar la luz de 0,05 g.'; if (e.g > 7.5) return 'Demasiadas g. Sustentación hacia arriba.'; const up = abs(c.bank) < 1.2;
+    if (e.v > 26000) { if (e.trace.length < 90 && this.gd > 0.02) return e.light > 0 ? 'LIFT UP: el pasillo es bueno. Déjala arriba mientras suben las g.' : 'Déjala arriba mientras suben las g.'; if (this.gd < -0.02 && (e.g < 6 || this.gd < -0.12)) return up ? '¡Las g caen! Gira ya hacia abajo o rebotas: la media vuelta tarda.' : e.g < 2.5 ? 'Sigue abajo hasta que las g dejen de caer.' : 'Bien. Busca unas 3 g y mantenlas.'; return e.g > 4 ? 'Sustentación hacia arriba para no pasar de g, atento a cuando empiecen a caer.' : 'Mantén unas 3 g hasta bajar de 26.000 pies por segundo.'; }
+    if (e.v < 4000) return 'Ya no hay velocidad que repartir. Sustentación arriba y a esperar los paracaídas.'; const v = verdict(e); if (!v) return 'Casi sin g. De lado, a 90 grados, hasta que vuelvan.';
+    return v.side > 0 ? 'Te pasas: más g. Gira hacia abajo, más de 90 grados.' : v.side < 0 ? 'No llegas: menos g. Gira hacia arriba, menos de 45 grados.' : 'Estás en tu línea. Mantén esas g, unos 60 u 80 grados, y cambia de lado cada medio minuto para no irte de costado.';
+  },
+  draw() {},
+};
+
 mcc.clock = (A) => 105 * 3600 + 18 * 60 + 28 + (A.c.pilot?.T ?? -75); chase.clock = function () { return 124 * 3600 + 29 * 60 + 17 + this.p.t; }; walk.clock = (A) => ((A.c.flight || 11) === 11 ? 109 * 3600 + 30 * 60 + (A.app.view.drive?.t || 0) : null); golf.clock = (A) => 135 * 3600 + 8 * 60 + (A.c.t % 3600); rise.clock = function (A) { return 75 * 3600 + 47 * 60 + 50 + (A.c.t - (this.t0 ??= A.c.t)); };
-export const ACTS = { m1: entry, m2: mcc, m3: chase, m4: walk, m5: golf, m6: bolt, m7: rise, m8: dead };
+export const ACTS = { m1: entry, m2: mcc, m3: chase, m4: walk, m5: golf, m6: bolt, m7: rise, m8: dead, m9: blind };
 export class Acts {
   constructor(app, api) { Object.assign(this, api, { app, a: null, box: document.querySelector('#hand8') }); }
   get c() { return this.app.craft; }

@@ -1,6 +1,7 @@
 import { MCT_PER_SECOND } from '../agc/cpu.js';
 import { CommandModule, SM_JETS, moonPull } from './csm.js';
 import { gravity, altitude, surface, density, pressure, sound, geo, MU_EARTH, OMEGA_EARTH, G0 } from './earth.js';
+import { EMS } from './ems.js';
 import { SaturnV, MASS } from './saturn.js';
 import { RAD, add, sub, mulS, dot, cross, len, unit, mv, tmv, rotateBasis, orthonormalize } from './math.js';
 
@@ -17,7 +18,7 @@ const AERO = [[0, 0, 0.65], [30, 0.576, 0.62], [60, 0.652, 0.54], [90, 0.543, 0.
 const aero = (a) => { let i = 1; while (i < AERO.length - 1 && AERO[i][0] < a) i++; const p = AERO[i - 1], q = AERO[i], f = (a - p[0]) / (q[0] - p[0]); return [p[1] + f * (q[1] - p[1]), p[2] + f * (q[2] - p[2])]; };
 const S_CM = 12.02, clamp = (x, m) => max(-m, min(m, x));
 
-const KEEP = ['tank', 'phase', 'met', 'pole', 'prime', 'sun', 'moon', 'epoch', 'stack', 'sps', 'smrcs', 'cmrcs', 's1', 's2', 's4', 'lm', 'les', 'inter', 'engines', 'out', 'ignT', 'marks', 'marksT', 'steer', 'target', 'gimbal', 'gcmd', 'trim', 'chute', 'fail', 'abortT', 'fixed', 'peakG', 'aim', 'dvGain', 'lframe', 'docked', 'dockT', 'extracted', 'padr', 'padt', 'at', 'dropped', 'soft', 'splash', 'landed', 'destroyed', 'dead', 'maxQ', 'spsOn', 'throttle', 'thc', 'lem', 'heat', 'alphaTrim', 'uzTrim', 'ullage', 'tliT', 'plane', 'gload', 'ended', 'tower', 'burnDone', 'held', 'homing', 'refArea', 'holdDown', 'ship', 'veh', 'flight', 'scs', 'track'];
+const KEEP = ['tank', 'phase', 'met', 'pole', 'prime', 'sun', 'moon', 'epoch', 'stack', 'sps', 'smrcs', 'cmrcs', 's1', 's2', 's4', 'lm', 'les', 'inter', 'engines', 'out', 'ignT', 'marks', 'marksT', 'steer', 'target', 'gimbal', 'gcmd', 'trim', 'chute', 'fail', 'scs', 'dark', 'clock0', 'solo', 'abortT', 'fixed', 'peakG', 'aim', 'dvGain', 'lframe', 'docked', 'dockT', 'extracted', 'padr', 'padt', 'at', 'dropped', 'soft', 'splash', 'landed', 'destroyed', 'dead', 'maxQ', 'spsOn', 'throttle', 'thc', 'lem', 'heat', 'alphaTrim', 'uzTrim', 'ullage', 'tliT', 'plane', 'gload', 'ended', 'tower', 'burnDone', 'held', 'homing', 'refArea', 'holdDown', 'ship', 'veh', 'flight', 'scs', 'track'];
 
 /** Apolo 13: cronología oficial del accidente, en segundos desde la explosión (55:54:53). Presiones en psi y tensiones en voltios. */
 export const BANG = 55 * 3600 + 54 * 60 + 53;
@@ -57,6 +58,10 @@ export class Apollo extends CommandModule {
   }
   /** Sacudida eléctrica, como los rayos del Apolo 12: el ordenador se rearranca. */
   powerGlitch() { this.agc.gojam?.(0); }
+  /** Muere el ordenador del Columbia: pantalla negra y ni un propulsor. */
+  killAGC() { if (this.fail.agc) return; this.clock0 = ((this.agc.erasable[0o24] & 0o37777) * 16384 + (this.agc.erasable[0o25] & 0o37777)) / 100 - this.t; this.fail.agc = true; this.dark = true; this.jetMask = 0; this.jetOn.fill(0); }
+  /** Interruptor SC CONT: CMC (el ordenador) o SCS (la electrónica de reserva, que obedece a la palanca). */
+  setSCS(on) { this.scs = on ? { stick: 0 } : null; this.jetMask = 0; this.jetOn.fill(0); }
   /** El motor central de la segunda etapa, como en el Apolo 13. */
   centerOut() { const t = this.lv?.failEngine(true); if (t) { this.out++; this.news.push([t, true]); } }
   engineOut() { if (this.fixed || !this.lv || !this.engines) return; const t = this.lv.failEngine(); if (!t) return; this.out++; this.news.push([t, true]); if (this.stack === 'S4') { this.dead = true; if (this.phase === 'tli') this.ended = this.met; } }
@@ -104,7 +109,8 @@ export class Apollo extends CommandModule {
     else if (S === 'CM') this.stepCapsule(dt);
     else this.stepCSM(dt);
     this.gload = len(this.accel) / G0; if (!this.fixed) this.peakG = max(this.peakG, this.gload);
-    this.imu.step(this.body, this.accel, dt);
+    if (!this.fail.agc) this.imu.step(this.body, this.accel, dt);
+    if (this.phase === 'entry' && S === 'CM' && !this.chute) { if (this.ems) this.ems.step(this, dt); else if (this.altitude() < 135000 && !this.landed) this.ems = EMS.start(this); }
     if (this.target) this.stepTarget(dt);
     this.t += dt;
   }
@@ -209,9 +215,9 @@ export class Apollo extends CommandModule {
       al[1] += -k * back * (air[2] - uz) * -1 * (ca < 0 ? 1 : -1) - d * this.w[1] * 0.35; al[2] += -k * back * air[1] * (ca < 0 ? 1 : -1) - d * this.w[2] * 0.35;
       if (this.abortT != null && ca > -0.5) { const c = cross(b[0], mulS(va, -1 / (V || 1))), e = mv(b, c); al[1] += e[1] * 1.2 - this.w[1]; al[2] += e[2] * 1.2 - this.w[2]; }
     }
-    if (this.scs && this.cmrcs > 0 && !this.chute) { // SC CONT en SCS: la palanca pide hasta 20 grados por segundo de alabeo y la electrónica amortigua lo demás
+    if (this.scs && this.cmrcs > 0 && !this.chute && !this.fail.roll) { // SC CONT en SCS: la palanca pide hasta 20 grados por segundo de alabeo y la electrónica amortigua lo demás
       const want = [-this.scs.stick * 20 * RAD, 0, 0]; for (let n = 0; n < 3; n++) { const e = want[n] - this.w[n]; if (abs(e) > (n ? 3 : 1) * RAD) { al[n] += Math.sign(e) * 9.1 * RAD * min(1, abs(e) / (2 * RAD)); this.cmrcs = max(0, this.cmrcs - 0.32 * dt * min(1, abs(e) / (2 * RAD))); this.fired |= 1 << (n ? 2 * n - 2 : 8) + (e < 0 ? 1 : 0); } }
-    } else if (this.cmrcs > 0 && !this.chute && !this.fail.roll) for (let i = 0; i < 12; i++) { const j = this.jetLevel[i]; if (j) { for (let n = 0; n < 3; n++) al[n] += CMJ[i][n] * j; this.cmrcs = max(0, this.cmrcs - 0.16 * j * dt); } }
+    } else if (!this.scs && this.cmrcs > 0 && !this.chute && !this.fail.roll) for (let i = 0; i < 12; i++) { const j = this.jetLevel[i]; if (j) { for (let n = 0; n < 3; n++) al[n] += CMJ[i][n] * j; this.cmrcs = max(0, this.cmrcs - 0.16 * j * dt); } }
     // paracaídas
     if (!this.les && h < 7300 && dot(va, up) < 0 && !this.chute && this.phase !== 'none') { this.chute = { t: this.t, drogue: 0, main: 0 }; this.mark('drogue', 'Paracaídas de frenado'); }
     if (this.chute && !this.fail.chutes) {
@@ -251,10 +257,10 @@ export class Apollo extends CommandModule {
     return { long: x * a[0] + y * a[1], right: x * a[1] - y * a[0], km: hypot(x, y) };
   }
   advance(s) {
-    if (this.pilot) { if (s < 0.2) { this.frac = (this.frac || 0) + s * MCT_PER_SECOND; const n = Math.floor(this.frac); this.frac -= n; this.agc.run(n); } this.pilot.step(s, this); this.t += s; this.met += s; return; }
+    if (this.pilot) { if (s < 0.2) { this.frac = (this.frac || 0) + s * MCT_PER_SECOND; const n = Math.floor(this.frac); this.frac -= n; if (!this.fail.agc) this.agc.run(n); } this.pilot.step(s, this); this.t += s; this.met += s; return; }
     if (this.landed && !this.destroyed) { // flotando: la mar, y el ordenador sigue en marcha
       this.t += s; this.met += s; { const th = mulS(this.pole, OMEGA_EARTH * s), R = len(this.r); this.body = rotateBasis(this.body, mv(this.body, th)); this.r = mulS(unit(add(this.r, cross(th, this.r))), R); } // gira con la Tierra
-      this.v = mulS(cross(this.pole, this.r), OMEGA_EARTH); this.frac = (this.frac || 0) + s * MCT_PER_SECOND; const n = Math.floor(this.frac); this.frac -= n; this.agc.run(n);
+      this.v = mulS(cross(this.pole, this.r), OMEGA_EARTH); this.frac = (this.frac || 0) + s * MCT_PER_SECOND; const n = Math.floor(this.frac); this.frac -= n; if (!this.fail.agc) this.agc.run(n);
       if (this.proUntil && this.t > this.proUntil) { this.agc.pro(false); this.proUntil = 0; } this.accel = [0, 0, 0]; return;
     }
     if (this.destroyed) { this.t += s; this.met += s; return; }
@@ -262,13 +268,13 @@ export class Apollo extends CommandModule {
   }
   save() {
     const o = super.save(); o.kind = 'apollo'; for (const k of KEEP) if (this[k] !== undefined) o[k] = this[k];
-    o.spsOn = this.spsOn; o.dropped = this.dropped; if (this.lv) o.lvs = this.lv.save(); return JSON.parse(JSON.stringify(o));
+    o.spsOn = this.spsOn; o.dropped = this.dropped; if (this.lv) o.lvs = this.lv.save(); if (this.ems) o.ems = this.ems.save(); return JSON.parse(JSON.stringify(o));
   }
   /** image: datos del LVDC para AS-506 (data/as506.json). */
   attachSaturn(image, saved) { this.lv = new SaturnV(this, image, saved); return this; }
   static restore(agc, s, image) {
-    s = JSON.parse(JSON.stringify(s)); const { agc: cpu, imu, kind, lvs, ...rest } = s;
-    const c = new Apollo(agc, { ...rest, pipaBias: imu.bias, pipaScale: imu.scale, pipa: imu.pipa }); Object.assign(c, rest); c.fail = { ...{ sps: false, leak: false, jet: -1, gravity: 1 }, ...(rest.fail || {}) }; c.news = []; Object.assign(c.imu, imu); agc.load(cpu); c.optics.mode = s.optMode || 'zero'; if (s.lvs && image) c.attachSaturn(image, s.lvs); return c;
+    s = JSON.parse(JSON.stringify(s)); const { agc: cpu, imu, kind, lvs, ems, ...rest } = s;
+    const c = new Apollo(agc, { ...rest, pipaBias: imu.bias, pipaScale: imu.scale, pipa: imu.pipa }); Object.assign(c, rest); c.fail = { ...{ sps: false, leak: false, jet: -1, gravity: 1 }, ...(rest.fail || {}) }; c.news = []; Object.assign(c.imu, imu); agc.load(cpu); c.optics.mode = s.optMode || 'zero'; if (ems) c.ems = new EMS(ems); if (s.lvs && image) c.attachSaturn(image, s.lvs); return c;
   }
 }
 

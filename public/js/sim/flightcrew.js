@@ -1,4 +1,5 @@
 import { KEYS } from '../agc/dsky.js';
+import { EmsPilot } from './ems.js';
 import { Crew } from './crew.js';
 import { RAD, add, mulS, dot, cross, unit, mv, tmv, len } from './math.js';
 import { altitude } from './earth.js';
@@ -16,6 +17,8 @@ export class FlightCrew extends Crew {
   next() {
     const { lm: c, done } = this, d = this.look(), vn = d.verbRaw + d.nounRaw, f = d.flashing, act = (id, text, keys, extra) => ({ id, text, keys, ...extra });
     if (c.destroyed || c.abortT != null) return null;
+    if (c.solo) return null;
+    if (c.fail?.agc) return c.phase === 'entry' && !c.scs && !c.chute ? act('scs', 'El ordenador ha muerto. SC CONT a SCS: la palanca gobierna la cápsula, y el EMS dice cómo.', null, { do: 'scs', fast: true }) : null;
     if (d.oprErr) return act('rset', 'OPR ERR. Pulsa RSET.', 'R');
     if (this.run) return this.nextProgram(d, act);
     const lv = c.lv;
@@ -142,6 +145,7 @@ export class FlightCrew extends Crew {
   }
   tick(dt) {
     const c = this.lm, a = super.tick(dt), q = this.run?.radio; if (q?.length && (this.beat = (this.beat || 0) + dt) > 0.12) { this.beat = 0; send(c.agc, q[0]); this.run.radio = q.slice(1); }
+    if (c.fail?.agc && c.scs && c.ems && !c.solo) c.scs.stick = (this.hands ??= new EmsPilot()).stick(c);
     if (c.destroyed || c.docked) return a;
     const n = this.queue.length ? null : this.next();
     if (n?.steer) this.steer(); else if (this.steering) { this.steering = false; c.setRHC(0, 0, 0); }
@@ -174,6 +178,7 @@ export class FlightCrew extends Crew {
     if (a.do === 'stage2') { c.stageEarly(); this.done[a.id] = true; return; }
     if (a.do === 'lvguid') { c.lvGuidance(true); this.done[a.id] = true; return; }
     if (a.do === 'cut') { c.lv.manualCutoff(); this.done[a.id] = true; return; }
+    if (a.do === 'scs') this.lm.setSCS(true);
     super.perform(a);
   }
 }

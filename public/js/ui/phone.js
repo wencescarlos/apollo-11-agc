@@ -12,7 +12,7 @@ const I = {
   mas: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
 };
 const NAMES = { nave: 'Nave', dsky: 'DSKY', mandos: 'Mandos', datos: 'Datos', mas: 'Más' };
-const MORE = { saturn: 'Saturn V', prog: 'Programas', ags: 'AGS', what: '¿Y si…?', cmds: 'Comandos', code: 'Código', cpu: 'CPU', tm: 'Telemetría', vox: 'Voces', guide: 'Guía' };
+const MORE = { saturn: 'Saturn V', prog: 'Programas', ags: 'AGS', ems: 'EMS', what: '¿Y si…?', cmds: 'Comandos', code: 'Código', cpu: 'CPU', tm: 'Telemetría', vox: 'Voces', guide: 'Guía' };
 
 export function phone({ app, $, el, showTab }) {
   const root = document.documentElement, store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };

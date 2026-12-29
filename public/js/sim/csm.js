@@ -93,7 +93,7 @@ export class CommandModule {
       this.acc -= h;
       this.frac = (this.frac || 0) + h * MCT_PER_SECOND;
       const n = Math.floor(this.frac); this.frac -= n;
-      this.agc.run(n); this.step(h);
+      if (!this.fail?.agc) this.agc.run(n); this.step(h);
     }
   }
   save() {
