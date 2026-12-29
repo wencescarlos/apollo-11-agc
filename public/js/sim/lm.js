@@ -104,7 +104,14 @@ export class LunarModule {
     if (this.staged) return [lerp(m, 2300, 4900, 4000, 9000), lerp(m, 2300, 4900, 3400, 4600), lerp(m, 2300, 4900, 5400, 8000)];
     return [lerp(m, 7000, 15200, 17200, 31200), lerp(m, 7000, 15200, 20100, 33900), lerp(m, 7000, 15200, 21700, 32500)];
   }
-  altitude() { return len(this.r) - this.moonRadius - PAD; }
+  /** Metros recorridos sobre la Luna, en los ejes de la plataforma al empezar: a la izquierda y hacia delante. */
+  place(r = this.r) { const s = tmv(rotateBasis([[1, 0, 0], [0, 1, 0], [0, 0, 1]], mulS(this.omega, -this.t)), r), l = len(r); return [this.moonRadius * Math.asin(s[1] / l), this.moonRadius * Math.atan2(s[2], s[0])]; }
+  /** Altura del terreno bajo un punto, sobre la cota del lugar de alunizaje. */
+  relief(r = this.r) {
+    if (!this.terrain) return 0; if (r === this.lastR) return this.lastH; const [x, y] = this.place(r), h = this.terrain.height(x - this.land[0], y - this.land[1]);
+    if (r === this.r) { this.lastR = r; this.lastH = h; } return h;
+  }
+  altitude() { return len(this.r) - this.moonRadius - PAD - this.relief(); }
   groundVelocity() { return sub(this.v, cross(this.omega, this.r)); }
 
   /** Actuadores que el AGC mueve por contadores de salida. */
@@ -131,7 +138,9 @@ export class LunarModule {
     const beam = tmv(f, [-Math.cos(20.38 * RAD), 0, -Math.sin(20.38 * RAD)]);
     const up = unit(this.r), dir = tmv(this.body, beam);
     const c = this.fail.radar ? 0 : -dot(up, dir), alt = this.altitude();
-    const range = c > 0.05 ? alt / c / FT : 1e6;
+    let far = c > 0.05 ? alt / c : 3e5;
+    if (this.terrain && c > 0.05 && alt < 20000 && !this.landed) for (let i = 0; i < 4; i++) { const p = add(this.r, mulS(dir, far)); far += (len(p) - this.moonRadius - this.relief(p)) / c * 0.8; } // dónde toca el haz el terreno
+    const range = far / FT;
     const good = !this.staged && range > 10 && range < 50000;
     const vel = mulS(mv(f, mv(this.body, this.groundVelocity())), 1 / FT);
     this.radar = { range, vel, good };
@@ -254,7 +263,7 @@ export class LunarModule {
     this.touchdown = { t: this.t, vs, hs, tilt, prop: this.mass.descProp, ok, grade: ok ? 'ok' : lethal ? 'destroyed' : 'damaged' };
     this.damaged = !ok; this.destroyed = lethal; this.impactV = this.groundVelocity();
     if (lethal) { this.v = cross(this.omega, this.r); this.thrust = 0; this.jetLevel.fill(0); this.radar.good = false; }
-    this.landed = true; this.r = mulS(up, this.moonRadius + PAD); this.w = [0, 0, 0];
+    this.landed = true; this.r = mulS(up, this.moonRadius + PAD + this.relief()); this.w = [0, 0, 0];
   }
   /** Separa la etapa de descenso: solo queda el motor de ascenso. */
   stage() { this.staged = true; this.thrust = 0; this.setSwitches(); }
@@ -275,7 +284,7 @@ export class LunarModule {
   save() {
     const o = { agc: this.agc.save(), imu: { platform: this.imu.platform, rem: this.imu.rem, angles: this.imu.angles, bias: this.imu.bias, scale: this.imu.scale } };
     for (const k of ['t', 'r', 'v', 'body', 'w', 'moonRadius', 'mass', 'staged', 'landed', 'contact', 'touchdown', 'gimbal', 'auto', 'thrust', 'manualThrottle',
-      'antenna', 'mode', 'armed', 'jetMask', 'jetSince', 'tape', 'rrSteal', 'frac', 'stopped', 'scenario', 'orbit', 'ignited', 'what', 'noV57', 'fail', 'abort', 'destroyed', 'damaged', 'liftoff', 'sep', 'sepState', 'impactV', 'proUntil', 'rodUntil', 'omega', 'flight']) o[k] = this[k];
+      'antenna', 'mode', 'armed', 'jetMask', 'jetSince', 'tape', 'rrSteal', 'frac', 'stopped', 'scenario', 'orbit', 'ignited', 'what', 'noV57', 'fail', 'abort', 'destroyed', 'damaged', 'liftoff', 'sep', 'sepState', 'impactV', 'proUntil', 'rodUntil', 'omega', 'flight', 'land']) o[k] = this[k];
     return JSON.parse(JSON.stringify(o));
   }
   static restore(agc, s) {

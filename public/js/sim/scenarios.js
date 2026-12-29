@@ -3,6 +3,7 @@ import { LunarModule } from './lm.js';
 import { CommandModule } from './csm.js';
 import { Apollo } from './apollo.js';
 import { I3 } from './math.js';
+import { Terrain, unpack } from './terrain.js';
 import { CHAPTERS, FLIGHTS } from './flights.js';
 export { FLIGHTS, rename } from './flights.js';
 
@@ -115,9 +116,11 @@ export function build(id, rope, snap, image) {
   return craft;
 }
 /** Reconstruye la nave a partir de una instantánea propia (retroceder en el tiempo). */
-export async function rewind(id, snap) { return (snap.kind === 'apollo' ? Apollo : snap.kind === 'csm' ? CommandModule : LunarModule).restore(new AGC(new Uint8Array(await get(`roms/${SCENARIOS[id].rom}.bin`, 'bin'))), snap, snap.lvs && await get(image(snap))); }
+export async function rewind(id, snap) { return ground((snap.kind === 'apollo' ? Apollo : snap.kind === 'csm' ? CommandModule : LunarModule).restore(new AGC(new Uint8Array(await get(`roms/${SCENARIOS[id].rom}.bin`, 'bin'))), snap, snap.lvs && await get(image(snap)))); }
+/** El relieve del lugar de alunizaje de este vuelo. */
+const ground = async (c) => { if (c.stage && c.land) { const u = `data/luna${c.flight || 11}.bin`; c.terrain = await (cache['T' + u] ??= get(u, 'bin').then(unpack).then((b) => new Terrain(b)).catch(() => null)); } return c; };
 export async function load(id) {
   const s = SCENARIOS[id];
   const [rope, snap] = await Promise.all([get(`roms/${s.rom}.bin`, 'bin'), s.file ? get(`data/${s.file}.json`) : null]);
-  return build(id, rope, snap, snap?.lvs && await get(image(snap)));
+  return ground(build(id, rope, snap, snap?.lvs && await get(image(snap))));
 }

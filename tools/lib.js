@@ -1,3 +1,5 @@
+import { inflateSync } from 'node:zlib';
+import { Terrain } from '../public/js/sim/terrain.js';
 import { readFileSync } from 'node:fs';
 import { AGC } from '../public/js/agc/cpu.js';
 import { Dsky, KEYS } from '../public/js/agc/dsky.js';
@@ -33,3 +35,7 @@ export function eagle(file, scenario = 'descent', rom = 'luminary099', init = {}
 }
 export const press = (lm, k) => { if (k === 'P') { lm.agc.pro(true); lm.advance(0.15); lm.agc.pro(false); lm.advance(0.1); } else { lm.agc.key(KEYS[k]); lm.advance(0.12); lm.agc.writeIO(0o15, 0); } };
 export const keys = (lm, s) => { for (const k of s) press(lm, k); };
+
+/** Pone bajo la nave el relieve real de su lugar de alunizaje. */
+const grounds = {};
+export function ground(c) { if (c.stage && c.land) { const n = c.flight || 11; const b = grounds[n] ??= new Terrain(inflateSync(readFileSync(`${root}public/data/luna${n}.bin`))); c.terrain = b; } return c; }

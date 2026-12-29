@@ -16,13 +16,21 @@ const rnd = ((s) => () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x6d2b79
 
 // ---- Suelo: cráteres calculados en la tarjeta gráfica ------------------------------------------
 const OCT = 18;
+/* Relieve medido: altura, pendientes y luz (albedo por sombra), con tres mallas que se funden en los bordes */
+const RELIEF = `uniform sampler2D uT0,uT1,uT2; uniform vec4 uL0,uL1,uL2; uniform vec2 uS0,uS1,uS2,uPos; uniform float uTer;
+vec4 lev(sampler2D s,vec4 L,vec2 z,vec2 p){ return texture2D(s,((p-L.xy)*L.z+.5)/z); }
+float edge(vec4 L,vec2 z,vec2 p){ vec2 q=abs(p)*L.z*2./z; return 1.-smoothstep(.8,.97,max(q.x,q.y)); }
+vec4 relief(vec2 d){ vec2 p=uPos+d; vec4 v=lev(uT0,uL0,uS0,p); float e=edge(uL1,uS1,p); if(e>0.) v=mix(v,lev(uT1,uL1,uS1,p),e); if(uTer>1.){ e=edge(uL2,uS2,p); if(e>0.) v=mix(v,lev(uT2,uL2,uS2,p),e); } return v; }
+float cell(vec2 d){ vec2 p=uPos+d; float c=mix(1./uL0.z,1./uL1.z,edge(uL1,uS1,p)); return uTer>1.?mix(c,1./uL2.z,edge(uL2,uS2,p)):c; }`;
 const GROUND_V = `
-uniform float uAlt, uR, uMin, uMax; varying vec2 vP; varying vec3 vW;
+uniform float uAlt, uR, uMin, uMax, uHg; varying vec2 vP; varying vec3 vW;
+${RELIEF}
 void main(){ float t=position.y; float r=t<=0.?0.:uMin*pow(uMax/uMin,t); vP=vec2(position.x,-position.z)*r;
-  vec3 w=vec3(position.x*r,-uAlt-r*r/(2.*uR),position.z*r); vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); gl_Position.z=0.; }`;
+  float hh=uTer>0.?mix(uHg,relief(vP).x,smoothstep(20.,110.,r)):0.; vec3 w=vec3(position.x*r,-uAlt-r*r/(2.*uR)+hh,position.z*r); vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); gl_Position.z=0.; }`;
 const GROUND_F = `
 precision highp float; varying vec2 vP; varying vec3 vW;
 uniform vec4 uOff[${OCT}]; uniform vec3 uSun; uniform vec2 uHit; uniform float uCrash, uGlow, uAlt;
+${RELIEF}
 vec4 h4(vec2 p,float s){ vec4 q=fract(vec4(p.xyxy)*vec4(.1031,.1030,.0973,.1099)+s*.317); q+=dot(q,q.wzxy+33.33); return fract((q.xxyz+q.yzzw)*q.zywx); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); 
   float a=h4(mod(i,256.),3.).x,b=h4(mod(i+vec2(1,0),256.),3.).x,c=h4(mod(i+vec2(0,1),256.),3.).x,d=h4(mod(i+1.,256.),3.).x; return mix(mix(a,b,f.x),mix(c,d,f.x),f.y); }
@@ -33,8 +41,8 @@ vec2 bowl(vec2 d,float r,float k){ float l=length(d)+1e-6,t=l/r; if(t>1.8) retur
   // cuenco: pendiente máxima cerca del borde; fuera, un reborde suave que decae
   float g=t<1.?.62*sin(3.14159*pow(t,1.7)):-.17*sin(3.14159*(t-1.)/.8)*(1.8-t)*1.2; return d/l*g*k; }
 void main(){
-  vec2 dx=dFdx(vP),dy=dFdy(vP); float lx=length(dx),ly=length(dy); float px=max(pow(max(lx,ly),.62)*pow(min(lx,ly)+1e-6,.38),1e-5); vec2 g=vec2(0.); float alb=1.;
-  for(int l=0;l<${OCT};l++){ float c=uOff[l].z; float w=smoothstep(1.6,6.,c*.2/px); if(w<=0.) continue;
+  vec2 dx=dFdx(vP),dy=dFdy(vP); float lx=length(dx),ly=length(dy); float px=max(pow(max(lx,ly),.62)*pow(min(lx,ly)+1e-6,.38),1e-5); vec2 g=vec2(0.); float alb=1., cl=1e9, lit=1.; if(uTer>0.){ vec4 q=relief(vP); g=q.yz; lit=q.w; cl=cell(vP); }
+  for(int l=0;l<${OCT};l++){ float c=uOff[l].z; float w=smoothstep(1.6,6.,c*.2/px)*(1.-smoothstep(1.5,4.,c/cl)); if(w<=0.) continue;
     vec2 p=vP/c+uOff[l].xy; float s=float(l);
     for(int j=0;j<2;j++){ vec2 q=p+(j==0?vec2(0.):vec2(.5,.5)); vec2 id=mod(floor(q),256.); vec4 h=h4(id,s+float(j)*7.); if(h.w<.5){
       float r=.05+.21*h.z*h.z*h.z; vec2 ct=(h.xy-.5)*(1.-3.5*r); vec2 d=fract(q)-.5-ct; float fresh=h.w/.5; fresh*=fresh; g+=bowl(d,r,(.22+.78*fresh))*w;
@@ -43,14 +51,15 @@ void main(){
   if(uCrash>0.){ vec2 d=vP-uHit; float r=uCrash; g+=bowl(d,r,1.1); float l=length(d); float a=atan(d.x,d.y); float ray=vn(vec2(a*9.+40.,3.))*vn(vec2(a*23.+90.,1.)); alb*=mix(1.,.42+.9*ray,exp(-l/(r*4.))); }
   alb*=.86+.28*vn(vP/uOff[10].z+uOff[10].xy)+.1*vn(vP/uOff[6].z+uOff[6].xy);
   vec3 n=normalize(vec3(-g.x,1.,g.y)); vec3 v=normalize(cameraPosition-vW); float nl=max(dot(n,uSun),0.);
-  float b=pow(nl/.2,.85)*.33; b=b/(1.+b*.75)*1.3; b+=.2*pow(max(dot(v,uSun),0.),10.)*nl/.2*.6;
+  alb*=lit; float b=pow(nl/.2,.85)*.33; b=b/(1.+b*.75)*1.3; b+=.2*pow(max(dot(v,uSun),0.),10.)*nl/.2*.6;
   b+=.012+uGlow*exp(-dot(vP,vP)/(12.+uAlt*uAlt*.9))*.55*max(n.y,0.);
   float gr=fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.2)))*43758.5)-.5; vec3 col=vec3(1.02,.985,.93)*b*alb+gr*.012;
   gl_FragColor=vec4(pow(max(col,0.),vec3(.88)),1.); }`;
 function groundGeo() {
-  const R = 150, S = 160, p = [], ix = [];
+  const R = 260, S = 300, p = [], ix = [];
   for (let i = 0; i <= R; i++) for (let j = 0; j <= S; j++) { const a = j / S * 2 * PI; p.push(sin(a), i / R, cos(a)); }
-  for (let i = 0; i < R; i++) for (let j = 0; j < S; j++) { const a = i * (S + 1) + j, b = a + S + 1; ix.push(a, b, a + 1, b, b + 1, a + 1); }
+  for (let i = R - 1; i >= 0; i--) for (let j = 0; j < S; j++) { // de lejos a cerca: las montañas se tapan entre sí
+    const a = i * (S + 1) + j, b = a + S + 1; ix.push(a, b, a + 1, b, b + 1, a + 1); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(ix); return g;
 }
 
@@ -199,7 +208,7 @@ export class View3D {
     const earth = new T.Mesh(ball(1, 48, 32), new T.MeshStandardMaterial({ map: earthTex(), roughness: 0.9 })); earth.scale.setScalar(118); earth.position.copy(V([cos(0.414), -0.01, sin(0.414)])).multiplyScalar(7000); earth.material.depthTest = false; earth.renderOrder = -9; this.sky.add(earth);
     this.glare = new T.Sprite(new T.SpriteMaterial({ map: this.tex, color: 0xfff6e0, blending: T.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false })); this.glare.scale.setScalar(2600); this.glare.position.copy(L3).multiplyScalar(6500); this.glare.renderOrder = -8; S.add(this.glare);
     // suelo
-    this.gu = { uAlt: { value: 0 }, uR: { value: 1737400 }, uMin: { value: 0.5 }, uMax: { value: 1e5 }, uOff: { value: Array.from({ length: OCT }, () => new T.Vector4()) }, uSun: { value: L3 }, uHit: { value: new T.Vector2() }, uCrash: { value: 0 }, uGlow: { value: 0 } };
+    this.gu = { uAlt: { value: 0 }, uR: { value: 1737400 }, uMin: { value: 0.5 }, uMax: { value: 1e5 }, uOff: { value: Array.from({ length: OCT }, () => new T.Vector4()) }, uSun: { value: L3 }, uHit: { value: new T.Vector2() }, uCrash: { value: 0 }, uGlow: { value: 0 }, uTer: { value: 0 }, uHg: { value: 0 }, uPos: { value: new T.Vector2() } }; for (let i = 0; i < 3; i++) Object.assign(this.gu, { ['uT' + i]: { value: null }, ['uL' + i]: { value: new T.Vector4(0, 0, 1, 0) }, ['uS' + i]: { value: new T.Vector2(1, 1) } });
     this.ground = new T.Mesh(groundGeo(), new T.ShaderMaterial({ uniforms: this.gu, vertexShader: GROUND_V, fragmentShader: GROUND_F, depthTest: false, depthWrite: false, side: T.DoubleSide })); this.ground.frustumCulled = false; this.ground.renderOrder = -5; S.add(this.ground);
     // naves
     const M = this.M; this.lm = new T.Group(); this.desc = descentStage(M); this.asc = ascentStage(M); this.lm.add(this.desc, this.asc); this.csm = csmModel(M); this.base = this.desc.clone(); S.add(this.lm, this.csm, this.base);
@@ -249,10 +258,10 @@ export class View3D {
     o.g.clearRect(0, 0, this.w, this.h); o.prog = this.prog; o.lpd = this.lpd;
     if (bench) { o.core(craft); return; }
     if (craft.apollo && craft.earth) { this.earth ??= new EarthView(this); this.earth.manual = this.manual; this.earth.draw(craft, this); return; }
-    const t = craft.t, R = craft.moonRadius, r = craft.r, u = unit(r), alt = len(r) - R, csm = !craft.stage, G = MU_MOON / (R * R) * (craft.fail?.gravity || 1);
+    const t = craft.t, R = craft.moonRadius, r = craft.r, u = unit(r), hs = len(r) - R, csm = !craft.stage, rel = craft.terrain && craft.relief ? craft.relief() : 0, alt = hs - rel, G = MU_MOON / (R * R) * (craft.fail?.gravity || 1);
     const a = unit(cross([0, 1, 0], u)).map((x) => -x), n = cross(a, u), loc = (v) => [dot(v, u), dot(v, n), dot(v, a)], B = craft.body.map(loc);
-    const s = tmv(rotateBasis([[1, 0, 0], [0, 1, 0], [0, 0, 1]], mulS(OMEGA, -t)), u), gz = R * Math.atan2(s[2], s[0]), gy = R * Math.asin(s[1]);
-    const dt = this.last === null || this.last === undefined ? 0 : max(0, t - this.last); this.last = t; const wall = performance.now() / 1000;
+    const s = tmv(rotateBasis([[1, 0, 0], [0, 1, 0], [0, 0, 1]], mulS(craft.omega || OMEGA, -t)), u), gz = R * Math.atan2(s[2], s[0]), gy = R * Math.asin(s[1]);
+    const dt = this.last === null || this.last === undefined ? 0 : max(0, t - this.last); this.last = t; this.rh = craft.terrain ? (y, z) => craft.terrain.height(y - craft.land[0], z - craft.land[1]) - rel : () => 0; const wall = performance.now() / 1000;
     this.sky.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(V(loc([0, 1, 0])), V(loc([1, 0, 0])), V(loc([0, 0, 1])).negate()));
 
     // nave
@@ -271,7 +280,7 @@ export class View3D {
     this.stageBase(craft, dt, R, G, u, n, a, gy, gz, alt);
     // suelo
     const gnd = -alt, camInfo = this.camera(craft, B, alt, dt, gy, gz, R, crashT), h = max(1, this.cam.position.y - gnd);
-    const U = this.gu; U.uAlt.value = alt; U.uR.value = R; U.uMin.value = max(0.4, h * 0.015); U.uMax.value = sqrt(2 * R * h) * 1.25 + 200;
+    const U = this.gu; this.relief(craft, gy, gz); U.uHg.value = rel; U.uAlt.value = hs; U.uR.value = R; U.uMin.value = max(0.4, h * 0.015); U.uMax.value = sqrt(2 * R * h) * 1.25 + (craft.terrain ? 7e4 : 200);
     for (let i = 0; i < OCT; i++) { const c = 0.8 * 2 ** i, m = 256; U.uOff.value[i].set(((gy / c) % m + m) % m, ((gz / c) % m + m) % m, c, 0); }
     const low = alt - 3; U.uGlow.value = th && low < 90 ? min(1, k * 2.4 + (craft.staged ? 0.8 : 0)) * exp(-low / 28) : 0;
     this.rockField(gy, gz, gnd, camInfo.window ? 0 : 1, alt);
@@ -310,8 +319,8 @@ export class View3D {
     }
     const s = this.baseS; if (s.r) this.fall(dt, R, G);
     if (s.r) { const d = sub(s.r, c.r), p = V([dot(d, u), dot(d, n), dot(d, a)]); b.position.copy(p); b.quaternion.setFromEuler(new T.Euler(0.12 + s.spin * 0.13, 0, s.spin * 0.21)); b.visible = p.length() < 6000;
-      if (len(s.r) - R < 2) this.baseS = { rest: [gy + p.x, gz - p.z], tilt: s.spin };
-    } else { b.position.set(s.rest[0] - gy, -alt + 3, -(s.rest[1] - gz)); b.rotation.set(s.tilt ? 1.1 : 0, 0, s.tilt ? 0.5 : 0); b.visible = b.position.length() < 9000; }
+      if (len(s.r) - R - this.rh(gy + p.x, gz - p.z) - (len(c.r) - R - alt) < 2) this.baseS = { rest: [gy + p.x, gz - p.z], tilt: s.spin };
+    } else { b.position.set(s.rest[0] - gy, -alt + 3 + this.rh(s.rest[0], s.rest[1]), -(s.rest[1] - gz)); b.rotation.set(s.tilt ? 1.1 : 0, 0, s.tilt ? 0.5 : 0); b.visible = b.position.length() < 9000; }
   }
   fall(dt, R, G) { const s = this.baseS; if (!s.r) return; const u = unit(s.r); s.v = add(s.v, mulS(u, -G * dt)); s.r = add(s.r, mulS(s.v, dt)); s.spin += dt; }
 
@@ -327,7 +336,7 @@ export class View3D {
     cam.up.set(0, 1, 0);
     if (this.mode === 'ground' && !csm) {
       if (!this.gcam || hypot(this.gcam[0] - gy, this.gcam[1] - gz) > max(700, alt * 1.2)) { const v = c.groundVelocity(), k = !c.landed && c.scenario === 'descent' ? min(26, alt / 9) : 0; this.gcam = [gy + 30 + v[1] * k, gz + 14 + v[2] * k * 0.55]; }
-      const p = new T.Vector3(this.gcam[0] - gy, -alt + 1.7, -(this.gcam[1] - gz)), d = p.length(); cam.position.copy(p); cam.fov = max(1.2, min(52, 2 * Math.atan(7.5 / d) * 180 / PI * 1.6)); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); return {};
+      const p = new T.Vector3(this.gcam[0] - gy, -alt + 1.7 + this.rh(this.gcam[0], this.gcam[1]), -(this.gcam[1] - gz)), d = p.length(); cam.position.copy(p); cam.fov = max(1.2, min(52, 2 * Math.atan(7.5 / d) * 180 / PI * 1.6)); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); return {};
     }
     let D = (csm ? (pr && !c.docked ? 25 + pr.range * 1.05 : c.lem ? 34 : 25) : 15.5) * this.zoom * max(W / H < 1.2 ? 1.12 : 1, 1.12 * H / W) * (1 + (this.inset || 0) / H); if (c.destroyed) D *= 1 + 1.5 * min(1, crashT / 5); if (c.staged && c.sep && c.t - c.sep < 6) D *= 1.5;
     if (!this.touched && c.destroyed) this.az += dt * 0.03;
@@ -338,6 +347,15 @@ export class View3D {
     const cx = W < 600 ? (W < H * 0.8 ? 0.03 : 0.12) : 0.07; cam.setViewOffset(W, H, -cx * W, -0.45 * (this.inset || 0), W, H); cam.updateProjectionMatrix(); return {};
   }
 
+  /** Pasa el relieve del vuelo a la tarjeta gráfica, una vez, y dice dónde está la nave. */
+  relief(c, gy, gz) {
+    const U = this.gu, t = c.terrain; U.uTer.value = t ? t.levels.length - 1 : 0; if (!t) return; U.uPos.value.set(gy - c.land[0], gz - c.land[1]); if (this.terr === t) return; this.terr = t;
+    t.levels.forEach((l, i) => {
+      const { w, h, H, S, step } = l, a = new Uint16Array(w * h * 4), F = T.DataUtils.toHalfFloat;
+      for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k++) { const e = H[k + (x < w - 1 ? 1 : 0)], o = H[k - (x ? 1 : 0)], n = H[k + (y < h - 1 ? w : 0)], s = H[k - (y ? w : 0)]; a[k * 4] = F(H[k]); a[k * 4 + 1] = F((e - o) / (2 * step)); a[k * 4 + 2] = F((n - s) / (2 * step)); a[k * 4 + 3] = F(S[k] / 70); }
+      const x = new T.DataTexture(a, w, h, T.RGBAFormat, T.HalfFloatType); x.minFilter = x.magFilter = T.LinearFilter; x.needsUpdate = true; U['uT' + i].value?.dispose?.(); U['uT' + i].value = x; U['uL' + i].value.set(l.x0, l.y0, 1 / step, 0); U['uS' + i].value.set(w, h);
+    });
+  }
   rockField(gy, gz, y, on, alt) {
     const near = on !== undefined && alt < 420; this.rocks.visible = this.rockSh.visible = near; if (!near) return;
     const C = 9, N = 11, key = `${Math.floor(gy / C)},${Math.floor(gz / C)}`; if (this.rk !== key) { this.rk = key; this.rl = []; const h = (i, j, k) => { let x = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1274126177) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };

@@ -1,11 +1,12 @@
 // Vuela las misiones completas con el software original y comprueba el resultado.
+import { ground } from '../tools/lib.js';
 import { readFileSync } from 'node:fs';
 import { build, SCENARIOS } from '../public/js/sim/scenarios.js';
 import { Dsky, KEYS } from '../public/js/agc/dsky.js';
 import { Crew } from '../public/js/sim/crew.js';
 import { Downlink } from '../public/js/agc/telemetry.js';
 const root = new URL('../public/', import.meta.url).pathname;
-const open = (id) => { const s = SCENARIOS[id]; return build(id, readFileSync(`${root}roms/${s.rom}.bin`), s.file && JSON.parse(readFileSync(`${root}data/${s.file}.json`))); };
+const open = (id) => { const s = SCENARIOS[id]; return ground(build(id, readFileSync(`${root}roms/${s.rom}.bin`), s.file && JSON.parse(readFileSync(`${root}data/${s.file}.json`)))); };
 let fails = 0; const check = (n, ok, info) => { console.log(ok ? 'OK  ' : 'MAL ', n, info); if (!ok) fails++; };
 const sym = JSON.parse(readFileSync(`${root}data/luminary099.sym.json`));
 for (const id of ['pdi', 'alarm', 'p64', 'early']) {

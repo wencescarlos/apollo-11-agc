@@ -1,4 +1,5 @@
 // Vuela con la tripulación automática los demás Apolos: subida, inyección, órbita lunar, descenso, regreso y reentrada.
+import { ground } from '../tools/lib.js';
 import { readFileSync } from 'node:fs';
 import { AGC } from '../public/js/agc/cpu.js';
 import { Dsky } from '../public/js/agc/dsky.js';
@@ -11,7 +12,7 @@ const pub = new URL('../public/', import.meta.url).pathname, only = process.argv
 const orbit = (c, mu, R) => { const E = dot(c.v, c.v) / 2 - mu / len(c.r), h = len(cross(c.r, c.v)), a = -mu / 2 / E, e = Math.sqrt(Math.max(0, 1 - h * h / mu / a)); return [(a * (1 + e) - R) / 1000, (a * (1 - e) - R) / 1000].map((v) => +v.toFixed(1)); };
 for (const [id, s] of Object.entries(SCENARIOS)) {
   if (!s.flight || s.manual || (only && !new RegExp(only).test(id))) continue;
-  const snap = JSON.parse(readFileSync(`${pub}data/${s.file}.json`)), im = snap.lvs && JSON.parse(readFileSync(`${pub}data/as${495 + s.flight}.json`)), c = build(id, readFileSync(`${pub}roms/${s.rom}.bin`), snap, im), d = new Dsky(c.agc), w = c.stage ? new Crew(c, d) : new FlightCrew(c, d), t0 = c.t;
+  const snap = JSON.parse(readFileSync(`${pub}data/${s.file}.json`)), im = snap.lvs && JSON.parse(readFileSync(`${pub}data/as${495 + s.flight}.json`)), c = ground(build(id, readFileSync(`${pub}roms/${s.rom}.bin`), snap, im)), d = new Dsky(c.agc), w = c.stage ? new Crew(c, d) : new FlightCrew(c, d), t0 = c.t;
   const over = () => c.destroyed || c.landed && c.scenario !== 'ascent' || (c.apollo && c.ended && c.met > c.ended + 25) || (c.scenario === 'ascent' && c.staged && c.t > 300 && c.thrust === 0) || c.t - t0 > 1500;
   while (!over()) { c.advance(0.1); w.tick(0.1); }
   let ok, text; const x = d.read();
