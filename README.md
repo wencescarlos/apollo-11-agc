@@ -1,1 +1,92 @@
-# apollo-11-agc
+# Apollo 11: simulador del ordenador de a bordo
+
+El Apollo Guidance Computer (AGC) en el navegador, ejecutando **sin modificar** el software que voló en julio de 1969:
+
+- **Luminary 099**, en el módulo lunar *Eagle*
+- **Comanche 055**, en el módulo de mando *Columbia*
+
+El ordenador no está imitado: es un emulador de la CPU que ejecuta la memoria de cuerda original y pilota un modelo físico de la nave. El aterrizaje, las alarmas 1202 y el despegue salen del propio programa, no de un guion.
+
+**Web:** https://apollo-11-agc.wencescarlos.workers.dev
+
+## Qué incluye
+
+| Parte | Detalle |
+|---|---|
+| CPU | Todas las instrucciones, interrupciones, contadores, alarmas de hardware y rearranque (GOJAM) |
+| DSKY | Pantalla, luces y teclado completos, con explicación en español de cada dato |
+| Módulo lunar | Plataforma inercial, acelerómetros, motores de descenso y ascenso, 16 propulsores RCS, radar de aterrizaje |
+| Módulo de mando | Órbita lunar, plataforma y propulsores bajo el autopiloto digital |
+| Código | 60.000 líneas del fuente original de cada nave, sincronizadas con la ejecución, con búsqueda y paso a paso |
+| Telemetría | El enlace descendente que recibía Houston, descodificado |
+| Referencia | Verbos, nombres, programas, alarmas e instrucciones; se teclean con un toque |
+
+## Misiones
+
+Cada una tiene enlace directo: `#pdi`, `#alarm`, `#p64`, `#early`, `#ascent`, `#csm`, `#benchlm`, `#benchcm`.
+
+Con «Tripulación automática» activada, el simulador teclea los procedimientos. Desactívala para hacerlos tú: te irá diciendo el paso siguiente.
+
+## Usarlo en tu ordenador
+
+Son archivos estáticos, sin compilación ni dependencias:
+
+```sh
+npm run dev      # http://localhost:8080
+npm test         # vuela todas las misiones y comprueba el resultado
+npm run deploy   # publica en Cloudflare
+```
+
+## Cómo se ha verificado
+
+- **Memorias de cuerda:** ensambladas con yaYUL. Las 36.640 y 36.598 palabras de los volcados de referencia (`.binsource`) coinciden.
+- **CPU:** comparada con yaAGC, el emulador de Virtual AGC. Durante 40 millones de ciclos de cada programa, registros, memoria borrable y canales coinciden en cada punto de control (cada 1.000 ciclos). También ciclo a ciclo en 300.000 ciclos de cada programa y en 6 millones de la batería *Validation*.
+- **Misiones** (`npm test`):
+
+| Misión | Resultado |
+|---|---|
+| Descenso | Alunizaje a unos 1 m/s, con unos 515 kg de combustible |
+| Descenso con avería del radar | Alarmas 1202 y 1201, y alunizaje correcto |
+| Despegue | Órbita a 5.534 pies/s y 60.000 pies de altura |
+
+Para repetir la comparación con yaAGC, con una copia de `virtualagc/virtualagc`:
+
+```sh
+gcc -O2 -w -I ruta/virtualagc/yaAGC -o reference test/reference.c
+node test/compare.js ./reference public/roms/luminary099.bin 40000000 1000
+```
+
+## La alarma 1202
+
+El 20 de julio de 1969, los acopladores del radar de encuentro pedían 12.800 incrementos de contador por segundo. Cada uno roba un ciclo de memoria: el 15 % de la CPU. La simulación aplica ese robo y nada más. Cuando la tripulación añade `V16 N68`, el Executive se queda sin *core sets*, da la alarma, descarta lo prescindible y sigue guiando la nave.
+
+El robo se aplica desde el encendido del motor, no antes.
+
+## Simplificaciones
+
+- La Luna es una esfera sin relieve, sin achatamiento ni concentraciones de masa.
+- El motor empuja sin desalineación y el combustible no chapotea.
+- El radar de encuentro solo existe como fuente de la avería.
+- El *Columbia* no tiene óptica ni motor principal.
+- No está el sistema de aborto AGS.
+
+## Estructura
+
+```
+public/js/agc/    CPU, DSKY y telemetría
+public/js/sim/    Física de las naves, plataforma inercial, tripulación y misiones
+public/js/ui/     Vistas, paneles y referencia
+public/roms/      Memorias de cuerda originales
+public/data/      Puntos de partida, símbolos, código fuente y listas de telemetría
+tools/            Generación de datos a partir de Virtual AGC y NASSP
+test/             Pruebas de misión y comparación con yaAGC
+```
+
+## Créditos y licencia
+
+- Software de vuelo: MIT Instrumentation Laboratory para la NASA, 1969. Dominio público.
+- Transcripción, ensamblador y emulador de referencia: [Virtual AGC](https://www.ibiblio.org/apollo/), de Ronald Burkey y colaboradores. `cpu.js` sigue el comportamiento de `agc_engine.c` (GPL-2.0-or-later).
+- Memoria borrable inicial, orientación de la nave y modelo del radar de aterrizaje: [NASSP](https://github.com/orbiternassp/NASSP) (GPL-2.0-or-later).
+- Tipografías: Jost y Courier Prime (SIL Open Font License).
+
+Este proyecto se distribuye con licencia **GPL-2.0-or-later** (`LICENSE`). No tiene relación con la NASA ni con el MIT.

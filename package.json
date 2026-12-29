@@ -1,0 +1,13 @@
+{
+  "name": "apollo-11-agc",
+  "version": "1.0.0",
+  "description": "Simulador del ordenador de a bordo del Apollo 11 con el software de vuelo original",
+  "private": true,
+  "type": "module",
+  "license": "GPL-2.0-or-later",
+  "scripts": {
+    "dev": "python3 -m http.server 8080 -d public",
+    "test": "node test/missions.js",
+    "deploy": "npx wrangler deploy"
+  }
+}

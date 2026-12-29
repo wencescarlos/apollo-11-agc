@@ -1,0 +1,259 @@
+import { REG, util, MCT_PER_SECOND } from '../agc/cpu.js';
+import { IMU } from './imu.js';
+import { add, sub, mulS, dot, cross, len, unit, mv, tmv, rotateBasis, orthonormalize, RAD } from './math.js';
+
+export const MU_MOON = 4.902778e12;
+const OMEGA = [3.32e-8, 2.6627e-6, -4.52e-8];   // rotación lunar en ejes de plataforma (WM del propio LGC)
+const FT = 0.3048, G0 = 9.80665, LBF = 4.4482216;
+const RCS_THRUST = 100 * LBF, RCS_FLOW = RCS_THRUST / (280 * G0);
+const DPS_MAX = 10500 * LBF, DPS_FTP = 9870 * LBF, APS = 3500 * LBF;
+const ARM = 1.68;                           // brazo lateral de los grupos RCS, metros
+const PAD = 3.0;                            // del centro de masas a las patas, metros
+
+// [cuadrante, dirección del chorro] por bit de los canales 5 y 6
+const JETS5 = ['4U', '4D', '3U', '3D', '2U', '2D', '1U', '1D'];
+const JETS6 = ['3A', '4F', '1F', '2A', '2L', '3R', '4R', '1L'];
+const QUAD = { 1: [-ARM, ARM], 2: [-ARM, -ARM], 3: [ARM, -ARM], 4: [ARM, ARM] };
+const PUSH = { U: [-1, 0, 0], D: [1, 0, 0], F: [0, 0, -1], A: [0, 0, 1], L: [0, 1, 0], R: [0, -1, 0] };
+export const JET_NAMES = [...JETS5, ...JETS6];
+const JETS = JET_NAMES.map((n) => ({ pos: [0, ...QUAD[n[0]]], f: PUSH[n[1]] }));
+
+const lerp = (x, x0, x1, a, b) => a + (b - a) * Math.max(0, Math.min(1, (x - x0) / (x1 - x0)));
+
+export class LunarModule {
+  constructor(agc, init) {
+    this.agc = agc;
+    this.t = 0; this.acc = 0;
+    this.r = init.r; this.v = init.v; this.body = init.body;
+    this.w = init.w || [0, 0, 0];
+    this.moonRadius = init.moonRadius;
+    this.mass = { ...init.mass };            // descDry, descProp, ascDry, ascProp, rcs
+    this.staged = !!init.staged;
+    this.landed = !!init.landed;
+    this.touchdown = null; this.contact = this.landed;
+    this.imu = new IMU(agc, { pipa: 0.01, bias: init.pipaBias, scale: init.pipaScale });
+    this.gimbal = [0, 0];                    // desviación del motor: fy, fz
+    this.auto = 0; this.thrust = 0; this.engineOn = false; this.manualThrottle = 0;
+    this.antenna = 24;
+    this.rhc = [0, 0, 0]; this.mode = init.mode || 'hold'; this.armed = !!init.armed;
+    this.jetMask = 0; this.jetSince = 0; this.jetOn = new Float64Array(16); this.jetLevel = new Float64Array(16);
+    this.tape = { alt: 0, rate: 0 };
+    this.rrSteal = false; this.scenario = init.scenario || 'descent';
+    this.cyc = 0;
+    this.radar = { range: 0, vel: [0, 0, 0], good: false };
+    this.accel = [0, 0, 0];
+    this.warp = 1;
+    agc.onChannel = (c, v) => this.channel(c, v);
+    agc.onRadar = (s) => this.radarWord(s);
+    this.setSwitches();
+  }
+
+  // ---- Interruptores de cabina (activos a nivel bajo) ----------------------------------------
+  setSwitches() {
+    const a = this.agc, bit = (ch, n, on) => a.setInput(ch, 1 << (n - 1), on ? 0 : 1 << (n - 1));
+    bit(0o30, 2, !this.staged);
+    bit(0o30, 3, this.armed);
+    bit(0o31, 13, this.mode === 'hold');
+    bit(0o31, 14, this.mode === 'auto');
+    bit(0o32, 9, false); bit(0o32, 10, false);
+  }
+  setMode(m) { this.mode = m; this.setSwitches(); }
+  arm(on) { this.armed = on; this.setSwitches(); }
+  setRHC(p, y, r) {
+    this.rhc = [p, y, r];
+    this.agc.setInput(0o31, 0o40000, p || y || r ? 0 : 0o40000);
+  }
+  /** Interruptor de velocidad de descenso: +1 frena la bajada 1 pie/s, -1 la acelera. */
+  rod(d) { this.agc.key2(d > 0 ? 0o40 : 0o100); this.rodUntil = this.t + 0.15; }
+
+  channel(ch, v) {
+    if (ch === 5 || ch === 6) {
+      this.flushJets();
+      this.jetMask = ch === 5 ? (this.jetMask & 0xff00) | (v & 0xff) : (this.jetMask & 0xff) | ((v & 0xff) << 8);
+    } else if (ch === 0o13) {
+      if ((v & 0o600) === 0o600) {
+        const e = this.agc.erasable, c = (x) => util.cpu2agc(Math.round(x * 42));
+        e[REG.RHCP] = c(this.rhc[0]); e[REG.RHCY] = c(this.rhc[1]); e[REG.RHCR] = c(this.rhc[2]);
+      }
+    } else this.imu.channel(ch, v);
+    if (this.onTelemetry && (ch === 0o34 || ch === 0o35)) this.onTelemetry(ch, v);
+    if (this.onOutput) this.onOutput(ch, v);
+  }
+  flushJets() {
+    const dt = this.agc.cycle - this.jetSince;
+    if (dt > 0) for (let i = 0; i < 16; i++) if (this.jetMask & (1 << i)) this.jetOn[i] += dt;
+    this.jetSince = this.agc.cycle;
+  }
+
+  get totalMass() {
+    const m = this.mass;
+    return m.ascDry + m.ascProp + m.rcs + (this.staged ? 0 : m.descDry + m.descProp);
+  }
+  inertia(m) {
+    if (this.staged) return [lerp(m, 2300, 4900, 4000, 9000), lerp(m, 2300, 4900, 3400, 4600), lerp(m, 2300, 4900, 5400, 8000)];
+    return [lerp(m, 7000, 15200, 17200, 31200), lerp(m, 7000, 15200, 20100, 33900), lerp(m, 7000, 15200, 21700, 32500)];
+  }
+  altitude() { return len(this.r) - this.moonRadius - PAD; }
+  groundVelocity() { return sub(this.v, cross(OMEGA, this.r)); }
+
+  /** Actuadores que el AGC mueve por contadores de salida. */
+  drains() {
+    const a = this.agc, e = a.erasable, c14 = a.io[0o14];
+    if (c14 & 0o10) {
+      const n = util.agc2cpu(e[REG.THRUST]); e[REG.THRUST] = 0; a.io[0o14] &= ~0o10;
+      if (this.armed && !this.staged) this.auto = Math.max(0, Math.min(12, this.auto + 0.0035 * n));
+    }
+    if (c14 & 0o4) {
+      const n = e[REG.ALTM]; a.io[0o14] &= ~0o4;
+      if (c14 & 2) this.tape.rate = n; else this.tape.alt = n;
+    }
+  }
+
+  radarFrame() {
+    const al = -6 * RAD, be = -this.antenna * RAD, { cos, sin } = Math;
+    return [[cos(be), sin(al) * sin(be), -sin(be) * cos(al)], [0, cos(al), sin(al)], [sin(be), -sin(al) * cos(be), cos(be) * cos(al)]];
+  }
+  stepRadar(dt) {
+    const a = this.agc;
+    if (a.io[0o12] & 0o10000) this.antenna = Math.max(0, this.antenna - 2.4 * dt);
+    const f = this.radarFrame();
+    const beam = tmv(f, [-Math.cos(20.38 * RAD), 0, -Math.sin(20.38 * RAD)]);
+    const up = unit(this.r), dir = tmv(this.body, beam);
+    const c = -dot(up, dir), alt = this.altitude();
+    const range = c > 0.05 ? alt / c / FT : 1e6;
+    const good = !this.staged && range > 10 && range < 50000;
+    const vel = mulS(mv(f, mv(this.body, this.groundVelocity())), 1 / FT);
+    this.radar = { range, vel, good };
+    let on = 0;
+    if (good) on |= 0o220;                              // datos de altitud y velocidad válidos
+    if (this.antenna === 24) on |= 0o40; else if (this.antenna === 0) on |= 0o100;
+    if (good && range < 2500) on |= 0o400;
+    a.setInput(0o33, 0o760, ~on & 0o760);
+  }
+  radarWord(sel) {
+    const { range, vel } = this.radar;
+    switch (sel) {
+      case 4: return Math.trunc(12288 - vel[0] / 0.643966);
+      case 5: return Math.trunc(12288 + vel[1] / 1.211975);
+      case 6: return Math.trunc(12288 + vel[2] / 0.866807);
+      case 7: return Math.min(32767, Math.trunc(range / (range >= 2500 ? 5.395 : 1.079)));
+      default: return 0;
+    }
+  }
+
+  /** Paso de física. */
+  step(dt) {
+    const a = this.agc, m = this.mass;
+    this.flushJets();
+    this.drains();
+    // Motor principal
+    const c11 = a.io[0o11];
+    const cmd = (c11 & 0o10000) && !(c11 & 0o20000);
+    this.engineOn = !!cmd && this.armed && !this.stopped && (this.staged ? m.ascProp > 0 : m.descProp > 0);
+    let target = 0;
+    if (this.engineOn) target = this.staged ? APS : Math.min(DPS_FTP, DPS_MAX * Math.min(1, 0.1 + this.manualThrottle + this.auto * 0.075));
+    if (!this.armed) this.auto = 0;
+    const slew = (this.staged ? 60000 : 40102) * dt;
+    this.thrust += Math.max(-slew * 3, Math.min(slew, target - this.thrust));
+    if (this.thrust < 1) this.thrust = 0;
+    if (this.staged) m.ascProp = Math.max(0, m.ascProp - this.thrust / (309 * G0) * dt);
+    else m.descProp = Math.max(0, m.descProp - this.thrust / ((this.thrust > 28000 ? 303.5 : 299) * G0) * dt);
+    // Cardanes del motor de descenso: 0,2 grados por segundo
+    const c12 = a.io[0o12], gr = 0.2 * RAD * dt, lim = 6 * RAD;
+    if (!this.staged && this.armed) {
+      const pitch = ((c12 >> 8) & 1) - ((c12 >> 9) & 1), roll = ((c12 >> 10) & 1) - ((c12 >> 11) & 1);
+      this.gimbal[1] = Math.max(-lim, Math.min(lim, this.gimbal[1] + pitch * gr));
+      this.gimbal[0] = Math.max(-lim, Math.min(lim, this.gimbal[0] - roll * gr));
+    }
+    const mass = this.totalMass;
+    const cgx = this.staged ? 6.2 : lerp(mass, 7000, 15200, 5.41, 4.75);     // estación del centro de masas, metros
+    const fy = this.staged ? 0 : this.gimbal[0], fz = this.staged ? 0 : this.gimbal[1];
+    let F = [this.thrust, this.thrust * fy, this.thrust * fz];
+    const L = cgx - 3.91;
+    let T = this.staged ? [0, 0, 0] : [0, L * F[2], -L * F[1]];
+    // RCS: fracción del paso que cada propulsor ha estado abierto
+    const cyc = dt * MCT_PER_SECOND;
+    let used = 0;
+    for (let i = 0; i < 16; i++) {
+      const k = m.rcs > 0 ? Math.min(1, this.jetOn[i] / cyc) : 0;
+      this.jetLevel[i] = k; this.jetOn[i] = 0;
+      if (!k) continue;
+      const j = JETS[i], f = mulS(j.f, RCS_THRUST * k);
+      F = add(F, f);
+      T = add(T, cross([6.45 - cgx, j.pos[1], j.pos[2]], f));
+      used += k;
+    }
+    m.rcs = Math.max(0, m.rcs - used * RCS_FLOW * dt);
+
+    const up = unit(this.r), g = MU_MOON / dot(this.r, this.r);
+    let acc = mulS(tmv(this.body, F), 1 / mass);       // aceleración específica, inercial
+    if (this.landed) {
+      if (this.staged && dot(acc, up) > g) { this.landed = false; this.liftoff = this.t; }
+      else {
+        this.v = cross(OMEGA, this.r); this.r = add(this.r, mulS(this.v, dt));
+        this.body = orthonormalize(rotateBasis(this.body, mulS(mv(this.body, OMEGA), dt)));
+        this.w = [0, 0, 0]; acc = mulS(up, g);
+      }
+    }
+    if (!this.landed) {
+      const I = this.inertia(mass), h = [I[0] * this.w[0], I[1] * this.w[1], I[2] * this.w[2]];
+      const net = sub(T, cross(this.w, h));
+      this.w = [0, 1, 2].map((i) => this.w[i] + net[i] / I[i] * dt);
+      this.body = rotateBasis(this.body, mulS(this.w, dt));
+      if ((this.cyc++ & 63) === 0) this.body = orthonormalize(this.body);
+      const a0 = add(acc, mulS(up, -g));
+      const r1 = add(this.r, add(mulS(this.v, dt), mulS(a0, dt * dt / 2)));
+      const a1 = add(acc, mulS(r1, -MU_MOON / len(r1) ** 3));
+      this.v = add(this.v, mulS(add(a0, a1), dt / 2)); this.r = r1;
+      const alt = this.altitude();
+      if (alt < 1.7 && !this.staged) this.contact = true;
+      if (alt <= 0 && !(this.liftoff && this.t < this.liftoff + 5)) this.touch(up);
+    }
+    this.accel = acc;
+    this.stepRadar(dt);
+    // Fallo del 20 de julio: el radar de encuentro pide 6.400 incrementos por segundo a cada uno de sus dos
+    // contadores CDU. Son ciclos que la CPU pierde: un 15 %. Se aplica desde el encendido del motor.
+    if (this.engineOn) this.ignited = true;
+    a.steal = this.rrSteal && this.ignited && !this.landed ? 12800 / MCT_PER_SECOND : 0;
+    if (this.rodUntil && this.t > this.rodUntil) { a.writeIO(0o16, 0); this.rodUntil = 0; }
+    if (this.proUntil && this.t > this.proUntil) { a.pro(false); this.proUntil = 0; }
+    this.imu.step(this.body, acc, dt);
+    this.t += dt;
+  }
+
+  touch(up) {
+    const gv = this.groundVelocity(), vs = dot(gv, up), hs = len(sub(gv, mulS(up, vs)));
+    const tilt = Math.acos(Math.min(1, dot(this.body[0], up))) / RAD;
+    this.touchdown = { t: this.t, vs, hs, tilt, prop: this.mass.descProp, ok: vs > -3.05 && hs < 1.22 && tilt < 12 };
+    this.landed = true; this.r = mulS(up, this.moonRadius + PAD); this.w = [0, 0, 0];
+  }
+  /** Separa la etapa de descenso: solo queda el motor de ascenso. */
+  stage() { this.staged = true; this.thrust = 0; this.setSwitches(); }
+
+  /** Avanza el conjunto AGC + nave dt segundos, en pasos de 10 ms. */
+  advance(seconds) {
+    this.acc += seconds;
+    const h = 0.01;
+    while (this.acc >= h) {
+      this.acc -= h;
+      this.frac = (this.frac || 0) + h * MCT_PER_SECOND;
+      const n = Math.floor(this.frac); this.frac -= n;
+      this.agc.run(n);
+      this.step(h);
+    }
+  }
+  save() {
+    const o = { agc: this.agc.save(), imu: { platform: this.imu.platform, rem: this.imu.rem, angles: this.imu.angles, bias: this.imu.bias, scale: this.imu.scale } };
+    for (const k of ['t', 'r', 'v', 'body', 'w', 'moonRadius', 'mass', 'staged', 'landed', 'contact', 'touchdown', 'gimbal', 'auto', 'thrust', 'manualThrottle',
+      'antenna', 'mode', 'armed', 'jetMask', 'jetSince', 'tape', 'rrSteal', 'frac', 'stopped', 'scenario', 'orbit', 'ignited']) o[k] = this[k];
+    return JSON.parse(JSON.stringify(o));
+  }
+  static restore(agc, s) {
+    s = JSON.parse(JSON.stringify(s));
+    const lm = new LunarModule(agc, { ...s, pipaBias: s.imu.bias, pipaScale: s.imu.scale });
+    const { agc: cpu, imu, ...rest } = s;
+    Object.assign(lm, rest); Object.assign(lm.imu, imu);
+    agc.load(cpu);
+    return lm;
+  }
+}

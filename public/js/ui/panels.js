@@ -1,0 +1,194 @@
+import { app, el, $, num, type, flightData, banner, pretty } from '../app.js';
+import { drawBall } from './view.js';
+import { VERBS, EXT_VERBS, NOUNS, PROGRAMS, ALARMS, INSTRUCTIONS } from './reference.js';
+import { JET_NAMES } from '../sim/lm.js';
+import { CSM_JETS } from '../sim/csm.js';
+
+const oct = (v, n = 5) => (v & (n === 6 ? 0o177777 : 0o77777)).toString(8).padStart(n, '0');
+const group = (t, ...k) => el('section', { class: 'group' }, el('h3', {}, t), ...k);
+const gauge = (t) => { const b = el('b'), e = el('div', { class: 'gauge' }, el('span', {}, t), b, el('i')); return { e, set(txt, v, warn) { b.textContent = txt; e.style.setProperty('--v', Math.max(0, Math.min(1, v))); e.classList.toggle('warn', !!warn); } }; };
+const seg = (opts, on) => { const e = el('div', { class: 'seg', role: 'group' }, ...opts.map(([v, t]) => el('button', { 'data-v': v, onclick: () => on(v) }, t))); return { e, set(v) { for (const b of e.children) b.setAttribute('aria-pressed', b.dataset.v === String(v)); } }; };
+
+// ---- Vuelo -----------------------------------------------------------------------------------
+export function flightPanel(root) {
+  let u = {}, csm;
+  const build = () => {
+    const c = app.craft; csm = !c.stage; u = {};
+    u.ball = el('canvas', { 'aria-label': 'Indicador de actitud' });
+    u.thr = gauge('Empuje'); u.fuel = gauge('Combustible'); u.rcs = gauge('RCS'); u.cpu = gauge('Ordenador');
+    u.jets = el('div', { class: 'jets' }, ...(csm ? CSM_JETS : JET_NAMES).map((j) => el('span', {}, j)));
+    const stick = el('div', { class: 'stick', role: 'application', 'aria-label': 'Palanca de actitud', tabindex: 0 });
+    const setStick = (x, y) => { stick.style.setProperty('--x', x * 46 + 'px'); stick.style.setProperty('--y', y * 46 + 'px'); const q = (v) => (Math.abs(v) < 0.12 ? 0 : csm ? Math.sign(v) : v * 0.55); app.craft.setRHC(q(y), 0, q(x)); };
+    const mv = (e) => { const r = stick.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } setStick(x, y); };
+    stick.onpointerdown = (e) => { stick.setPointerCapture(e.pointerId); mv(e); }; stick.onpointermove = (e) => { if (stick.hasPointerCapture(e.pointerId)) mv(e); }; stick.onpointerup = stick.onpointercancel = () => setStick(0, 0);
+    const arrows = { ArrowUp: [0, -0.6], ArrowDown: [0, 0.6], ArrowLeft: [-0.6, 0], ArrowRight: [0.6, 0] };
+    stick.onkeydown = (e) => { if (arrows[e.key]) { e.preventDefault(); setStick(...arrows[e.key]); } }; stick.onkeyup = () => setStick(0, 0);
+    u.mode = seg(csm ? [['auto', 'Auto'], ['hold', 'Hold'], ['free', 'Free']] : [['auto', 'Auto'], ['hold', 'Hold'], ['off', 'Off']], (v) => { app.craft.setMode(v); });
+    root.replaceChildren(
+      group(c.bench ? 'Plataforma' : 'Actitud y sistemas', el('div', { class: 'fly' }, u.ball, el('div', { class: 'gauges' }, ...(c.bench ? [u.cpu.e] : csm ? [u.rcs.e, u.cpu.e] : [u.thr.e, u.fuel.e, u.rcs.e, u.cpu.e])))),
+      ...(c.bench ? [] : [group(csm ? 'Propulsores: P cabeceo, G guiñada, A alabeo' : 'Propulsores de actitud', u.jets)]));
+    if (c.bench) { root.append(el('p', { class: 'note' }, 'En el banco no hay nave: la plataforma está quieta y los acelerómetros miden una gravedad terrestre.')); return; }
+    const ctl = el('div', { class: 'ctl' });
+    ctl.append(el('div', {}, el('p', {}, csm ? 'Control de actitud del CMC' : 'Control PGNS'), u.mode.e));
+    if (!csm) {
+      u.arm = el('button', { class: 'btn', onclick: () => { app.craft.arm(!app.craft.armed); if (app.craft.armed) app.craft.stopped = false; } });
+      u.stop = el('button', { class: 'btn stop', onclick: () => { app.craft.stopped = true; app.craft.arm(false); } }, 'Parar');
+      ctl.append(el('div', {}, el('p', {}, 'Motor'), el('div', { class: 'pair' }, u.arm, u.stop)));
+      if (c.scenario === 'descent') {
+        ctl.append(el('div', {}, el('p', {}, 'ROD, velocidad de bajada'), el('div', { class: 'pair' }, el('button', { class: 'btn', onclick: () => app.craft.rod(1) }, 'Frenar'), el('button', { class: 'btn', onclick: () => app.craft.rod(-1) }, 'Bajar más'))));
+        u.p66 = el('button', { class: 'btn', onclick: () => { $('#auto').checked && $('#auto').click(); app.craft.setMode('hold'); app.craft.rod(1); banner('Mando en ATT HOLD. El ordenador entra en P66 si ya vuela en P64 o P65.'); } }, 'Tomar el control (P66)');
+        u.rr = el('input', { type: 'checkbox', onchange: (e) => { app.craft.rrSteal = e.target.checked; } });
+        ctl.append(el('div', {}, el('p', {}, 'Volar a mano'), u.p66), el('div', {}, el('p', {}, 'Avería del 20 de julio'), el('label', { class: 'switch', style: 'margin:0' }, u.rr, el('span'), 'Radar de encuentro')));
+      }
+    }
+    ctl.append(el('div', {}, el('p', {}, 'Palanca de actitud'), stick));
+    root.append(group('Mandos', ctl));
+    if (!csm) { u.trace = el('canvas', { id: 'trace', 'aria-label': 'Perfil de altitud' }); root.append(group('Altitud', u.trace)); }
+  };
+  return { reset: () => { u = {}; }, show: () => { if (!u.ball) build(); }, update() {
+    const c = app.craft; if (!u.ball || !c) return;
+    drawBall(u.ball, c.imu.angles, c.w);
+    if (app.samples > 60) { const free = (app.prof.get(-2) || 0) / app.samples; u.cpu.set(num((1 - free) * 100) + ' % ocupado', 1 - free, free < 0.08); }
+    if (c.bench) return;
+    [...u.jets.children].forEach((s, i) => s.classList.toggle('on', c.jetLevel[i] > 0 || (app.view.glow?.[i] || 0) > 0.2));
+    u.mode.set(c.mode);
+    if (!c.stage) { u.rcs.set(num(c.rcs) + ' kg', c.rcs / 500); return; }
+    const max = c.staged ? 15569 : 43904; u.thr.set(num(c.thrust / max * 100) + ' %', c.thrust / max);
+    const pr = c.staged ? c.mass.ascProp : c.mass.descProp, pm = c.staged ? 2376 : 8248; u.fuel.set(num(pr / pm * 100, 1) + ' %', pr / pm, pr / pm < 0.06);
+    u.rcs.set(num(c.mass.rcs) + ' kg', c.mass.rcs / 287);
+    u.arm.textContent = c.armed ? 'Desarmar' : 'Armar'; if (u.rr) u.rr.checked = c.rrSteal;
+    trace(u.trace);
+  } };
+}
+function trace(cv) {
+  const d = Math.min(2, devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
+  if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+  const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+  const T = app.trail; if (T.length < 2) { g.fillStyle = '#d3d8d4'; g.font = '15px Jost'; g.fillText('El perfil aparecerá al avanzar el vuelo.', 0, 24); return; }
+  const t0 = T[0][0], t1 = T.at(-1)[0], top = Math.max(...T.map((p) => p[1])) * 1.05 || 1, X = (t) => 46 + (t - t0) / (t1 - t0) * (w - 52), Y = (a) => h - 22 - a / top * (h - 32);
+  g.font = '13px Jost'; g.fillStyle = '#d3d8d4'; g.strokeStyle = '#6d7674'; g.lineWidth = 1;
+  const st = [100, 250, 500, 1000, 2500, 5000, 10000, 25000].find((s) => top / s <= 4.5) || 50000;
+  for (let a = 0; a < top; a += st) { g.beginPath(); g.moveTo(46, Y(a)); g.lineTo(w, Y(a)); g.stroke(); g.fillText(top > 4000 ? num(a / 1000, st % 1000 ? 1 : 0) + ' km' : num(a) + ' m', 0, Y(a) + 4); }
+  const m = [30, 60, 120, 300, 600].find((s) => (t1 - t0) / s <= 6) || 1200;
+  for (let t = Math.ceil(t0 / m) * m; t <= t1; t += m) g.fillText(num(t / 60, m % 60 ? 1 : 0) + ' min', Math.min(X(t), w - 42), h - 4);
+  g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); T.forEach((p, i) => (i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1])))); g.stroke();
+}
+
+// ---- Comandos --------------------------------------------------------------------------------
+export function commandsPanel(root) {
+  const q = el('input', { class: 'search', type: 'search', placeholder: 'Buscar: altitud, 1202, V82…', 'aria-label': 'Buscar en los comandos', oninput: () => draw() }), out = el('div');
+  root.append(el('p', { class: 'note' }, 'El DSKY habla con verbos (qué hacer) y nombres (con qué dato). Toca una secuencia y se tecleará sola.'), el('div', { class: 'tools', style: 'margin-top:.7rem' }, q), out);
+  const draw = () => {
+    const L = app.rom === 'luminary099' ? 'L' : 'C', s = q.value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const ok = (p, e) => (!e[3] || e[3] === L) && (!s || (p + e[0] + ' ' + e[1]).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(s));
+    const sec = (t, p, rows) => { const r = rows.filter((e) => ok(p, e)); return r.length ? group(t, el('ul', { class: 'list' }, ...r.map((e) => el('li', {}, el('b', {}, p + e[0]), el('span', {}, e[1]), e[2] ? el('button', { class: 'btn small', onclick: () => type(e[2]) }, pretty(e[2])) : null)))) : null; };
+    const k = [sec('Nombres', 'N', NOUNS), sec('Programas', 'P', PROGRAMS[L]), sec('Verbos', 'V', VERBS), sec('Verbos extendidos', 'V', EXT_VERBS), sec('Alarmas de programa', '', Object.entries(ALARMS).sort())].filter(Boolean);
+    out.replaceChildren(...(k.length ? k : [el('p', {}, 'Nada coincide con la búsqueda. Prueba con un número o con otra palabra.')]));
+  };
+  return { reset: draw, show: draw };
+}
+
+// ---- Código ----------------------------------------------------------------------------------
+const H = 22, srcCache = {};
+export function codePanel(root) {
+  let src = null, follow = true, pcLine = -1, hits = [], hit = 0;
+  const now = el('p', { class: 'now' }), inner = el('div', { class: 'in' }), paper = el('div', { class: 'paper', tabindex: 0, 'aria-label': 'Listado del programa original' }, inner);
+  const sel = el('select', { 'aria-label': 'Módulo', onchange: () => { setFollow(false); go(src.mods[sel.value]); } });
+  const q = el('input', { class: 'search', type: 'search', placeholder: 'Buscar etiqueta o texto', 'aria-label': 'Buscar en el código', onkeydown: (e) => { if (e.key === 'Enter') find(); }, oninput: () => { hits = []; } });
+  const bF = el('button', { class: 'btn', onclick: () => setFollow(!follow) }), bS = el('button', { class: 'btn', onclick: step }, 'Ejecutar una instrucción');
+  const regs = el('div', { class: 'regs' });
+  root.append(el('p', { class: 'note' }, 'Código fuente original, sincronizado con la instrucción que se está ejecutando.'), el('div', { class: 'tools', style: 'margin-top:.7rem' }, bF, bS), now, el('div', { class: 'tools' }, sel, q, el('button', { class: 'btn', onclick: find }, 'Buscar')), paper, el('div', { style: 'height:.8rem' }), regs);
+  const setFollow = (f) => { follow = f; bF.textContent = f ? 'Dejar de seguir' : 'Seguir la ejecución'; }; setFollow(true);
+  const go = (n) => { paper.scrollTop = Math.max(0, n * H - paper.clientHeight / 3); render(); };
+  async function step() { const { setSpeed } = await import('../app.js'); setSpeed(0); setFollow(true); const a = app.craft.agc, n = a.instructions; let g = 0; while (a.instructions === n && g++ < 400) a.step(); api.update(true); }
+  function find() {
+    if (!src || !q.value.trim()) return; setFollow(false);
+    if (!hits.length) { const s = q.value.trim().toUpperCase(); const l = src.lines.findIndex((t) => t[1].startsWith(s) && !/[A-Z0-9]/.test(t[1][s.length] || ' ')); hits = []; src.lines.forEach((t, i) => { if (i !== l && t[1].toUpperCase().includes(s)) hits.push(i); }); if (l >= 0) hits.unshift(l); hit = 0; } else hit = (hit + 1) % hits.length;
+    now.textContent = hits.length ? `Resultado ${hit + 1} de ${num(hits.length)}. Pulsa Buscar otra vez para el siguiente.` : 'No aparece en este programa.'; if (hits.length) { q.dataset.at = hits[hit]; go(hits[hit]); }
+  }
+  async function load() {
+    const rom = app.rom; if (src?.rom === rom) return; src = null; now.textContent = 'Cargando 60.000 líneas de código…'; inner.replaceChildren();
+    try {
+      const t = (srcCache[rom] ??= await (await fetch(`data/${rom}.src.txt`)).text()); if (rom !== app.rom) return;
+      const s = { rom, lines: [], at: new Map(), mods: {} };
+      for (const l of t.split('\n')) {
+        if (l[0] === '@') { s.mods[l.slice(1)] = s.lines.length; s.lines.push([null, l.slice(1).replace(/_/g, ' '), 1]); continue; }
+        const i = l.indexOf('\t'), a = l.slice(0, i); if (a) s.at.set(parseInt(a, 16), s.lines.length); s.lines.push([a ? parseInt(a, 16) : null, l.slice(i + 1)]);
+      }
+      src = s; inner.style.height = s.lines.length * H + 'px'; sel.replaceChildren(...Object.keys(s.mods).map((m) => el('option', { value: m }, m.replace(/_/g, ' ')))); now.textContent = ''; api.update(true);
+    } catch { now.textContent = 'No se ha podido cargar el código. Comprueba la conexión y vuelve a abrir esta pestaña.'; }
+  }
+  const adr = (p) => (p >= 2048 && p < 4096 ? oct(p - 2048 + 0o4000, 4) : `${(p >> 10).toString(8).padStart(2, '0')},${oct((p & 1023) + 0o2000, 4)}`);
+  function render() {
+    if (!src) return; const a = Math.max(0, Math.floor(paper.scrollTop / H) - 8), b = Math.min(src.lines.length, a + Math.ceil(paper.clientHeight / H) + 18), f = [];
+    for (let i = a; i < b; i++) { const [p, t, m] = src.lines[i]; const e = el('div', { class: 'ln' + (m ? ' m' : i === pcLine || (!follow && +q.dataset.at === i) ? ' pc' : (i >> 1) & 1 ? ' g' : ''), style: `top:${i * H}px` }); if (p !== null) e.append(el('em', {}, adr(p))); e.append(t); f.push(e); }
+    inner.replaceChildren(...f);
+  }
+  paper.addEventListener('scroll', render, { passive: true }); paper.addEventListener('pointerdown', () => follow && setFollow(false)); paper.addEventListener('wheel', () => follow && setFollow(false), { passive: true });
+  const api = { reset: load, show: load, update(force) {
+    const c = app.craft; if (!c) return; const a = c.agc, e = a.erasable, pc = a.loc(e[5] & 0o7777) - 4096;
+    regs.replaceChildren(...[['A', oct(e[0], 6)], ['L', oct(e[1])], ['Q', oct(e[2])], ['Z', oct(e[5], 4)], ['Banco fijo', (e[4] >> 10).toString(8)], ['Banco borrable', (e[3] >> 8).toString(8)], ['Interrupción', a.inIsr ? ['', 'T6RUPT', 'T5RUPT', 'T3RUPT', 'T4RUPT', 'KEYRUPT1', 'KEYRUPT2', 'UPRUPT', 'DOWNRUPT', 'RADARUPT', 'RUPT10'][a.rupt[0]] : 'no'], ['Instrucciones', num(a.instructions)]].map(([k, v]) => el('div', {}, k, el('b', {}, v))));
+    if (!src) return; const l = src.at.get(pc);
+    if (l !== undefined && follow) { pcLine = l; const m = app.map.modules[app.own[pc]]; now.textContent = `Ejecutando ${m?.replace(/_/g, ' ')}`; if (m && sel.value !== m) sel.value = m; const top = l * H; if (force || top < paper.scrollTop + 40 || top > paper.scrollTop + paper.clientHeight - 60) go(l); else render(); }
+  } };
+  return api;
+}
+
+// ---- CPU -------------------------------------------------------------------------------------
+const NICE = { '-2': 'Libre (autocomprobación y espera)', '-1': 'Memoria borrable' };
+export function cpuPanel(root) {
+  const load = el('div', { class: 'gauges' }), io = el('tbody'), jobs = el('div', { class: 'regs' }), tim = el('div', { class: 'regs' }), look = el('b'), addr = el('input', { class: 'search', placeholder: 'Símbolo, por ejemplo TIME1', 'aria-label': 'Símbolo de memoria borrable', value: 'TIME1' });
+  root.append(group('En qué gasta el tiempo', el('p', { class: 'note', style: 'margin-bottom:.6rem' }, 'Muestras tomadas durante los últimos segundos, por módulo del programa.'), load),
+    group('Executive: trabajos en marcha', jobs), group('Contadores', tim),
+    group('Leer memoria', el('div', { class: 'tools' }, addr), el('p', {}, look)),
+    group('Canales de entrada y salida', el('table', {}, io)));
+  const CH = [[5, 'Propulsores de cabeceo y guiñada'], [6, 'Propulsores de alabeo'], [0o10, 'Relés del DSKY'], [0o11, 'Luces y motor'], [0o12, 'Plataforma y cardanes del motor'], [0o13, 'Radar, telemetría y alarmas'], [0o14, 'Impulsos de CDU, giróscopos y gases'], [0o15, 'Última tecla'], [0o30, 'Discretos de la nave'], [0o31, 'Palancas y modo'], [0o32, 'Propulsores averiados y PRO'], [0o33, 'Radares']];
+  return { update() {
+    const c = app.craft; if (!c) return; const a = c.agc, e = a.erasable;
+    if (app.samples > 60) load.replaceChildren(...[...app.prof].sort((x, y) => y[1] - x[1]).slice(0, 9).map(([m, n]) => { const g = gauge(NICE[m] || app.map.modules[m].replace(/_/g, ' ').replace(/ AND /g, ' & ').toLowerCase().replace(/^./, (x) => x.toUpperCase())); g.set(num(n / app.samples * 100, 1) + ' %', n / app.samples); return g.e; }));
+    const pr = app.sym.PRIORITY ?? 0o167, rows = []; for (let i = 0; i < (app.rom === 'luminary099' ? 8 : 7); i++) { const v = e[pr + i * 12]; rows.push([i ? `Core set ${i}` : 'En ejecución', v === 0o77777 || v === undefined ? 'libre' : 'prior. ' + ((v >> 9) & 0o37).toString(8)]); }
+    jobs.replaceChildren(...rows.map(([k, v]) => el('div', {}, k, el('b', {}, v))));
+    tim.replaceChildren(...['TIME2', 'TIME1', 'TIME3', 'TIME4', 'TIME5', 'TIME6', 'CDUX', 'CDUY', 'CDUZ', 'PIPAX', 'PIPAY', 'PIPAZ'].map((n, i) => el('div', {}, n, el('b', {}, oct(e[0o24 + (i < 6 ? i : i < 9 ? i : i + 2)])))));
+    const s = addr.value.trim().toUpperCase(), v = { TIME1: 0o25, TIME2: 0o24 }[s] ?? app.sym[s]; look.textContent = v === undefined ? 'Ese símbolo no existe en la memoria borrable de este programa.' : `E${v >> 8},${oct((v & 255) + 0o1400, 4)}: ${oct(e[v])} ${oct(e[v + 1])} ${oct(e[v + 2])} en octal`;
+    io.replaceChildren(...CH.map(([n, t]) => el('tr', {}, el('td', {}, n.toString(8).padStart(2, '0')), el('td', {}, t), el('td', { class: 'n' }, oct(a.io[n])))));
+  } };
+}
+
+// ---- Telemetría ------------------------------------------------------------------------------
+export function telemetryPanel(root) {
+  const head = el('p', { class: 'now' }), raw = el('p', { class: 'note', style: 'font-variant-numeric:tabular-nums;word-spacing:.4em' }), body = el('tbody'); let n = -1;
+  root.append(el('p', { class: 'note' }, 'Lo que recibía Houston: 100 palabras por segundo que el ordenador elige según la fase del vuelo.'), group('Flujo de palabras', raw), group('Lista descodificada', head, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Variable'), el('th', { class: 'n', style: 'text-align:right' }, 'Valor'), el('th', { style: 'text-align:right' }, 'Octal'))), body)));
+  return { reset: () => { n = -1; body.replaceChildren(); }, update(f) {
+    const t = app.tm; if (!t) return; raw.textContent = t.recent.slice(-40).map((w) => oct(w)).join(' ');
+    const d = t.decode(); if (!d) { head.textContent = t.last ? `Lista ${t.last.id}: formato sin descodificar.` : 'Esperando la palabra de sincronismo…'; return; }
+    if (d.n === n && !f) return; n = d.n; head.textContent = `Lista ${d.id}, «${d.title}». Una completa cada dos segundos.`;
+    body.replaceChildren(...d.fields.filter((x) => !/^GARBAGE|SPARE/.test(x.name)).map((x) => el('tr', {}, el('td', {}, x.name), el('td', { class: 'n' }, x.value === undefined ? '' : Math.abs(x.value) >= 1000 || x.value === 0 ? num(x.value) : x.value.toLocaleString('es-ES', { maximumSignificantDigits: 5 })), el('td', { class: 'n', style: 'font-weight:400' }, x.raw))));
+  } };
+}
+
+// ---- Guía ------------------------------------------------------------------------------------
+export function guidePanel(root) {
+  const d = el('div', { class: 'prose' });
+  d.innerHTML = `
+<h2>Qué estás viendo</h2>
+<p>Un emulador del Apollo Guidance Computer que ejecuta, sin cambiar un bit, los programas que volaron en julio de 1969: Luminary 099 en el módulo lunar y Comanche 055 en el de mando. La nave es un modelo físico: el ordenador lee sus sensores simulados y mueve sus motores. Nada del aterrizaje está grabado.</p>
+<h2>Cómo hablar con el DSKY</h2>
+<p>Se teclea un verbo y un nombre: <kbd>VERB</kbd> <kbd>1</kbd> <kbd>6</kbd> <kbd>NOUN</kbd> <kbd>3</kbd> <kbd>6</kbd> <kbd>ENTR</kbd> significa «vigila el reloj». Los tres registros no llevan coma decimal ni unidades: la tripulación las sabía de memoria. Aquí las tienes debajo de la pantalla.</p>
+<p>Si VERB y NOUN parpadean, el ordenador espera respuesta: <kbd>PRO</kbd> para aceptar, <kbd>ENTR</kbd> para repetir o confirmar, <kbd>V34 ENTR</kbd> para terminar. <kbd>KEY REL</kbd> le devuelve la pantalla y <kbd>RSET</kbd> apaga las luces de error. En un teclado físico valen V, N, E, P, R, K, C, los números y los signos.</p>
+<h2>El descenso, paso a paso</h2>
+<p>P63 frena la nave desde 15 km y 1.700 m/s. El radar de aterrizaje corrige la altitud cuando tecleas V57 ENTR; sin ese paso, el ordenador cree estar unos 700 metros más abajo. A 2.300 metros entra P64, la nave se endereza y el ángulo LPD señala el lugar. P65 baja en vertical. Para volar como Armstrong, pulsa «Tomar el control (P66)» cerca del suelo.</p>
+<h2>Las alarmas 1201 y 1202</h2>
+<p>Con el radar de encuentro mal configurado, sus acopladores pedían 12.800 incrementos de contador por segundo. Cada uno roba un ciclo de memoria: el 15 % del ordenador. Al añadir V16 N68, el Executive se queda sin sitio para trabajos nuevos, da la alarma, borra lo prescindible y retoma la guía donde estaba. En esta simulación ocurre por la misma causa, sin guion.</p>
+<h2>La máquina</h2>
+<p>2.048 palabras de memoria de ferrita borrable y 36.864 de memoria fija, cosida a mano. Palabras de 15 bits en complemento a uno. Un ciclo de memoria cada 11,72 microsegundos y unas 40.000 sumas por segundo.</p>
+<h2>Juego de instrucciones</h2>`;
+  const t = el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Instrucción'), el('th', {}, 'Qué hace'), el('th', {}, 'Ciclos'))), el('tbody', {}, ...INSTRUCTIONS.map(([a, b, c, x]) => el('tr', {}, el('td', { style: 'white-space:nowrap;font-weight:500' }, a + (x ? ' *' : '')), el('td', {}, b), el('td', { class: 'n' }, String(c))))));
+  const e = el('div', { class: 'prose' });
+  e.innerHTML = `<p class="note">Las marcadas con * necesitan EXTEND delante.</p>
+<h2>Qué está simplificado</h2>
+<p>La Luna es una esfera sin relieve ni achatamiento. El motor empuja sin desalineación y el combustible no chapotea. El radar de encuentro solo existe como fuente de la avería. El Columbia tiene órbita, plataforma y propulsores, pero no óptica ni motor principal.</p>
+<h2>Créditos</h2>
+<p>Software de vuelo del MIT Instrumentation Laboratory, cuyo equipo de programación dirigía Margaret Hamilton, transcrito y ensamblado por <a href="https://www.ibiblio.org/apollo/" rel="noopener">Virtual AGC</a>. La memoria borrable inicial y la orientación de la nave proceden de los escenarios de <a href="https://github.com/orbiternassp/NASSP" rel="noopener">NASSP</a>. El simulador se publica con licencia GPL.</p>`;
+  root.append(d, el('div', { class: 'scroll' }, t), e);
+  return {};
+}

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Apollo 11: simulador del ordenador de a bordo</title>
+<meta name="description" content="El Apollo Guidance Computer en el navegador, con el software original del Apollo 11 pilotando el Eagle hasta la Luna.">
+<meta name="theme-color" content="#4d5453">
+<meta property="og:title" content="Apollo 11: simulador del ordenador de a bordo">
+<meta property="og:description" content="Luminary 099, el programa original de 1969, aterriza el Eagle en tu navegador.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/jost-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <div class="id"><h1>Apollo 11</h1><p id="mission">Cargando…</p></div>
+  <button id="pick" class="btn">Elegir misión</button>
+</header>
+<main>
+  <section class="left">
+    <div class="viewbox">
+      <canvas id="view" aria-label="Vista de la nave"></canvas>
+      <div id="read" class="read"></div>
+      <button id="cam" class="btn small">Vista: automática</button>
+      <div id="banner" class="banner" role="status" hidden></div>
+    </div>
+    <div class="time">
+      <div class="clock"><span id="get">000:00:00</span><small>desde el lanzamiento</small></div>
+      <div class="seg" id="speed" role="group" aria-label="Velocidad de la simulación">
+        <button data-s="0">Pausa</button><button data-s="1" aria-pressed="true">1×</button><button data-s="4">4×</button><button data-s="16">16×</button>
+      </div>
+    </div>
+    <div class="crew">
+      <p id="step"></p>
+      <div class="crewrow">
+        <button id="do" class="btn go" hidden>Hazlo</button>
+        <label class="switch"><input type="checkbox" id="auto" checked><span></span>Tripulación automática</label>
+      </div>
+    </div>
+  </section>
+
+  <section class="dsky" aria-label="DSKY, pantalla y teclado del ordenador">
+    <div class="face">
+      <div class="lamps" id="lamps"></div>
+      <div class="el" id="el"></div>
+    </div>
+    <p id="meaning" class="meaning"></p>
+    <div class="keys" id="keys"></div>
+  </section>
+
+  <section class="right">
+    <nav id="tabs" role="tablist" aria-label="Paneles">
+      <button role="tab" data-t="flight" aria-selected="true">Vuelo</button>
+      <button role="tab" data-t="cmds" aria-selected="false">Comandos</button>
+      <button role="tab" data-t="code" aria-selected="false">Código</button>
+      <button role="tab" data-t="cpu" aria-selected="false">CPU</button>
+      <button role="tab" data-t="tm" aria-selected="false">Telemetría</button>
+      <button role="tab" data-t="guide" aria-selected="false">Guía</button>
+    </nav>
+    <div class="panel" id="p-flight" role="tabpanel"></div>
+    <div class="panel" id="p-cmds" role="tabpanel" hidden></div>
+    <div class="panel" id="p-code" role="tabpanel" hidden></div>
+    <div class="panel" id="p-cpu" role="tabpanel" hidden></div>
+    <div class="panel" id="p-tm" role="tabpanel" hidden></div>
+    <div class="panel" id="p-guide" role="tabpanel" hidden></div>
+  </section>
+</main>
+<dialog id="missions"><form method="dialog"><div class="dh"><h2>Elige misión</h2><button class="btn small">Cerrar</button></div><div id="mlist"></div></form></dialog>
+<noscript>El simulador necesita JavaScript.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
