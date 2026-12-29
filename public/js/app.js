@@ -206,7 +206,7 @@ export function flightData(c) {
 }
 function status(d) {
   const { craft, crew, rom } = app, L = rom === 'luminary099' ? 'L' : 'C';
-  $('#get').textContent = craft.apollo && craft.phase === 'launch' ? (craft.met < 0 ? '−' : '') + hms(craft.met < 0 ? Math.ceil(-craft.met) : craft.met) : hms(agcTime(craft.agc)); $('#get').nextElementSibling.textContent = craft.apollo && craft.phase === 'launch' && craft.met < 0 ? 'para el despegue' : 'de misión';
+  $('#get').textContent = craft.apollo && craft.phase === 'launch' ? (craft.met < 0 ? '−' + hms(Math.ceil(-craft.met)).slice(4) : hms(craft.met)) : hms(agcTime(craft.agc)); $('#get').nextElementSibling.textContent = craft.apollo && craft.phase === 'launch' && craft.met < 0 ? 'para el despegue' : 'de misión';
   if (craft.bench) $('#read').replaceChildren();
   else {
     const f = flightData(craft), h = Math.max(0, f.alt);

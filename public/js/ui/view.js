@@ -65,6 +65,7 @@ export class View {
   }
 
   draw(craft) {
+    if (craft.apollo) { this.fit(); const g = this.g, w = this.c.clientWidth, h = this.c.clientHeight; g.clearRect(0, 0, w, h); g.fillStyle = '#d3d8d4'; g.font = '17px Jost, sans-serif'; g.textAlign = 'center'; g.fillText('Esta escena necesita gráficos 3D (WebGL).', w / 2, h / 2); g.fillText('El ordenador y los datos siguen funcionando.', w / 2, h / 2 + 26); g.textAlign = 'left'; return; }
     this.fit();
     const g = this.g;
     g.fillStyle = '#000'; g.fillRect(0, 0, this.w, this.h);

@@ -143,7 +143,7 @@ export class EarthView {
 
   draw(c, H) {
     const t = c.t, dt = this.last === null ? 0 : max(0, min(3, t - this.last)); if (this.last !== null && t < this.last) this.puffs.clear(); this.last = t; const wall = performance.now() / 1000, r = c.r, u = unit(r), ph = c.phase;
-    const Rs = surface(r, c.pole) + (ph === 'launch' ? -8 - PAD_Y + 0 : 0), alt = len(r) - Rs;
+    const Rs = surface(r, c.pole) + (ph === 'launch' && !c.landed && c.abortT == null ? -8 - PAD_Y : 0), alt = len(r) - Rs;
     // ejes locales: arriba, norte y adelante
     const fw = ph === 'launch' ? (c.lframe || c.imu.platform)[0] : c.landed ? cross(u, c.pole).map((x) => -x) : c.v, a = unit(sub(fw, mulS(u, dot(fw, u)))), n = cross(a, u), loc = (v) => [dot(v, u), dot(v, n), dot(v, a)], P3 = (v) => V(loc(v)), B = c.body.map(loc);
     const quat = (b) => { const m = b.map(loc); return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(V(m[1]), V(m[0]), V(m[2]).negate())); }, tq = quat(c.body), rel = (p) => P3(sub(p, r));
