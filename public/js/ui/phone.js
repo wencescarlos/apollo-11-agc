@@ -48,12 +48,15 @@ export function phone({ app, $, el, showTab }) {
     for (const r of rows) { const { e, b } = cells[r[0]]; if (b.textContent !== r[1]) b.textContent = r[1]; e.setAttribute('aria-pressed', pinned(r)); }
   }
 
+  // Si iOS deja una franja sin usar bajo la página, esa franja ya hace de margen inferior
+  const asApp = navigator.standalone || matchMedia('(display-mode: standalone)').matches; let hgt = 0; root.classList.toggle('app', !!asApp);
+  const fit = () => { const h = document.body.clientHeight; if (h === hgt) return; hgt = h; const full = LAND.matches ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height); root.classList.toggle('gap', !!asApp && full - h > 20); };
   let flying = false;
   const api = {
     open, pinned,
     /** Unas diez veces por segundo. */
     update() {
-      if (!MQ.matches) return; if (sheet === 'datos') tiles();
+      if (!MQ.matches) return; fit(); if (sheet === 'datos') tiles();
       const h = [...$('.hands').children].some((x) => !x.hidden && x.id !== 'hand3'); if (h && !flying) { before = sheet; open('mandos'); } else if (!h && flying && sheet === 'mandos' && before) open(before); flying = h;
     },
     /** La tripulación teclea: que se vea el DSKY. */

@@ -196,7 +196,8 @@ dialog{max-height:calc(94dvh - env(safe-area-inset-top) - env(safe-area-inset-bo
 .phone,.phone body{height:100%;overflow:hidden;overscroll-behavior:none}
 .phone body{--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--sl:env(safe-area-inset-left);--sr:env(safe-area-inset-right);
   position:fixed;inset:0;height:100dvh;padding:0;display:grid;grid-template:"view" minmax(0,1fr) "step" auto "grab" auto "sheet" auto "time" auto "bar" auto/minmax(0,1fr);touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-@media(display-mode:standalone){.phone body{height:100vh}}
+/* Como app, iOS puede dar a la página menos alto que la pantalla: el cuerpo se ciñe a lo que se ve y la franja que sobra toma el color de la barra */
+.phone{background:var(--panel-lo)}.phone.app body{height:auto}.phone.gap body{--sb:0px}
 .phone body::before{display:none}
 .phone main,.phone .left,.phone .crew{display:contents}
 .phone .viewbox{grid-area:view;aspect-ratio:auto;max-height:none;height:100%;border-radius:0;min-height:0;overflow:hidden}
