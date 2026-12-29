@@ -184,3 +184,8 @@ nav{top:env(safe-area-inset-top)}
 body{padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 dialog{max-height:calc(94dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
 @media(display-mode:standalone){html{overscroll-behavior:none}body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,.paper,.prose{-webkit-user-select:text;user-select:text}.install{display:none}}
+
+/* Voces y alarma maestra */
+.vox{position:absolute;left:.5rem;right:.5rem;bottom:3.5rem;background:#101413e6;border-left:4px solid var(--amber);border-radius:3px;padding:.35rem .7rem .45rem;font-size:.95rem;line-height:1.28;pointer-events:none;max-width:34rem}.vox small,.vox strong,.vox span{display:block}.vox small{color:var(--amber);font-size:.82rem}.vox strong{font-weight:600}.vox span{color:var(--ink-2)}
+#ma{position:absolute;right:.7rem;top:3.5rem;width:9.5rem;min-height:3.2rem;background:#d3301c;color:#fff;font-weight:700;border:3px solid #1c2221;border-radius:5px;box-shadow:0 0 0 2px #ff9d8c,0 0 26px #ff5a40;z-index:2}
+.voz{list-style:none;margin:0;padding:0}.voz li{display:grid;grid-template-columns:1fr auto;gap:.7rem;align-items:center;padding:.55rem 0;border-bottom:1px solid var(--panel-hi);line-height:1.32}.voz li:last-child{border:0}.voz strong,.voz span>span,.voz small{display:block}.voz strong{font-weight:500}.voz span>span,.voz small{color:var(--ink-2)}.voz small{font-size:.88rem}

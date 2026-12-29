@@ -41,6 +41,12 @@ Situaciones previstas que nunca se dieron, comprobadas en las pruebas:
 | Dos motores menos en la primera etapa | El EDS aborta solo |
 | TLI INHIBIT a un minuto del encendido | Secuencia 6C, vuelta a la órbita y segunda oportunidad 1 h 29 min después |
 
+## Las voces
+
+Los cortes salen de las grabaciones de la NASA (dominio público) que recopila NASSP, con `tools/make-voices.py`: solo se cortan y se iguala el volumen. Su contenido se ha contrastado con reconocimiento de voz y con la transcripción del *Apollo Lunar Surface Journal*. `node test/voices.js` comprueba cuándo suena cada una.
+
+El descenso simulado va casi a la par del real: cruza 33.500 pies a los 325 s del encendido (330 en 1969) y 16.300 a los 447 s (450).
+
 ## Los programas del ordenador de mando
 
 La pestaña «Programas» reúne los que acepta V37 en Comanche 055, y la tripulación los abre y contesta a sus pantallas. `node test/programs.js` los recorre.
@@ -65,7 +71,8 @@ La pestaña «Programas» reúne los que acepta V37 en Comanche 055, y la tripul
 | Situaciones hipotéticas | Averías, abortos P70 y P71, gravedad, potencia, fugas y cortes de corriente en pleno vuelo |
 | Retroceder | Un punto de retorno cada 10 segundos de vuelo |
 | Gráficos | Escena 3D con cráteres calculados en la tarjeta gráfica, sombras, polvo, choques y separación de etapas |
-| Sonido | Motor, propulsores, teclas, relés, alarma y tonos Quindar, sintetizados en el navegador |
+| Sonido | Motor, propulsores, teclas y relés sintetizados; alarma maestra con las frecuencias de cada nave |
+| Voces | 72 grabaciones de julio de 1969, que suenan cuando en el vuelo simulado ocurre lo que dicen |
 | Código | 60.000 líneas del fuente original de cada nave, sincronizadas con la ejecución, con búsqueda y paso a paso |
 | Telemetría | El enlace descendente que recibía Houston, descodificado |
 | Referencia | Verbos, nombres, programas, alarmas e instrucciones; se teclean con un toque |

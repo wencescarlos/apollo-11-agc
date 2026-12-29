@@ -1,0 +1,47 @@
+import { VOICES } from './voices-data.js';
+/*
+ * Las voces de julio de 1969, en el momento equivalente del vuelo simulado. Solo suenan si lo que dicen está pasando:
+ * las alarmas, cuando el ordenador las da; los avisos de combustible, cuando de verdad queda ese combustible.
+ */
+const PLAN = VOICES.map((v) => { const w = v[2], k = w[0]; return { id: v[0], len: v[1], kind: k, at: k === 'e' ? w.slice(2) : +w.slice(1), v }; }), FT = 3.28084;
+export class Voices {
+  constructor(sound, caption) { Object.assign(this, { sound, caption, on: true, cache: {}, queue: [], said: new Set(), playing: null }); try { this.on = localStorage.getItem('voces') !== 'no'; } catch { /* sin almacenamiento */ } }
+  toggle() { this.on = !this.on; try { localStorage.setItem('voces', this.on ? 'si' : 'no'); } catch { /* */ } if (!this.on) this.stop(); }
+  /** Empieza otra misión, o se retrocede: lo ya pasado no se repite. */
+  reset(craft, id) { this.stop(); this.said = new Set(); this.id = id; this.fresh = true; this.n1202 = 0; this.tig = null; this.peak = 0; this.wait = 0; this.fail = craft?.agc.erasable[this.reg]; this.lit = 0; }
+  stop() { this.queue = []; clearTimeout(this.timer); try { this.playing?.src?.stop(); } catch { /* ya parado */ } this.playing = null; this.caption(null); }
+  async load(id) { return (this.cache[id] ??= fetch(`audio/${id}.mp3`).then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => this.sound.ctx.decodeAudioData(b, ok, no))).catch((e) => { delete this.cache[id]; throw e; })); }
+  /** Pone una grabación en la cola. Las cifras que llegan tarde se callan. */
+  say(id, keep) { const p = PLAN.find((x) => x.id === id); if (!p || this.said.has(id)) return; this.said.add(id); this.queue.push({ p, t: performance.now(), keep }); this.next(); }
+  next() {
+    if (this.playing || !this.on || !this.sound.ready) return; let q; do q = this.queue.shift(); while (q && !q.keep && performance.now() - q.t > 5000); if (!q) return;
+    const me = (this.playing = { id: q.p.id }); this.load(q.p.id).then((buf) => { if (this.playing !== me) return; me.src = this.sound.voice(buf); this.caption(q.p.v); this.timer = setTimeout(() => { this.playing = null; this.caption(null); this.next(); }, buf.duration * 1000 + 350); }).catch(() => { if (this.playing === me) this.playing = null; });
+  }
+  /** Escuchar una suelta, desde la lista. */
+  solo(id) { this.stop(); this.said.delete(id); this.sound.unlock(); this.say(id, true); }
+  /** Llamar unas diez veces por segundo. */
+  update(c, d, speed) {
+    if (speed !== 1 || c.destroyed) { if (this.playing && (speed > 1 || c.destroyed)) this.stop(); this.fresh = true; if (speed !== 1) return; }
+    if (c.destroyed) return; const say = (id, keep) => { if (!this.fresh) this.say(id, keep); else this.said.add(id); };
+    const upto = (kind, x, down) => { for (const p of PLAN) if (p.kind === kind && !this.said.has(p.id) && (down ? x <= p.at : x >= p.at)) { const late = down ? p.at - x > 90 + p.at * 0.02 : x - p.at > 4; if (this.fresh || late) this.said.add(p.id); else this.say(p.id); } };
+    if (c.stage && c.scenario !== 'ascent') this.eagle(c, d, say, upto); else if (c.apollo && !c.stage) this.columbia(c, say, upto); this.fresh = false; this.next();
+  }
+  eagle(c, d, say, upto) {
+    const h = c.altitude() * FT, tig = this.tig, calm = !c.staged && !c.abort && !c.fail.engine && c.fail.gravity === 1 && c.fail.power === 1 && c.fail.jet < 0 && !c.fail.radar && !c.noV57 && d.prog !== '70' && d.prog !== '71';
+    if (c.thrust > 1000 && this.tig == null && !c.landed) this.tig = c.t; if (!calm) { this.queue = []; if (c.staged || c.abort) return; }
+    if (calm && !c.landed) { const t = this.tig != null ? c.t - this.tig : null; if (d.prog === '63' && t !== null) upto('t', t); if (c.r && c.thrust > 0) upto('h', h, true); }
+    if (calm && c.radar.good && !this.said.has('radar') && d.prog === '63') { say('radar', true); say('luzalt', true); say('deltah', true); }
+    if (calm && d.prog === '64' && !this.said.has('p64')) say('p64');
+    if (calm && d.prog === '63' && tig != null && c.t - tig > 330 && this.peak > 40000 && c.thrust < 32000 && !this.said.has('gases')) say('gases', true); this.peak = Math.max((this.peak || 0) * 0.999, c.thrust);
+    const f = c.agc.erasable[this.reg] & 0o7777; if (f !== this.fail) { this.fail = f; if (f === 0o1202) { const n = ++this.n1202; if (n === 1) { say('alarma1', true); say('alarma2', true); } else if (n === 2) say('misma', true); else if (n === 3) say('copiada', true); } else if (f === 0o1201) say('a1201', true); }
+    // combustible: el «bingo» llega cuando quedan veinte segundos de vuelo estacionario
+    if (!c.landed && !c.staged && c.thrust > 3000 && h < 3000) { const p = c.mass.descProp, s = p / Math.max(3, c.thrust / 2980) - 20; if (p / 8248 < 0.056) say('cantidad', true); if (p / 8248 < 0.12) { if (s < 61 && s > 40) say('f60', true); if (s < 31 && s > 12) say('f30', true); if (s < 0.5 && !this.said.has('bingo')) { this.said.add('bingo'); this.bingo?.(); } } }
+    if (c.contact && !this.said.has('contacto') && !c.staged) { this.queue = []; say('contacto', true); }
+    if (c.landed && c.touchdown?.ok && !this.said.has('aguila') && c.t - c.touchdown.t > 3) say('aguila', true);
+  }
+  columbia(c, say, upto) {
+    const ok = !c.out && c.abortT == null && !c.lv?.lvfail && !c.lv?.cmcGuid && !c.agc.restarts && !c.held && !c.dead, m = c.marks; if (!ok) { this.queue = []; return; }
+    if (c.phase === 'launch') { if (!c.ended) upto('m', c.met); if (m.ceco1 !== undefined) say('interior'); if (m.ign2 !== undefined) say('segunda'); if (m.seco !== undefined) say('orbita', true); }
+    if (c.phase === 'tli' && this.id === 'tli') { if (!this.fresh && c.met < 9853 && !this.said.has('gotli') && (this.wait = (this.wait || 0) + 1) > 25) say('gotli', true); if (m.reign !== undefined) say('igntli', true); }
+  }
+}

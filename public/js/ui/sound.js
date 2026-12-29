@@ -5,7 +5,7 @@
 const KEY = 'agc-sonido';
 export class Sound {
   constructor() {
-    this.on = true; this.jets = 0; this.lastRelay = 0; this.lastJet = 0; this.alarmEnd = 0;
+    this.on = true; this.jets = 0; this.lastRelay = 0; this.lastJet = 0;
     try { this.on = localStorage.getItem(KEY) !== 'no'; } catch { /* sin almacenamiento */ }
     // El navegador solo permite audio después de un gesto
     for (const e of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, () => this.unlock(), { passive: true });
@@ -55,11 +55,17 @@ export class Sound {
     for (let i = 0; i < 3; i++) this.burst('bandpass', 2600 + Math.random() * 1500, 3, 0.09, 0.012, i * 0.013 + Math.random() * 0.006);
   }
   /** Tono Quindar: el pitido que abría cada transmisión de Houston. */
-  quindar() { if (this.ready) this.tone(2525, 0.07, 0, 0.25); }
-  /** Alarma: dos tonos alternos, 750 y 2.000 Hz. */
-  alarm() {
-    const c = this.ctx; if (!this.ready || c.currentTime < this.alarmEnd) return; this.alarmEnd = c.currentTime + 1.7;
-    for (let i = 0; i < 8; i++) this.tone(i % 2 ? 2000 : 750, i % 2 ? 0.07 : 0.12, i * 0.2, 0.2);
+  quindar() { if (this.ready && !this.talking) this.tone(2525, 0.25, 0, 0.18); }
+  /** Una grabación original. El motor baja un poco mientras alguien habla. */
+  voice(buf) {
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = buf; g.gain.value = 1.1; s.connect(g).connect(this.ctx.destination); s.start(); this.talking = true;
+    this.out.gain.setTargetAtTime(0.42, this.ctx.currentTime, 0.1); s.onended = () => { this.talking = false; this.out.gain.setTargetAtTime(0.8, this.ctx.currentTime, 0.4); }; return s;
+  }
+  /** Alarma maestra. En la nave de mando, onda cuadrada de 750 y 2.000 Hz que cambia 2,5 veces por segundo; en el módulo lunar, 3.000 Hz fijos. Suena hasta que se pulsa la luz. */
+  master(eagle, on) {
+    if (this.ma) { try { this.ma.stop(); } catch { /* */ } this.ma = null; } if (!on || !this.ready) return;
+    const c = this.ctx, o = (this.ma = c.createOscillator()), g = c.createGain(), t = c.currentTime; g.gain.value = eagle ? 0.13 : 0.05; o.type = eagle ? 'sine' : 'square'; o.frequency.value = eagle ? 3000 : 750; if (!eagle) for (let i = 1; i < 75; i++) o.frequency.setValueAtTime(i % 2 ? 2000 : 750, t + i * 0.4);
+    o.connect(g).connect(c.destination); o.start(); o.stop(t + 30);
   }
   /** Impacto: el golpe llega por la estructura; después, nada. */
   crash() {

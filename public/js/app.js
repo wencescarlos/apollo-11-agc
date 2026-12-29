@@ -6,6 +6,8 @@ import { FlightCrew } from './sim/flightcrew.js';
 import { R_EARTH } from './sim/earth.js';
 import { View, drawBall } from './ui/view.js';
 import { Sound } from './ui/sound.js';
+import { Voices } from './ui/voices.js';
+import { voicesPanel } from './ui/voicespanel.js';
 import { len, dot, unit, sub, mulS } from './sim/math.js';
 import { NOUNS, PROGRAM_NAMES, ALARMS } from './ui/reference.js';
 import { whatPanel } from './ui/whatif.js';
@@ -27,6 +29,15 @@ let view = new View($('#view'));
 // La escena 3D se carga aparte; si el dispositivo no tiene WebGL, queda la vista sencilla
 import('./ui/view3d.js').then(({ View3D }) => { const v = new View3D($('#gl'), $('#view')); v.mode = view.mode; v.az = view.az ?? v.az; v.el = view.el ?? v.el; view = app.view = v; }).catch((e) => { console.warn('Vista 3D no disponible:', e.message); $('#gl').remove(); });
 const sound = new Sound();
+// Rótulo de quien habla: la frase original y su traducción, por partes si la conversación es larga
+let capT = []; const caption = (v) => {
+  capT.forEach(clearTimeout); capT = []; const b = $('#vox'); if (!v) { b.hidden = true; return; } const en = v[4].split(' — '), es = v[5].split(' — '), pair = en.length === es.length, parts = pair ? en.map((x, i) => [x, es[i]]) : [[v[4], v[5]]], tot = parts.reduce((n, x) => n + x[0].length + 8, 0); let at = 0;
+  parts.forEach((x, i) => { const show = () => { b.replaceChildren(el('small', {}, v[3]), el('strong', { lang: 'en' }, x[0]), el('span', {}, x[1])); b.hidden = false; }; if (i) capT.push(setTimeout(show, at)); else show(); at += (x[0].length + 8) / tot * v[1] * 1000; });
+};
+const voices = new Voices(sound, caption); voices.bingo = () => banner('Bingo: quedan 20 segundos para posarse o abortar.', true);
+/** Luz y tono de la alarma maestra, hasta que alguien la pulsa. */
+let maT = 0; const master = (on) => { const c = app.craft, b = $('#ma'); b.hidden = !on; sound.master(!!c?.stage, on); clearTimeout(maT); if (on && app.auto) maT = setTimeout(() => master(false), 3500); };
+$('#ma').onclick = () => master(false);
 
 // ---- DSKY ------------------------------------------------------------------------------------
 const LAMPS = [['uplink', 'UPLINK ACTY'], ['temp', 'TEMP', 1], ['noAtt', 'NO ATT'], ['gimbal', 'GIMBAL LOCK', 1], ['stby', 'STBY'], ['progAlarm', 'PROG', 1], ['keyRel', 'KEY REL'], ['restart', 'RESTART', 1],
@@ -79,7 +90,7 @@ addEventListener('keydown', (e) => {
 });
 
 // ---- Paneles ---------------------------------------------------------------------------------
-const panels = { flight: flightPanel, saturn: saturnPanel, prog: programsPanel, what: whatPanel, cmds: commandsPanel, code: codePanel, cpu: cpuPanel, tm: telemetryPanel, guide: guidePanel };
+const panels = { flight: flightPanel, saturn: saturnPanel, prog: programsPanel, what: whatPanel, cmds: commandsPanel, code: codePanel, cpu: cpuPanel, tm: telemetryPanel, vox: voicesPanel, guide: guidePanel };
 const live = {}; app.tab = 'flight';
 function showTab(t) {
   app.tab = t;
@@ -96,7 +107,7 @@ const CAM0 = { auto: ['outside', 'Vista: exterior'], outside: ['window', 'Vista:
 const CAM = () => { const c = app.craft; return c?.apollo && c.phase !== 'launch' ? { auto: ['outside', 'Vista: exterior'], outside: ['window', c.phase === 'entry' ? 'Vista: ventanilla' : c.target ? 'Vista: punto de mira' : 'Vista: ventanilla'], window: ['auto', 'Vista: automática'], ground: ['auto', 'Vista: automática'] } : c?.apollo ? { ...CAM0, outside: ['window', 'Vista: cámara a bordo'] } : CAM0; };
 $('#cam').onclick = () => { const [m, t] = CAM()[view.mode]; view.mode = m; $('#cam').textContent = t; };
 const sndText = () => { $('#snd').textContent = sound.on ? 'Sonido: sí' : 'Sonido: no'; $('#snd').setAttribute('aria-pressed', sound.on); };
-$('#snd').onclick = () => { sound.toggle(); sndText(); }; sndText();
+$('#snd').onclick = () => { sound.toggle(); if (!sound.on) { voices.stop(); master(false); } sndText(); }; sndText();
 $('#auto').onchange = (e) => { app.auto = e.target.checked; app.keepManual = !app.auto; app.craft?.setTHC?.(0, 0, 0); clearTimeout(app.nextT); };
 // Mandos bajo la imagen cuando vuelas tú
 $('#hand').append(makeStick(false), el('div', { class: 'rods' }, el('button', { class: 'btn', onclick: () => rod(1) }, 'Frenar'), el('button', { class: 'btn', onclick: () => rod(-1) }, 'Bajar más')),
@@ -131,9 +142,9 @@ function attach(craft) {
     if (m === self || (p >= lab.DUMMYJOB && p < lab.NUDIRECT)) m = -2;
     app.prof.set(m, (app.prof.get(m) || 0) + 1); app.samples++;
   };
-  craft.agc.onRestart = (why) => { if (why !== 'standby' && !craft.news?.length) banner('El ordenador se ha rearrancado solo y continúa.'); };
+  craft.agc.onRestart = (why) => { if (why === 'standby') app.rst = craft.agc.restarts; if (why !== 'standby' && !craft.news?.length) banner('El ordenador se ha rearrancado solo y continúa.'); };
   app.fail = craft.agc.erasable[sym.FAILREG];
-  queue.length = 0; view.reset?.(); suggested = null; stepText = null; $('#result').hidden = true;
+  app.rst = craft.agc.restarts; voices.reg = sym.FAILREG; voices.reset(craft, app.id); master(false); queue.length = 0; view.reset?.(); suggested = null; stepText = null; $('#result').hidden = true;
 }
 // Puntos de retorno: uno cada 10 segundos de vuelo
 const points = [];
@@ -194,7 +205,7 @@ function tick(now) {
   slow += ((gap > 24 ? 1 : 0) - slow) * 0.02;
   if (view.pr > 1 && slow > 0.6 && app.speed < 16) { view.pr = Math.max(1, view.pr - 0.5); slow = 0; }
   if (slow < 0.5 || frame % 2 === 0 || app.speed === 0) { view.draw(craft); craft.fired = 0; scope(craft); }
-  if (frame % 6 === 0) { status(d); events(d); }
+  if (frame % 6 === 0) { status(d); events(d); voices.update(craft, d, app.speed); if (craft.agc.restarts > app.rst && !craft.destroyed) master(true); app.rst = craft.agc.restarts; if (craft.destroyed && !$('#ma').hidden) master(false); }
   if (frame % (app.tab === 'flight' ? 3 : 12) === 0) live[app.tab]?.update?.();
 }
 /** El ocular tapa la escena mientras la tripulación usa la óptica. */
@@ -279,7 +290,7 @@ function events(d) {
   const { craft: c, said, sym } = app;
   const once = (k, t, bad) => { if (!said[k]) { said[k] = 1; banner(t, bad); sound.quindar(); } };
   if (c.apollo) {
-    while (c.news.length) { const [t, bad] = c.news.shift(); banner(t, bad); if (bad) sound.alarm(); else sound.quindar(); }
+    while (c.news.length) { const [t, bad] = c.news.shift(); banner(t, bad); if (!bad) sound.quindar(); }
     const loud = c.stack + (c.les ? 'l' : '') + (c.dropped?.length || 0) + (c.docked ? 'd' : '') + (c.extracted ? 'e' : ''); if (said.loud && said.loud !== loud) c.docked && !said.dk ? (said.dk = 1, sound.thud()) : sound.bang(); said.loud = loud;
     if (c.destroyed && !said.boom) { said.boom = 1; sound.crash(); setSpeed(1); }
     if (c.landed && !c.destroyed && !said.thud) { said.thud = 1; sound.thud(); setSpeed(1); }
@@ -289,7 +300,7 @@ function events(d) {
   if (c.stage) {
     if (c.thrust > 1000 && !c.landed) once('ign', c.staged ? 'Despegue desde la Base Tranquilidad' : 'Encendido del motor de descenso');
     if (c.contact && !c.staged && c.scenario !== 'ascent' && !c.landed) once('contact', 'Luz de contacto');
-    if (c.news) { banner(c.news, true); sound.alarm(); c.news = null; }
+    if (c.news) { banner(c.news, true); c.news = null; }
     if (c.sep) once('sep' + c.sep, 'Etapa de descenso separada. Motor de ascenso.');
     if (c.destroyed && !said.boom) { said.boom = 1; sound.crash(); setSpeed(1); }
     if (c.touchdown && c.landed && !c.destroyed && !said.thud) { said.thud = 1; sound.thud(); if (app.speed > 1) setSpeed(1); }
@@ -297,7 +308,7 @@ function events(d) {
     if (c.sep && !c.landed && c.thrust === 0 && c.altitude() > 15000 && c.t > c.sep + 60) { c.orbit = true; if (!said.saved) { said.saved = 1; result(c); } }
     if (c.scenario === 'ascent' && !c.landed && c.liftoff && c.thrust === 0 && c.t > c.liftoff + 60) { c.orbit = true; once('orb', 'En órbita lunar, camino del Columbia'); if (c.t > c.liftoff + 60 && ++said.orbN > 40) result(c); said.orbN ||= 1; }
     for (const p of ['64', '65', '66']) if (d.prog === p && !c.landed) once('p' + p, { 64: 'P64: lugar de alunizaje a la vista', 65: 'P65: descenso vertical', 66: 'P66: mando semimanual' }[p]);
-    const f = c.agc.erasable[sym.FAILREG]; if (f !== app.fail) { app.fail = f; const k = (f & 0o3777).toString(8).padStart(4, '0'); if (f) sound.alarm(); if (f) banner(`Alarma de programa ${k}. ${ALARMS[k] || ''}`, true); }
+    const f = c.agc.erasable[sym.FAILREG]; if (f !== app.fail) { app.fail = f; const k = (f & 0o3777).toString(8).padStart(4, '0'); if (f) banner(`Alarma de programa ${k}. ${ALARMS[k] || ''}`, true); }
   }
 }
 function result(c) {
@@ -335,4 +346,4 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 // La pantalla no se apaga mientras corre la simulación
 let lock = null; const awake = async () => { const want = app.speed > 0 && !document.hidden; if (want && !lock) { lock = 'pide'; try { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } catch { lock = null; } } else if (!want && lock?.release) lock.release(); };
 if (navigator.wakeLock) { setInterval(awake, 5000); document.addEventListener('visibilitychange', awake); }
-window.__app = app; app.press = press; app.type = type; app.start = start; app.setSpeed = setSpeed; app.view = view; app.back = back; app.sound = sound;
+window.__app = app; app.press = press; app.type = type; app.start = start; app.setSpeed = setSpeed; app.view = view; app.back = back; app.sound = sound; app.voices = voices; app.master = master;
