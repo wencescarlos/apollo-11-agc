@@ -77,7 +77,28 @@ El descenso simulado va casi a la par del real: cruza 33.500 pies a los 325 s de
 | 14 | Artemis 72, constantes de 1971 (Comanche 108 no se conserva) | Luminary 178 |
 | 15, 16 y 17 | Artemis 72 | Luminary 210 |
 
-Los estados de los vuelos 8, 9, 10 y 12 vienen de los escenarios de NASSP. Del 13 al 17 solo hay cargas de memoria, así que `tools/make-flights.js` arranca el ordenador en la rampa, lo alinea con P01 y P02 y vuela desde ahí. Para los alunizajes traslada la trayectoria del Apolo 12 al lugar, la hora y el rumbo de cada misión, y el propio Luminary calcula el encendido. En los Apolos 12 y 13 se usa la constante de retardo del motor que se corrigió en el 14. `node test/flights.js` los vuela todos.
+Los estados de los vuelos 8, 9, 10 y 12 vienen de los escenarios de NASSP. Del 13 al 17 solo hay cargas de memoria, así que `tools/make-flights.js` arranca el ordenador en la rampa, lo alinea con P01 y P02 y vuela desde ahí. Los descensos empiezan en el lugar, la hora, el rumbo, la altura y la velocidad de cada misión (tabla siguiente), y el propio Luminary calcula el encendido. En los Apolos 12 y 13 se usa la constante de retardo del motor que se corrigió en el 14. `node test/flights.js` los vuela todos.
+
+| Vuelo | Encendido simulado | Encendido real | Motor, simulado | Motor, real |
+|---|---|---|---|---|
+| 14 | 7,74 millas náuticas, 5.564 pies/s | 7,8 y 5.565,6 | 707 s | 764,6 s |
+| 15 | 5,75 y 5.559 | 5,8 y 5.560,2 | 728 s | 739,2 s |
+| 16 | 10,88 y 5.548 | 10,944 y 5.548,8 | 734 s | 731 s |
+| 17 | 8,65 y 5.549 | 8,7 y 5.550,3 | 729 s | 725 s |
+
+Los valores reales son de *Apollo by the Numbers* (NASA SP-4029). El Apolo 13 usa los previstos en su carga de memoria.
+
+## Mover el punto de aterrizaje
+
+En P64, los toques de palanca entran por el canal 31 y los atienden las rutinas originales de redesignación: medio grado de elevación o dos de acimut por toque. Funciona en Luminary 099, 116, 131, 178 y 210. La interfaz solo pinta la dirección que hay en `LAND`.
+
+## El coche lunar
+
+`public/js/sim/rover.js` conduce sobre el relieve medido en Hadley, Descartes y Taurus-Littrow. Velocidad, radio de giro (3,1 m) y pendientes siguen los datos publicados del LRV; el agarre, la suspensión, los baches de centímetros y la batería son aproximados. En Descartes el relieve es más basto (125 a 250 m) y los puntos de Stone Mountain y North Ray son aproximados.
+
+## Entrenamiento y desafíos
+
+Cinco lecciones y seis desafíos con nota, en `public/js/ui/goals.js`. No tocan ni el ordenador ni la física: solo miran. `node test/goals.js` los comprueba, junto con la puntería y el coche.
 
 ## Los programas del ordenador de mando
 
@@ -116,6 +137,8 @@ Cada una tiene enlace directo: `#pdi`, `#alarm`, `#p64`, `#launch`, `#tli`, `#do
 Situaciones que nunca ocurrieron: `#xguid`, `#xstage`, `#xinhibit`, `#tli2`, `#rte`, `#rteentry`, `#xlaunch`, `#xsecond`, `#xlightning`, `#xsps`, `#xlift`, `#xchute`, `#xengine`, `#xfuel`, `#xradar`, `#xreset`, `#xjet`, `#xgravity`.
 
 Con «Tripulación automática» activada, el simulador teclea los procedimientos. Desactívala para hacerlos tú: te irá diciendo el paso siguiente.
+
+Lecciones: `#t1` a `#t5`. Desafíos: `#c1` a `#c6`. Coche lunar: `#a15rover`, `#a16rover`, `#a17rover`.
 
 ## Usarlo en tu ordenador
 

@@ -38,7 +38,8 @@ export class Crew {
     if (f && vn === '9962') return act('9962', 'V99 parpadea: el ordenador pide permiso para encender. PRO en menos de 5 segundos.', 'P', { fast: true });
     if (f && vn === '0509') return act('0509', 'Alarma de programa en pantalla. Léela y pulsa RSET para seguir.', 'R');
     if (f && d.prog === '64' && vn === '0664') return act('0664', 'P64: ya ves el lugar de alunizaje. PRO habilita la redesignación.', 'P');
-    if (f && vn === '0668') return act('v57ok', 'N68: distancia al lugar, tiempo que falta y diferencia de altura con el radar. Es pequeña: PRO y el ordenador la acepta.', 'P');
+    if (f && vn === '0668' && !done.v57ok) return act('v57ok', 'N68: distancia al lugar, tiempo que falta y diferencia de altura con el radar. Es pequeña: PRO y el ordenador la acepta.', 'P');
+    if (f && done.v57ok && (vn === '5068' || vn === '0668')) return act('v50n68', 'V50 N68: la diferencia de altura ya se ha corregido. PRO cierra la vigilancia y devuelve la pantalla al descenso.', 'P', { slow: true });
     if (f && lm.ignited && (vn === '0663' || vn === '0660')) f = false;                  // los últimos programas dejan parpadeando N63 hasta que se acepta el radar, y N60 al final
     if (f && ['0661', '0633', '0662', '0663', '0660'].includes(vn)) return act(vn, 'El ordenador espera confirmación. Pulsa PRO.', 'P');
     if (d.prog === '63' && lm.radar.good && lm.thrust > 40000 && !d.alt && !done.v57 && !lm.noV57) {

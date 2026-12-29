@@ -187,7 +187,7 @@ export class Apollo extends CommandModule {
       const V = -p.v[0], side = hypot(p.v[1], p.v[2]);
       if (p.off < 0.31 && p.ang < 10 && V < 0.55 && V > 0.02 && side < 0.2) { this.docked = true; this.dockT = this.t; this.dockV = [V, p.off, p.ang]; this.v = T.v.slice(); this.w = [0, 0, 0]; this.ended = this.met; this.mark('dock', 'Captura. ¡Acoplados!'); this.setTHC(0, 0, 0); }
       else if (V > 1.6) { this.destroyed = true; this.touchdown = { t: this.t, vs: -V, hs: side, tilt: p.ang, crash: true }; }
-      else if (V > 0) { const n = T.body[0]; this.v = add(this.v, mulS(n, V * 1.35)); this.news.push([p.off >= 0.31 ? 'Rebote: la sonda no ha entrado en el cono' : 'Rebote: demasiado rápido o torcido', true]); }
+      else if (V > 0) { const n = T.body[0]; this.v = add(this.v, mulS(n, V * 1.35 + 0.05)); this.news.push([p.off >= 0.31 ? 'Rebote: la sonda no ha entrado en el cono' : 'Rebote: demasiado rápido o torcido', true]); }
     }
   }
 

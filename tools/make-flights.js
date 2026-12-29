@@ -13,7 +13,7 @@ import { send } from '../public/js/sim/uplink.js';
 import { LunarModule } from '../public/js/sim/lm.js';
 import { Crew } from '../public/js/sim/crew.js';
 import { add, I3, tmv } from '../public/js/sim/math.js';
-import { eagle, loadAGC, root } from './lib.js';
+import { eagle, loadAGC, root, ground } from './lib.js';
 const dir = process.argv[2], only = process.argv[3], RAD = Math.PI / 180, W = 2 * Math.PI / 86164.10132;
 const read = (f) => JSON.parse(readFileSync(`${dir}/${f}.json`)), one = (x) => (x & 0o40000 ? -(0o37777 & ~x) : x), syms = {};
 const sym = (rom) => (syms[rom] ??= JSON.parse(readFileSync(`${root}public/data/${rom.replace('nby71', '')}.sym.json`)));
@@ -81,7 +81,7 @@ const peek = (agc, S) => { const e = agc.erasable, dp = (a) => one(e[a]) / 16384
   const nav = () => { const R = [0, 1, 2].map((i) => vec(S.REFSMMAT + 6 * i, 2)); return coast(mv(R, vec(S.RN, 2 ** 29)), mv(R, vec(S.VN, 12800)), clock() - (e[S.PIPTIME] * 16384 + e[S.PIPTIME + 1]) / 100); }; return { e, dp, vec, put, clock, nav }; };
 const siteFrame = (u, p, az) => { const E = unit(cross(p, u)), N = cross(u, E), Z = add(mulS(E, Math.sin(az * RAD)), mulS(N, Math.cos(az * RAD))); return [u, cross(Z, u), Z]; };
 function twelve() { const { lm, dsky } = eagle(`${dir}/lm12-10.json`, 'descent', 'luminary116', { flight: 12 }), S = sym('luminary116'), t = peek(lm.agc, S); press(lm, 'V37E63E'); lm.advance(8); lm.omega = mulS(unit(t.vec(S.WM)), SPIN); return { lm, dsky, S, t, TL: t.dp(S.TLAND) * 2 ** 28 / 100 }; }
-function pattern() { const { lm, dsky, S, t, TL } = twelve(), F = siteFrame(unit(t.vec(S.LAND)), unit(t.vec(S.WM)), HEADING[12]), w = new Crew(lm, dsky); while (!t.e[S.PIPTIME] || lm.t < 880) { lm.advance(0.1); w.tick(0.1); } const q = t.nav(); return { r: mv(F, q.r), v: mv(F, q.v), before: TL - t.clock(), R: lm.moonRadius }; }
+function pattern() { const { lm, dsky, S, t, TL } = twelve(), F = siteFrame(unit(t.vec(S.LAND)), unit(t.vec(S.WM)), HEADING[12]), w = new Crew(lm, dsky); while (!t.e[S.PIPTIME] || lm.t < 880) { lm.advance(0.1); w.tick(0.1); } const q = t.nav(); return { r: mv(F, q.r), v: mv(F, q.v), before: TL - t.clock(), R: lm.moonRadius, burn: TL - (t.e[S.TIG] * 16384 + t.e[S.TIG + 1]) / 100 }; }
 function arrive(n, T, lead = 1500) {
   const F = FLIGHTS[n], p = read('pad' + n), S = sym(F.lgc), m = p.mass; let REF = I3(), omega;
   for (const pass of [1, 2]) { // en la primera, el propio ordenador calcula dónde estará el lugar y cómo gira la Luna
@@ -90,7 +90,7 @@ function arrive(n, T, lead = 1500) {
     lm.imu.on = false; agc.setInput(0o30, 0o40400, 0o400); lm.advance(4); press(lm, 'V36E'); lm.advance(4); press(lm, 'R');
     for (const [a, v] of Object.entries(p.lgc)) e[+a] = v; if (n === 13) e[S['LAG/TAU']] = 0o7356; // retardo del motor en P66: el valor corregido que ya llevó el Apolo 14
     const TL = t.dp(S.TLAND) * 2 ** 28 / 100, t0 = TL - lead, R0 = len(t.vec(S.RLS, 2 ** 27)), cs = Math.round(t0 * 100); lm.moonRadius = R0; e[0o24] = Math.floor(cs / 16384); e[0o25] = cs % 16384; REF.flat().forEach((x, i) => t.put(S.REFSMMAT + 2 * i, x / 2));
-    if (pass === 2) { const q = coast(mulS(T.r, (len(T.r) + R0 - T.R) / len(T.r)), T.v, T.before - lead); Object.assign(lm, { r: q.r, v: q.v, omega }); }
+    if (pass === 2) { const q = ignition(n, R0, t.dp(S.RIGNZ) * 2 ** 24, lead - T.burn); Object.assign(lm, { r: q.r, v: q.v, omega }); }
     lm.imu.on = true; lm.imu.platform = I3(); agc.setInput(0o30, 0o41400, 0); lm.advance(95); press(lm, 'V37E00E'); lm.advance(3); e[S.FLAGWRD3] |= 0o10000; // REFSMFLG: la plataforma está alineada
     const two = (x) => { const k = Math.round(Math.abs(x) * 2 ** 28), s = x < 0 ? 0o77777 : 0; return [Math.floor(k / 16384) ^ s, (k % 16384) ^ s].map((z) => z.toString(8).padStart(5, '0')); };
     for (const who of ['77775', '00002']) { // vectores de estado por radio, con P27: el del Eagle y el del Columbia
@@ -99,13 +99,26 @@ function arrive(n, T, lead = 1500) {
     press(lm, 'V37E63E'); lm.advance(12); const pole = unit(t.vec(S.WM)); REF = siteFrame(unit(t.vec(S.LAND)), pole, HEADING[n]); omega = mulS(mv(REF, pole), SPIN);
   }
 }
-const T12 = [12, 13, 14, 15, 16, 17].some((n) => want(`a${n}pdi`)) ? pattern() : null;
+/*
+ * Encendido del descenso de cada vuelo: millas náuticas sobre el lugar, pies por segundo, grados de ángulo de trayectoria y arco hasta el lugar.
+ * Altura y velocidad de «Apollo by the Numbers» (SP-4029); ángulo del 14, de su informe. El arco del 14 y del 16 sale de sus coordenadas de encendido;
+ * en el 15 y el 17, del punto de encendido de su carga de memoria más las 24,5 millas de los 26 s a bajo empuje. El 13 no llegó a bajar: es lo previsto en su carga.
+ */
+const PDI = { 13: { h: 8.2, v: 5562, g: 0, arc: null }, 14: { h: 7.8, v: 5565.6, g: 0.08, at: [-7.38, -1.57], to: [-3.673, -17.465] }, 15: { h: 5.8, v: 5560.2, g: 0, arc: null }, 16: { h: 10.944, v: 5548.8, g: 0, at: [-8.67, 32.73], to: [-8.973, 15.499] }, 17: { h: 8.7, v: 5550.3, g: 0, arc: null } };
+/** Estado en los ejes del lugar en el instante del encendido, llevado hacia atrás hasta T segundos antes. */
+function ignition(n, R0, rignz, T) {
+  const o = PDI[n], r = R0 + o.h * 1852, V = o.v * 0.3048, c = (x) => Math.cos(x * RAD), s = (x) => Math.sin(x * RAD), th = o.at ? Math.acos(s(o.at[0]) * s(o.to[0]) + c(o.at[0]) * c(o.to[0]) * c(o.at[1] - o.to[1])) : Math.asin((Math.abs(rignz) + 24.5 * 1852) / r), up = [Math.cos(th), 0, -Math.sin(th)], fw = [Math.sin(th), 0, Math.cos(th)];
+  console.log('  arco', (th / RAD).toFixed(2), 'grados'); return coast(mulS(up, r), add(mulS(fw, V * c(o.g)), mulS(up, V * s(o.g))), -T);
+}
+const T12 = [12, 13, 14, 15, 16, 17].some((n) => want(`a${n}pdi`)) ? pattern() : null; if (T12) console.log('Apolo 12: del encendido a TLAND', T12.burn.toFixed(1), 's');
 for (const n of [12, 13, 14, 15, 16, 17]) if (want(`a${n}pdi`)) {
   const { lm, dsky, t, S, TL } = n === 12 ? twelve() : arrive(n, T12), w = new Crew(lm, dsky), next = w.next.bind(w); if (n === 12) t.e[S['LAG/TAU']] = 0o7356;
   w.next = () => { const d = w.look(); if (d.prog === '00') return { id: 'p63', text: '', keys: 'V37E63E' }; const a = next(); return a?.id === '5018' && !w.done.man ? { ...a, id: 'man', keys: 'P' } : a; };
-  const step = () => { lm.advance(0.1); w.tick(0.1); }, out = (id) => { const s = lm.save(), d = { ...w.done }; delete d.p63; s.crewDone = d; s.t = 0; writeFileSync(`${root}public/data/a${n}${id}.json`, JSON.stringify(s, round)); console.log(`a${n}${id}`, 'altitud', lm.altitude().toFixed(0), 'P' + dsky.read().prog, lm.mass.descProp.toFixed(0), 'kg'); };
+  w.vdg = S.VDGVERT; const step = () => { lm.advance(0.1); w.tick(0.1); }, out = (id) => { const site = lm.aim(S.LAND), now = lm.t; lm.land = lm.place(site); ground(lm); const s = lm.save(), d = { ...w.done }; lm.t = 0; s.land = lm.place(site).map(Math.round); lm.t = now; delete d.p63; s.crewDone = d; s.t = 0; writeFileSync(`${root}public/data/a${n}${id}.json`, JSON.stringify(s, round)); console.log(`a${n}${id}`, 'altitud', lm.altitude().toFixed(0), 'P' + dsky.read().prog, lm.mass.descProp.toFixed(0), 'kg'); };
   while (!t.e[S.PIPTIME] || TL - t.clock() > T12.before + 1 || dsky.read().prog !== '63' || lm.t < 60) step(); while (!(t.e[S.PIPTIME] && t.clock() - (t.e[S.PIPTIME] * 16384 + t.e[S.PIPTIME + 1]) / 100 < 2.5)) step(); // la navegación ya está en marcha
   const q = t.nav(); console.log('  error de navegación', len(sub(q.r, lm.r)).toFixed(0), 'm'); lm.r = q.r; lm.v = q.v; out('pdi');
-  while (dsky.read().prog !== '64') step(); while (lm.altitude() > 160) step(); lm.setMode('hold'); lm.rod(1); while (dsky.read().prog !== '66') lm.advance(0.1); lm.advance(1.5); out('final');
+  while (dsky.read().prog !== '64') step(); while (lm.altitude() > 160) step(); lm.agc.setInput(0o30, 0o20, 0); lm.setMode('hold'); lm.rod(1); while (dsky.read().prog !== '66') lm.advance(0.1); lm.advance(1.5); out('final'); if (n < 15) continue;
+  // posada y con P68 hecho, para salir a conducir
+  while (!lm.landed) step(); for (let i = 0; i < 400; i++) step(); console.log('  ', lm.touchdown.grade); out('rover');
 }
 if (want('a12ascent')) { const { lm } = eagle(`${dir}/lm12-11.json`, 'ascent', 'luminary116', { flight: 12, omega: [-1.4e-7, 2.566e-6, 6.93e-7] }); lm.advance(0.5); const s = lm.save(); s.crewDone = {}; s.t = 0; delete s.liftoff; writeFileSync(`${root}public/data/a12ascent.json`, JSON.stringify(s, round)); console.log('a12ascent'); }

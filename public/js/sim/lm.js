@@ -76,6 +76,13 @@ export class LunarModule {
     this.rhc = [p, y, r];
     this.agc.setInput(0o31, 0o40000, p || y || r ? 0 : 0o40000);
   }
+  /**
+   * P64: un toque de palanca en AUTO mueve el lugar de aterrizaje. PITFALL y REDESMON leen el canal 31 y cuentan los toques:
+   * medio grado adelante o atrás, dos a los lados, vistos desde la ventanilla.
+   */
+  nudge(d) { const b = { mas: 2, menos: 1, dcha: 5, izda: 6 }[d]; this.agc.setInput(0o31, 0o40063, 0o40063 & ~(0o40000 | (1 << (b - 1)))); this.nudgeT = this.t + 0.25; (this.nudged ??= {})[d] = (this.nudged[d] || 0) + 1; }
+  /** El lugar al que apunta el guiado, en los ejes de la simulación. land: dirección de LAND en la memoria. */
+  aim(land) { const e = this.agc.erasable, w = (x) => (x & 0o40000 ? -(0o77777 & ~x) : x); return [0, 2, 4].map((i) => (w(e[land + i]) / 16384 + w(e[land + i + 1]) / 2 ** 28) * 2 ** 24); }
   /** Interruptor de velocidad de descenso: +1 frena la bajada 1 pie/s, -1 la acelera. */
   rod(d) { this.agc.key2(d > 0 ? 0o40 : 0o100); this.rodUntil = this.t + 0.15; }
 
@@ -255,6 +262,7 @@ export class LunarModule {
     if (this.engineOn) this.ignited = true;
     if (this.docked) { const b = (this.burn ??= { dv: 0 }); if (this.thrust > 0) { b.on ??= this.t; b.dv += this.thrust / mass * dt; b.off = null; } else if (b.on != null && b.off == null) { b.off = this.t; this.manualThrottle = 0; } }
     a.steal = this.rrSteal && this.ignited && !this.landed ? 12800 / MCT_PER_SECOND : 0;
+    if (this.nudgeT && this.t > this.nudgeT) { a.setInput(0o31, 0o40063, 0o40063); this.nudgeT = 0; }
     if (this.rodUntil && this.t > this.rodUntil) { a.writeIO(0o16, 0); this.rodUntil = 0; }
     if (this.proUntil && this.t > this.proUntil) { a.pro(false); this.proUntil = 0; }
     if (this.fail.drift) this.imu.platform = rotateBasis(this.imu.platform, [0, this.fail.drift * RAD / 60 * dt, 0]);

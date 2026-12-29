@@ -32,6 +32,7 @@ export function rename(n, s) {
 }
 const V = (n, id, x) => ({ rom: FLIGHTS[n].cmc, file: `a${n}${id}`, craft: FLIGHTS[n].csm, flight: n, ...x }), L = (n, id, x) => ({ rom: FLIGHTS[n].lgc, file: `a${n}${id}`, craft: FLIGHTS[n].lm, flight: n, ...x });
 const down = (n, text, x) => L(n, 'pdi', { title: `Apolo ${n}: descenso ${FLIGHTS[n].site.startsWith('el ') ? 'al ' + FLIGHTS[n].site.slice(3) : 'a ' + FLIGHTS[n].site}`, when: 'Segundos antes del encendido', text, ...x }), hand = (n, text) => L(n, 'final', { title: `Apolo ${n}: aterriza tú`, when: 'A 145 m de altura, en P66', manual: true, text });
+const ride = (n, text) => L(n, 'rover', { rover: true, title: `Apolo ${n}: coche lunar`, when: 'Ya en la superficie', text });
 const up = (n, text, x) => V(n, 'launch', { title: `Apolo ${n}: despegue`, when: FLIGHTS[n].date, text, ...x });
 /** Los capítulos de cada misión, en orden. */
 export const CHAPTERS = {
@@ -66,10 +67,13 @@ export const CHAPTERS = {
   a15launch: up(15, 'Lleva el primer coche lunar y más de dos toneladas de carga extra. A cambio, espera en una órbita veinte kilómetros más baja.'),
   a15pdi: down(15, 'Llega por encima de los montes Apeninos. Luminary 210 vuela con un módulo lunar más pesado y más combustible.'),
   a15final: hand(15, 'Los últimos metros, junto a la grieta Hadley.'),
+  a15rover: ride(15, 'Hasta el borde de la grieta Hadley, un cañón de 250 metros de hondo, sobre el relieve medido desde la órbita.'),
   a16launch: up(16, 'Rumbo a las tierras altas de Descartes, con Duke a bordo: la voz de Houston durante el alunizaje del Apolo 11.'),
   a16pdi: down(16, 'El primer alunizaje en las tierras altas del centro de la Luna.'),
   a16final: hand(16, 'Los últimos metros sobre Descartes.'),
+  a16rover: ride(16, 'De la ladera de Stone Mountain al cráter North Ray, por las tierras altas.'),
   a17launch: up(17, 'El único despegue nocturno de un Saturn V tripulado, y el último viaje a la Luna del programa.'),
   a17pdi: down(17, 'El último alunizaje, en un valle más hondo que el Gran Cañón.'),
   a17final: hand(17, 'Los últimos metros del programa Apolo.'),
+  a17rover: ride(17, 'Del cráter Camelot al pie del Macizo Norte. Cernan bajó una cuesta de este valle a 18 km/h.'),
 };

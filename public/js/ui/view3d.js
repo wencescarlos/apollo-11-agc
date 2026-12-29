@@ -54,7 +54,7 @@ void main(){
   vec3 n=normalize(vec3(-g.x,1.,g.y)); vec3 v=normalize(cameraPosition-vW); float nl=max(dot(n,uSun),0.);
   alb*=lit; float b=pow(nl/.2,.85)*.33; b=b/(1.+b*.75)*1.3; b+=.2*pow(max(dot(v,uSun),0.),10.)*nl/.2*.6;
   b+=.012+uGlow*exp(-dot(vP,vP)/(12.+uAlt*uAlt*.9))*.55*max(n.y,0.);
-  float gr=fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.2)))*43758.5)-.5; vec3 col=vec3(1.02,.985,.93)*b*alb+gr*.012;
+  float gr=fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.2)))*43758.5)-.5; b*=alb; b=b<.45?b:.45+.36*(1.-exp((.45-b)/.36)); vec3 col=vec3(1.02,.985,.93)*b+gr*.012;
   gl_FragColor=vec4(pow(max(col,0.),vec3(.88)),1.); }`;
 /** Sectores del suelo: pocos en el abanico de delante, que con triángulos finos la tarjeta repite cálculo en los bordes, y más si se ve el círculo entero. */
 const FAN = 28, RING = 220;
@@ -270,7 +270,7 @@ export class View3D {
     const w = this.c.clientWidth, h = this.c.clientHeight; this.o.fit(); this.w = w; this.h = h;
     if (this.lw !== w || this.lh !== h || this.lp !== this.pr) { this.lw = w; this.lh = h; this.lp = this.pr; this.r.setPixelRatio(this.pr); this.r.setSize(w, h, false); }
   }
-  reset() { this.last = null; this.eva = false; if (this.far) this.far.visible = false; this.hitT = null; this.baseS = null; this.gcam = null; this.foil.m.visible = this.ejecta.m.visible = false; this.glow = null; this.zoom = 1; this.earth?.reset(); }
+  reset() { this.last = null; this.eva = false; this.drive = null; this.cy = undefined; this.goal = null; this.aimAt = null; if (this.far) this.far.visible = false; this.hitT = null; this.baseS = null; this.gcam = null; this.foil.m.visible = this.ejecta.m.visible = false; this.glow = null; this.zoom = 1; this.earth?.reset(); }
 
   draw(craft) {
     this.fit(); const o = this.o, bench = !!craft.bench; this.c.style.visibility = bench ? 'hidden' : 'visible';
@@ -298,11 +298,11 @@ export class View3D {
     // etapa abandonada
     this.stageBase(craft, dt, R, G, u, n, a, gy, gz, alt);
     // suelo
-    const gnd = -alt, camInfo = this.camera(craft, B, alt, dt, gy, gz, R, crashT), h = max(1, this.cam.position.y - gnd);
+    const gnd = -alt, camInfo = this.camera(craft, B, alt, dt, gy, gz, R, crashT), h = max(1, this.cam.position.y - gnd - (this.drive ? this.drive.height(this.cam.position.x, this.cam.position.z) : 0));
     const U = this.gu; this.relief(craft, gy, gz); U.uHg.value = rel; U.uAlt.value = hs; U.uR.value = R; U.uMin.value = max(0.4, h * 0.015); U.uMax.value = sqrt(2 * R * h) * 1.25 + (craft.terrain ? 7e4 : 200); this.fan(U);
     for (let i = 0; i < OCT; i++) { const c = 0.8 * 2 ** i, m = 256; U.uOff.value[i].set(((gy / c) % m + m) % m, ((gz / c) % m + m) % m, c, 0); }
     const low = alt - 3; U.uGlow.value = th && low < 90 ? min(1, k * 2.4 + (craft.staged ? 0.8 : 0)) * exp(-low / 28) : 0;
-    this.rockField(gy, gz, gnd, camInfo.window ? 0 : 1, alt);
+    const dv0 = this.drive; if (dv0) this.rockField(gy + dv0.x, gz - dv0.z, gnd, 1, alt, dv0); else this.rockField(gy, gz, gnd, camInfo.window ? 0 : 1, alt);
     // sombras planas sobre el terreno
     const show = !csm && alt < 900; this.project(this.shD, this.desc, gnd, show && !craft.staged && !dead); this.project(this.shA, this.asc, gnd, show && !dead); this.project(this.shB, this.base, gnd, this.base.visible && this.base.position.y - gnd < 900);
     this.lm.visible = !csm && !dead && !camInfo.window; if (csm) this.csm.visible = !camInfo.window && !dead;
@@ -314,10 +314,11 @@ export class View3D {
     // lejos de la Luna no hay suelo: se ve entera, y el CSM va acoplado delante del Aquarius
     const away = alt > 1.5e6; this.ground.visible = !away; if (away) { this.far ??= (this.s.add(this.farM = moonBall()), this.farM); this.far.visible = true; this.far.position.set(0, -7000, 0); this.far.scale.setScalar(7000 * R / len(r)); this.far.material.uniforms.s.value.copy(this.sun.position).sub(this.sun.target.position).normalize(); this.rocks.visible = this.rockSh.visible = false; } else if (this.far) this.far.visible = false;
     if (craft.docked && !csm) { if (!this.mate) { this.mate = csmModel(this.M); this.mate.add(brokenBay(this.M)); this.mate.rotation.x = PI; this.mate.position.y = 10.25; this.lm.add(this.mate); } } if (this.mate) this.mate.visible = !!craft.docked;
-    if (this.eva && !this.surf) this.surf = new Surface(this); this.surf?.draw(!!this.eva && craft.landed && !dead && !camInfo.window, craft, V([0, B[2][1], B[2][2]]), gnd, wall); if (this.surf && this.eva) this.rocks.count = this.rockSh.count = min(this.rocks.count, 400);
+    if (this.eva && !this.surf) this.surf = new Surface(this); this.surf?.draw(!!this.eva && craft.landed && !dead && !camInfo.window, craft, V([0, B[2][1], B[2][2]]), gnd, wall, this.drive, dt); if (this.drive) { const p = this.drive; this.sun.target.position.set(p.x, gnd + p.y, p.z); this.sun.position.copy(L3).multiplyScalar(30).add(this.sun.target.position); this.moved3 = true; } else if (this.moved3) { this.moved3 = false; this.sun.target.position.set(0, 0, 0); this.sun.position.copy(L3).multiplyScalar(30); } if (this.surf && this.eva) this.rocks.count = this.rockSh.count = min(this.rocks.count, 400);
     this.effects(craft, crashT, gnd, gy, gz, G);
     this.r.render(this.s, this.cam);
     if (this.manual && !csm && craft.scenario === 'descent' && !craft.landed && !craft.staged && !camInfo.window && this.mode !== 'ground') { this.gyz = [gy, gz]; this.guide(craft, u, n, a, alt, gnd); }
+    this.marks(craft, u, n, a, r, gy, gz, alt, gnd);
     if (camInfo.coas) reticle(o.g, this.w, this.h, craft.probe()); else if (camInfo.window) { o.w = this.w; o.h = this.h; o.f = camInfo.f; o.frame(); }
     if (dead && crashT > 0.25) this.noise(crashT);
   }
@@ -351,13 +352,17 @@ export class View3D {
   camera(c, B, alt, dt, gy, gz, R, crashT) {
     const cam = this.cam, W = this.w, H = this.h, csm = !c.stage, auto = this.mode === 'auto', pr = c.target?.kind === 'lm' ? c.probe() : null;
     if (pr && (this.mode === 'window' || (auto && this.manual && !c.docked))) { cam.clearViewOffset(); cam.aspect = W / H; const e = V(add(mulS(B[0], 6.2), mulS(B[2], -0.9))); cam.position.copy(e); cam.up.copy(V(B[2])).negate(); cam.lookAt(e.clone().add(V(B[0]))); cam.fov = 44; cam.updateProjectionMatrix(); return { window: true, coas: true }; }
-    const win = !csm && !c.destroyed && (this.mode === 'window' || (auto && !c.landed && c.scenario === 'descent' && !c.staged && this.prog === '64' && alt > 60));
+    const win = !this.drive && !csm && !c.destroyed && (this.mode === 'window' || (auto && !c.landed && c.scenario === 'descent' && !c.staged && this.prog === '64' && alt > 60));
     cam.clearViewOffset(); cam.aspect = W / H;
     const loc = (b) => add(add(mulS(B[0], b[0]), mulS(B[1], b[1])), mulS(B[2], b[2]));
     if (win) {
       const f = max(W, H * 1.3) / 2 / Math.tan(0.625); cam.fov = 2 * Math.atan(H / 2 / f) * 180 / PI; const e = V(loc([1.45, -0.55, 1.6])); cam.position.copy(e); cam.up.copy(V(B[0])); cam.lookAt(e.clone().add(V(add(mulS(B[2], 0.8), mulS(B[0], -0.6))))); cam.updateProjectionMatrix(); return { window: true, f };
     }
     cam.up.set(0, 1, 0);
+    if (this.drive) { // detrás del coche, o en el asiento del comandante
+      const d = this.drive, y = -alt + d.y; if (this.mode === 'window') { const e = new T.Vector3(0.36, 1.72, -0.05).applyEuler(new T.Euler(-d.pitch, d.yaw, -d.roll, 'YXZ')); cam.position.set(d.x + e.x, y + e.y, d.z + e.z); cam.up.set(0, 1, 0).applyEuler(new T.Euler(-d.pitch, d.yaw, -d.roll, 'YXZ')); cam.fov = 58; cam.lookAt(d.x + sin(d.yaw) * 30, y + 1.2 + Math.tan(d.pitch) * 30, d.z + cos(d.yaw) * 30); cam.updateProjectionMatrix(); return {}; }
+      this.cy ??= d.yaw; const k = 1 - exp(-min(0.1, dt || 0.016) * 2.4), w = Math.atan2(sin(d.yaw - this.cy), cos(d.yaw - this.cy)); this.cy += w * k; const A = this.cy + PI + this.az, E = max(0.02, this.el), D = 8.2 * this.zoom * max(1, 0.8 * H / W); cam.position.set(d.x + sin(A) * cos(E) * D, y + 1 + sin(E) * D, d.z + cos(A) * cos(E) * D);
+      cam.position.y = max(cam.position.y, -alt + d.height(cam.position.x, cam.position.z) + 0.7); cam.fov = 46; cam.lookAt(d.x, y + 1.3, d.z); const cx = W < 600 ? 0.02 : 0.06; cam.setViewOffset(W, H, -cx * W, -0.45 * (this.inset || 0), W, H); cam.updateProjectionMatrix(); return {}; }
     if (this.mode === 'ground' && !csm) {
       if (!this.gcam || hypot(this.gcam[0] - gy, this.gcam[1] - gz) > max(700, alt * 1.2)) { const v = c.groundVelocity(), k = !c.landed && c.scenario === 'descent' ? min(26, alt / 9) : 0; this.gcam = [gy + 30 + v[1] * k, gz + 14 + v[2] * k * 0.55]; }
       const p = new T.Vector3(this.gcam[0] - gy, -alt + 1.7 + this.rh(this.gcam[0], this.gcam[1]), -(this.gcam[1] - gz)), d = p.length(); cam.position.copy(p); cam.fov = max(1.2, min(52, 2 * Math.atan(7.5 / d) * 180 / PI * 1.6)); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); return {};
@@ -379,6 +384,19 @@ export class View3D {
     for (const x of [-1, 0, 1]) for (const y of [-1, -0.5, 0, 0.5, 1]) { q.set(x, y, 0.5).unproject(c).sub(c.position).normalize(); if (q.y < -0.85) span = PI; else if (q.y < 0.5) { let d = Math.atan2(q.x, q.z) - yaw; d = Math.abs(Math.atan2(sin(d), cos(d))); span = max(span, d); } }
     span = span > 1.2 ? PI : Math.ceil(span * 1.06 / 0.1) * 0.1; const n = span < PI ? FAN : RING, st = 2 * span / n; this.fans ??= { [FAN]: this.ground.geometry }; this.ground.geometry = this.fans[n] ??= groundGeo(n); U.uSpan.value = span + (span < PI ? 2 * st : 0); const s2 = 2 * U.uSpan.value / n; U.uYaw.value = Math.round(yaw / s2) * s2;
   }
+  /** Marcas sobre el terreno: el lugar al que apunta el ordenador, el objetivo de un desafío y el destino del coche. */
+  marks(c, u, n, a, r, gy, gz, alt, gnd) {
+    const g = this.o.g, W = this.w, H = this.h, q = new T.Vector3(), look = this.cam.getWorldDirection(new T.Vector3()), P = (x, y, z) => { q.set(x, y, z).sub(this.cam.position); if (q.dot(look) < 0.5) return null; q.set(x, y, z).project(this.cam); return [(q.x + 1) / 2 * W, (1 - q.y) / 2 * H]; };
+    const ht = (x, z) => gnd + (c.terrain ? this.rh(gy + x, gz - z) * min(1, hypot(x, z) / 110) : 0) - (x * x + z * z) / (2 * c.moonRadius), label = (p, t, col, up = 14) => { g.font = '600 15px Jost, sans-serif'; g.textAlign = 'center'; const w = g.measureText(t).width + 14, X = max(w / 2 + 4, min(W - w / 2 - 4, p[0])), Y = max(this.hud && X - w / 2 < this.hud[0] && p[1] - up < this.hud[1] + 22 ? this.hud[1] + 22 : 24, p[1] - up); g.fillStyle = 'rgba(12,14,14,.72)'; g.fillRect(X - w / 2, Y - 17, w, 23); g.fillStyle = col; g.fillText(t, X, Y); };
+    const ring = (x, z, R, col, lw) => { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); let on = false; for (let i = 0; i <= 40; i++) { const X = x + sin(i * PI / 20) * R, Z = z + cos(i * PI / 20) * R, p = P(X, ht(X, Z), Z); if (!p) { on = false; continue; } on ? g.lineTo(...p) : g.moveTo(...p); on = true; } g.stroke(); }, m = (d) => (d < 950 ? Math.round(d / 5) * 5 + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km');
+    g.save();
+    if (this.aimAt && !c.landed && !c.staged) { const d = sub(this.aimAt, r), x = dot(d, n), z = -dot(d, a), y = ht(x, z), p = P(x, y, z); if (p) { const R = max(6, hypot(x, y, z) * 0.012); ring(x, z, R, '#8dff7a', 2.5); g.beginPath(); for (const [i, j] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { g.moveTo(p[0] + i * 4, p[1] + j * 4); g.lineTo(p[0] + i * 13, p[1] + j * 13); } g.stroke(); label([p[0], p[1] - 12], m(hypot(x, z)), '#8dff7a'); } }
+    if (this.goal) { const x = this.goal[0] - (gy - c.land[0]), z = -(this.goal[1] - (gz - c.land[1])), p = P(x, ht(x, z), z); ring(x, z, this.goal[2], '#ffd166', 3); if (p && !c.landed) label(p, 'Objetivo, a ' + m(hypot(x, z)), '#ffd166', this.aimAt ? 58 : 14); }
+    if (this.drive && this.dest) { const [x, z, t] = this.dest, y = gnd + this.drive.height(x, z), p = P(x, y + 3, z); if (p) { g.strokeStyle = '#ffd166'; g.lineWidth = 2; const b = P(x, y, z); if (b) { g.beginPath(); g.moveTo(...b); g.lineTo(...p); g.stroke(); } label(p, `${t}, a ${m(hypot(x - this.drive.x, z - this.drive.z))}`, '#ffd166'); } }
+    g.restore();
+  }
+  /** Altura del suelo respecto a la nave, tal como se dibuja: llano alrededor de ella y relieve medido más allá. */
+  field(c) { const [gy, gz] = c.place(), rel = c.relief(), R = c.moonRadius; return (x, z) => { const d = hypot(x, z), t = max(0, min(1, (d - 20) / 90)), k = t * t * (3 - 2 * t); return (c.terrain ? (c.terrain.height(gy - c.land[0] + x, gz - c.land[1] - z) - rel) * k : 0) - d * d / (2 * R); }; }
   /** A mano: dónde vas a tocar si no cambias nada. Verde si la deriva cabe en el tren de aterrizaje. */
   guide(c, u, n, a, alt, gnd) {
     const v = c.groundVelocity(), y = dot(v, n), z = dot(v, a), vv = dot(v, u), h = alt - 3, hs = hypot(y, z); if (h > 350 || h < 0.3) return; const T0 = min(14, h / max(0.6, -vv)), g = this.o.g, W = this.w, H = this.h, q = new T.Vector3();
@@ -395,12 +413,13 @@ export class View3D {
       const x = new T.DataTexture(a, w, h, T.RGBAFormat, T.HalfFloatType); x.minFilter = x.magFilter = T.LinearFilter; x.needsUpdate = true; U['uT' + i].value?.dispose?.(); U['uT' + i].value = x; U['uL' + i].value.set(l.x0, l.y0, 1 / step, 0); U['uS' + i].value.set(w, h);
     });
   }
-  rockField(gy, gz, y, on, alt) {
+  rockField(gy, gz, y, on, alt, dv) {
     const near = on !== undefined && alt < 420; this.rocks.visible = this.rockSh.visible = near; if (!near) return;
     const C = 9, N = 11, key = `${Math.floor(gy / C)},${Math.floor(gz / C)}`; if (this.rk !== key) { this.rk = key; this.rl = []; const h = (i, j, k) => { let x = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1274126177) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
       const ci = Math.floor(gy / C), cj = Math.floor(gz / C); for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) { const I = ci + i, J = cj + j; if (h(I, J, 1) > 0.42 || this.rl.length >= 260) continue; this.rl.push([(I + h(I, J, 2)) * C, (J + h(I, J, 3)) * C, 0.07 + 0.75 * h(I, J, 4) ** 5, h(I, J, 5) * 6.3]); } }
     const m = new T.Matrix4(), q = new T.Quaternion(), Y = new T.Vector3(0, 1, 0), a = L3.x / L3.y, b = L3.z / L3.y, P = new T.Matrix4().set(1, -a, 0, a * y, 0, 0, 0, y + 0.01, 0, -b, 1, b * y, 0, 0, 0, 1);
-    this.rl.forEach(([p, z, s, r], i) => { const d = hypot(p - gy, z - gz) < 4.6 ? 0.0001 : s; m.compose(new T.Vector3(p - gy, y + d * 0.3, -(z - gz)), q.setFromAxisAngle(Y, r), new T.Vector3(d, d, d)); this.rocks.setMatrixAt(i, m); this.rockSh.setMatrixAt(i, m.premultiply(P)); });
+    this.rl.forEach(([p, z, s, r], i) => { if (dv) { const X = p - gy + dv.x, Z = -(z - gz) + dv.z, near = hypot(X, Z) < 7 || hypot(p - gy, z - gz) < 1.7, d = near ? 0.0001 : s, yy = y + dv.height(X, Z), Pd = P.clone(); Pd.elements[12] = a * yy; Pd.elements[13] = yy + 0.01; Pd.elements[14] = b * yy; m.compose(new T.Vector3(X, yy + d * 0.3, Z), q.setFromAxisAngle(Y, r), new T.Vector3(d, d, d)); this.rocks.setMatrixAt(i, m); this.rockSh.setMatrixAt(i, m.premultiply(Pd)); return; }
+      const d = hypot(p - gy, z - gz) < 4.6 ? 0.0001 : s; m.compose(new T.Vector3(p - gy, y + d * 0.3, -(z - gz)), q.setFromAxisAngle(Y, r), new T.Vector3(d, d, d)); this.rocks.setMatrixAt(i, m); this.rockSh.setMatrixAt(i, m.premultiply(P)); });
     this.rocks.count = this.rockSh.count = this.rl.length; this.rocks.instanceMatrix.needsUpdate = this.rockSh.instanceMatrix.needsUpdate = true;
   }
 

@@ -291,3 +291,11 @@ dialog{max-height:calc(94dvh - env(safe-area-inset-top) - env(safe-area-inset-bo
 
 .read b.bad{color:#ff8a73}
 .mi .hecho{float:right;margin-left:.6rem;font-style:normal;font-size:.88rem;color:#9fe08c}
+
+.lpd{position:absolute;right:.5rem;bottom:.6rem;display:grid;grid-template:46px/repeat(4,46px);gap:5px;z-index:3}.lpd[hidden]{display:none}
+.lpd button{background:#2c3231d9;border:1.5px solid #8dff7a99;color:#c9ffbf;border-radius:10px;font-size:1.35rem;touch-action:manipulation}.lpd button:active{background:#3f6b3a}
+.lpd .izda{order:1}.lpd .menos{order:2}.lpd .mas{order:3}.lpd .dcha{order:4}
+#go{position:absolute;right:.5rem;bottom:3.6rem;background:#e9ece8;color:#1c201f;min-height:44px;z-index:3}
+.modos{display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin:.1rem 0 .3rem}.modos button{min-height:46px;background:var(--panel-lo);color:inherit;border:1.5px solid var(--panel-hi);border-radius:6px;font:inherit;font-weight:500}.modos button[aria-pressed=true]{background:#fff;color:#1c201f}
+.phone.lesson .vox{display:none}
+.phone.land[data-sheet=mandos] .banner{left:13.5rem;max-width:42%}

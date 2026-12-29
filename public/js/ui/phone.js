@@ -61,6 +61,8 @@ export function phone({ app, $, el, showTab }) {
       const h = [...$('.hands').children].some((x) => !x.hidden && x.id !== 'hand3'); if (h && !flying) { before = sheet; open('mandos'); } else if (!h && flying && sheet === 'mandos' && before) open(before); flying = h;
     },
     /** La tripulación teclea: que se vea el DSKY. */
+    /** Solo la nave, con la vista grande. */
+    ship() { if (MQ.matches && sheet !== 'nave') open('nave'); },
     keys() { if (MQ.matches && sheet !== 'dsky') open('dsky'); },
     /** Un resultado necesita sitio. */
     clear() { if (MQ.matches) open('nave'); },

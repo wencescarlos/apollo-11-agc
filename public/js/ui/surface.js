@@ -14,9 +14,11 @@ function flagTexture() {
   for (let r = 0; r < 9; r++) for (let k = 0; k < (r % 2 ? 5 : 6); k++) { const x = 12.7 * (1 + 2 * k + (r % 2)), y = 10.8 * (r + 1); g.beginPath(); for (let i = 0; i < 10; i++) { const a = i * PI / 5 - PI / 2, q = i % 2 ? 1.9 : 4.7; g.lineTo(x + cos(a) * q, y + sin(a) * q); } g.fill(); }
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
 }
-function astronaut(M, mat, salute) {
+function astronaut(M, mat, salute, sit) {
   const k = new Kit(), W = mat.suit, G = mat.boot;
   for (const s of [-1, 1]) {
+    if (sit) { k.rod(W, [s * 0.12, 0.93, 0], [s * 0.14, 0.97, 0.44], 0.125, 10); k.add(W, ball(0.115, 10, 8), [s * 0.14, 0.97, 0.44]); k.rod(W, [s * 0.14, 0.97, 0.44], [s * 0.14, 0.6, 0.62], 0.1, 10); k.add(G, box(0.17, 0.12, 0.32), [s * 0.14, 0.55, 0.68]);
+      k.add(W, ball(0.13, 10, 8), [s * 0.25, 1.4, 0]); k.rod(W, [s * 0.25, 1.4, 0], [s * 0.34, 1.14, 0.12], 0.09, 10); k.rod(W, [s * 0.34, 1.14, 0.12], [s * 0.22, 1.08, 0.42], 0.078, 10); k.add(G, ball(0.082, 10, 8), [s * 0.22, 1.08, 0.42]); continue; }
     k.rod(W, [s * 0.13, 0.12, 0], [s * 0.12, 0.52, 0.05], 0.105, 10); k.add(W, ball(0.115, 10, 8), [s * 0.12, 0.52, 0.05]); k.rod(W, [s * 0.12, 0.52, 0.05], [s * 0.11, 0.92, 0], 0.125, 10); k.add(G, box(0.17, 0.12, 0.34), [s * 0.13, 0.06, 0.05]);
     const el = salute && s > 0 ? [0.5, 1.42, 0.16] : [s * 0.4, 1.12, 0.1], ha = salute && s > 0 ? [0.2, 1.68, 0.24] : [s * 0.36, 0.95, 0.33];
     k.add(W, ball(0.13, 10, 8), [s * 0.25, 1.4, 0]); k.rod(W, [s * 0.25, 1.4, 0], el, 0.09, 10); k.add(W, ball(0.092, 10, 8), el); k.rod(W, el, ha, 0.078, 10); k.add(G, ball(0.082, 10, 8), ha);
@@ -41,19 +43,31 @@ export class Surface {
     this.g = new T.Group(); H.s.add(this.g); this.men = [astronaut(M, mat, true), astronaut(M, mat, false)];
     const f = new T.PlaneGeometry(1.52, 0.91, 40, 12), p = f.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) + 0.76, y = 0.455 - p.getY(i); p.setZ(i, sin(x * 9 + y * 2) * 0.035 * (0.35 + y) + sin(x * 3.1) * 0.05 * y); } f.computeVertexNormals();
     this.flag = new Kit().rod(M.chrome, [0, 0, 0], [0, 2.35, 0], 0.013, 8).rod(M.chrome, [0, 2.32, 0], [1.53, 2.32, 0], 0.009, 6).add(S({ map: flagTexture(), side: T.DoubleSide }), f, [0.76, 1.86, 0]).build();
-    this.car = rover(M, mat); this.items = [...this.men, this.flag, this.car]; this.g.add(...this.items); this.shadows = this.items.map((x) => H.shade(x));
+    this.car = rover(M, mat); this.riders = [-0.36, 0.36].map((x) => { const r = astronaut(M, mat, false, true); r.position.set(x, -0.04, -0.2); return r; }); H.s.add(this.car, ...this.riders);
+    this.items = [...this.men, this.flag, this.car, ...this.riders]; this.g.add(...this.men, this.flag);
+    // polvo de las ruedas: sin aire, cada grano cae en parábola
+    const N = 260, dg = new T.BufferGeometry(); dg.setAttribute('position', new T.BufferAttribute(new Float32Array(N * 3).fill(-1e5), 3)); this.dust = new T.Points(dg, new T.PointsMaterial({ map: H.tex, color: 0xa39d8f, size: 0.34, transparent: true, opacity: 0.4, depthWrite: false })); this.dust.frustumCulled = false; H.s.add(this.dust); this.grains = Array.from({ length: N }, () => ({ p: [0, -1e5, 0], v: [0, 0, 0], on: false })); this.gi = 0; this.shadows = this.items.map((x) => H.shade(x));
     const q = new T.CircleGeometry(0.5, 10).rotateX(-PI / 2); this.prints = new T.InstancedMesh(q, new T.MeshBasicMaterial({ color: 0x15130f, transparent: true, opacity: 0.42, depthWrite: false }), 260); this.prints.renderOrder = -3; this.prints.frustumCulled = false; this.g.add(this.prints);
     const m = new T.Matrix4(), Q = new T.Quaternion(), Y = new T.Vector3(0, 1, 0), way = [[0, 4.6], [1.2, 6.4], [-1.4, 7.6], [-3.3, 7.9], [-2.4, 9.8], [1.4, 9.2], [3.6, 7.4], [1.8, 5.8], [0.4, 5]], tot = 260; let n = 0;
     for (let lap = 0; lap < 4; lap++) for (let i = 0; i < way.length; i++) { const a = way[i], b = way[(i + 1) % way.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), A = Math.atan2(b[0] - a[0], b[1] - a[1]); for (let d = 0; d < L && n < tot; d += 0.62, n++) { const j = (k) => ((Math.sin(n * 12.9898 + k * 78.233) * 43758.5) % 1) * 0.55, s = n % 2 ? 0.13 : -0.13; m.compose(new T.Vector3(a[0] + (b[0] - a[0]) * d / L + cos(A) * s + j(1), 0.02, a[1] + (b[1] - a[1]) * d / L - sin(A) * s + j(2)), Q.setFromAxisAngle(Y, A + j(3) * 0.4), new T.Vector3(0.14, 1, 0.32)); this.prints.setMatrixAt(n, m); } } this.prints.count = n;
   }
   /** fwd: hacia dónde mira la nave, en horizontal. gnd: altura del suelo. */
-  draw(on, craft, fwd, gnd, t) {
-    this.g.visible = on; if (!on) { for (const s of this.shadows) s.visible = false; return; }
+  draw(on, craft, fwd, gnd, t, drive, dt) {
+    this.g.visible = this.dust.visible = on; if (!on) { this.car.visible = this.riders[0].visible = this.riders[1].visible = false; for (const s of this.shadows) s.visible = false; return; }
     this.g.position.set(0, gnd, 0); this.g.rotation.y = Math.atan2(fwd.x, fwd.z);
     const [a, b] = this.men; this.flag.position.set(-3.4, 0, 8); this.flag.rotation.y = PI / 2 + 0.5; a.position.set(-2.5, 0, 7.6); a.rotation.y = -1.2;
     // el otro va y viene a saltos: seis veces menos peso, medio segundo largo en el aire
     const w = t * 0.09, u = [2.2 + cos(w) * 1.9, 7.4 + sin(w * 2) * 1.3], hop = abs(sin(t * 1.9)); b.position.set(u[0], hop * 0.14, u[1]); b.rotation.y = Math.atan2(-sin(w) * 1.9, cos(w * 2) * 2.6); b.rotation.x = 0.1;
-    this.car.visible = (craft.flight || 11) >= 15; this.car.position.set(5.2, 0, 5.4); this.car.rotation.y = -0.7;
-    this.g.updateMatrixWorld(true); this.items.forEach((x, i) => this.H.project(this.shadows[i], x, gnd, x.visible));
+    this.car.visible = (craft.flight || 11) >= 15; for (const m of this.men) m.visible = !drive; for (const r of this.riders) r.visible = !!drive;
+    const q = drive || this.park(this.g.rotation.y), y = gnd + (drive ? drive.y : 0); this.car.position.set(q.x, y, q.z); this.car.rotation.set(-(q.pitch || 0), q.yaw, -(q.roll || 0), 'YXZ');
+    if (drive) { this.car.updateMatrixWorld(true); this.riders.forEach((r, i) => { r.position.set(i ? 0.36 : -0.36, -0.04, -0.2).applyMatrix4(this.car.matrixWorld); r.quaternion.copy(this.car.quaternion); }); }
+    this.spray(drive, gnd, dt || 0); this.g.updateMatrixWorld(true); this.items.forEach((x, i) => this.H.project(this.shadows[i], x, i < 3 ? gnd : gnd + (drive ? drive.height(q.x, q.z) + 0.02 : 0), x.visible));
+  }
+  /** Dónde está aparcado el coche, en la escena. */
+  park(A) { const [x, z] = [5.2, 5.4]; return { x: x * cos(A) + z * sin(A), z: -x * sin(A) + z * cos(A), yaw: A - 0.7 }; }
+  spray(d, gnd, dt) {
+    const a = this.dust.geometry.attributes.position;
+    if (d && dt > 0 && abs(d.v) > 0.6 && !d.air) for (let i = 0, n = Math.min(8, Math.ceil(dt * 90 * abs(d.v) / 3)); i < n; i++) { const g = this.grains[this.gi++ % this.grains.length], s = Math.random() < 0.5 ? -0.92 : 0.92, b = Math.random() < 0.3 ? 1.1 : -1.2, fx = sin(d.yaw), fz = cos(d.yaw), r = () => Math.random() - 0.5; g.on = true; g.p = [d.x + fx * b + fz * s, gnd + d.y + 0.08, d.z + fz * b - fx * s]; const k = -d.v * (0.25 + Math.random() * 0.5); g.v = [fx * k + r() * 0.7, 0.4 + Math.random() * 0.45 * abs(d.v), fz * k + r() * 0.7]; g.y = g.p[1] - 0.1; }
+    this.grains.forEach((g, i) => { if (g.on) { g.v[1] -= 1.62 * dt; for (let j = 0; j < 3; j++) g.p[j] += g.v[j] * dt; if (g.p[1] < g.y || !d) { g.on = false; g.p[1] = -1e5; } } a.setXYZ(i, ...g.p); }); a.needsUpdate = true;
   }
 }
