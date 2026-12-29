@@ -83,6 +83,12 @@ export class LunarModule {
   nudge(d) { const b = { mas: 2, menos: 1, dcha: 5, izda: 6 }[d]; this.agc.setInput(0o31, 0o40063, 0o40063 & ~(0o40000 | (1 << (b - 1)))); this.nudgeT = this.t + 0.25; (this.nudged ??= {})[d] = (this.nudged[d] || 0) + 1; }
   /** El lugar al que apunta el guiado, en los ejes de la simulación. land: dirección de LAND en la memoria. */
   aim(land) { const e = this.agc.erasable, w = (x) => (x & 0o40000 ? -(0o77777 & ~x) : x); return [0, 2, 4].map((i) => (w(e[land + i]) / 16384 + w(e[land + i + 1]) / 2 ** 28) * 2 ** 24); }
+  /** Dónde caerá la nave: el ordenador apunta desde la posición que él cree tener, que no es exactamente la real. */
+  where(y) {
+    const e = this.agc.erasable, T = (a) => e[a] * 16384 + e[a + 1], L = this.aim(y.LAND), R = this.aim(y.R), lag = (T(20) - T(y.PIPTIME)) / 100;
+    if (lag >= 0 && lag < 4) { const b = this.r.map((x, i) => x - this.v[i] * lag - R[i]), k = this.navT === undefined ? 1 : Math.min(1, Math.max(0, this.t - this.navT) * 0.8); this.nav = this.nav ? this.nav.map((x, i) => x + (b[i] - x) * k) : b; this.navT = this.t; }
+    return L.map((x, i) => x + (this.nav?.[i] || 0));
+  }
   /** Interruptor de velocidad de descenso: +1 frena la bajada 1 pie/s, -1 la acelera. */
   rod(d) { this.agc.key2(d > 0 ? 0o40 : 0o100); this.rodUntil = this.t + 0.15; }
 

@@ -153,7 +153,7 @@ npm run deploy   # publica en Cloudflare
 
 ## Como app en el iPhone
 
-En Safari: Compartir, «Añadir a pantalla de inicio». Se abre a pantalla completa, funciona sin conexión y vuelve a la última misión. El icono, los arranques y la portada salen de `tools/make-images.py`.
+En Safari: Compartir, «Añadir a pantalla de inicio». Se abre a pantalla completa, funciona sin conexión y vuelve a la última misión. Cada versión se descarga entera antes de usarse, para no mezclar archivos con mala cobertura; si estás volando, avisa y tú decides cuándo actualizar. El icono, los arranques y la portada salen de `tools/make-images.py`.
 
 En el teléfono la nave ocupa siempre la parte alta y los paneles suben como hojas desde una barra inferior (`public/js/ui/phone.js`), en vertical y tumbado. En «Datos», cada casilla se puede fijar sobre la imagen.
 

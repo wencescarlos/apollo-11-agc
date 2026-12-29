@@ -8,7 +8,7 @@ for d, _, fs in os.walk(pub):
         files.append(p)
 files.sort(); h = hashlib.sha256()
 for f in files: h.update(f.encode()); h.update(open(os.path.join(pub, f), 'rb').read())
-new = "const V = 'agc-%s', FILES = %s;" % (h.hexdigest()[:10], str(['./' if f == 'index.html' else f for f in files]).replace("', '", "','"))
+new = "const V = 'apolo-%s', FILES = %s;" % (h.hexdigest()[:10], str(['./' if f == 'index.html' else f for f in files]).replace("', '", "','"))
 s = open(os.path.join(pub, 'sw.js')).read(); out = re.sub(r"^const V = .*$", lambda m: new, s, flags=re.M)
 if '--comprobar' in sys.argv: sys.exit(0 if out == s else 'sw.js no está al día: ejecuta python3 tools/make-sw.py')
 open(os.path.join(pub, 'sw.js'), 'w').write(out); print(len(files), 'archivos')

@@ -131,7 +131,7 @@ const goals = (app.goals = new Goals(app));
 function ride() { const c = app.craft; if (!view.surf) { view.eva = true; wake(); setTimeout(ride, 120); return; } view.drive = goals.ride(c, view); view.az = 0; view.el = 0.24; view.zoom = 1; view.mode = 'auto'; view.cy = undefined; $('#cam').textContent = 'Vista: automática'; $('#go').hidden = true; if (!app.speed) setSpeed(1); wake(); banner(`${FLIGHTS[c.flight].crew[0]} al volante. Destino: ${goals.dest[2]}`); }
 $('#go').onclick = ride;
 // P64: mover el punto de aterrizaje con toques de palanca
-$('#lpd').append(...[['mas', '↑', 'Más lejos'], ['izda', '←', 'A la izquierda'], ['dcha', '→', 'A la derecha'], ['menos', '↓', 'Más cerca']].map(([k, t, n]) => el('button', { class: k, 'aria-label': n, onclick: () => { const c = app.craft; if (c.nudgeT) return; c.nudge(k); navigator.vibrate?.(8); sound.key(); } }, t)));
+$('#lpd').append(...[['mas', '↑', 'Más lejos'], ['izda', '←', 'A la izquierda'], ['dcha', '→', 'A la derecha'], ['menos', '↓', 'Más cerca']].map(([k, t, n]) => el('button', { class: k, 'aria-label': n, onclick: () => { const c = app.craft; if (c.nudgeT) return; app.aim0 = c.aim(app.sym.LAND); c.nudge(k); navigator.vibrate?.(8); sound.key(); } }, t)));
 let suggested = null;
 $('#do').onclick = () => { if (!suggested || !app.crew) return; if (!app.speed) setSpeed(1); app.crew.perform(suggested); suggested = null; };
 
@@ -303,7 +303,7 @@ function status(d) {
     if (frame % 30 === 0 && (!craft.landed || !app.trail.length)) app.trail.push([craft.t, f.alt, f.vh]);
   }
   $('#hand5').hidden = app.auto || !sighting(); $('#hand4').hidden = !(!app.auto && craft.lv?.cmcGuid && craft.stack !== 'CM' && !craft.ended && crew?.done.v46); $('#hand2').hidden = app.auto || !craft.apollo || !(craft.phase === 'dock' || craft.phase === 'redock') || craft.stack !== 'CSM' || craft.docked || craft.destroyed; $('#hand3').hidden = !(craft.apollo && craft.phase === 'launch' && craft.abortT == null && !craft.ended && !craft.destroyed);
-  const red = !!(craft.stage && craft.scenario === 'descent' && !craft.landed && !craft.staged && craft.mode === 'auto' && d.prog === '64' && craft.agc.erasable[app.sym.FLAGWRD6] & 0o40); app.redes = red; $('#lpd').hidden = !red; view.aimAt = red ? craft.aim(app.sym.LAND) : null;
+  const red = !!(craft.stage && craft.scenario === 'descent' && !craft.landed && !craft.staged && craft.mode === 'auto' && d.prog === '64' && craft.agc.erasable[app.sym.FLAGWRD6] & 0o40); app.redes = red; $('#lpd').hidden = !red; view.aimAt = red ? craft.where(app.sym) : null; if (red && app.aim0) { const q = Math.hypot(...craft.aim(app.sym.LAND).map((x, i) => x - app.aim0[i])); if (q > 40) { app.aim0 = null; banner(`El punto se ha movido ${num(Math.round(q / 10) * 10)} m`); } } else app.aim0 = null;
   { const R = $('.read').getBoundingClientRect(), Q = $('.viewbox').getBoundingClientRect(); view.hud = R.width ? [R.right - Q.left + 8, R.bottom - Q.top] : null; }
   $('#cam').hidden = red || !!craft.bench || app.id === 'csm'; $('.crewrow').hidden = !app.crew || !!view.drive; document.documentElement.classList.toggle('lesson', !!goals.text());
   $('#hand7').hidden = !view.drive; $('#go').hidden = !(view.eva && !view.drive && craft.flight >= 15);
@@ -437,7 +437,14 @@ requestAnimationFrame((t) => { last = t; tick(t); });
 // Como app, vuelve a la última misión: iOS cierra las apps en segundo plano y la página empieza de cero
 const asApp = navigator.standalone || matchMedia('(display-mode: standalone)').matches, saved = () => { try { return asApp && localStorage.getItem('mision'); } catch { return null; } };
 start([location.hash.slice(1), saved()].find((k) => SCENARIOS[k]) || 'launch');
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) (async () => {
+  const sw = navigator.serviceWorker, had = !!sw.controller; let used = false, going = false; addEventListener('pointerdown', () => { used = true; }, { once: true, capture: true });
+  sw.addEventListener('controllerchange', () => { if (had && !going) { going = true; location.reload(); } });
+  const r = await sw.register('sw.js', { updateViaCache: 'none' }), go = () => r.waiting?.postMessage('ya');
+  // Si aún no has tocado nada, se actualiza sola; si estás volando, lo decides tú
+  const offer = () => { if (!r.waiting || !had) return; if (!used && performance.now() < 30000) go(); else $('#upd').hidden = false; }; $('#upd').onclick = go; offer(); if (had) r.update().catch(() => {});
+  r.addEventListener('updatefound', () => r.installing?.addEventListener('statechange', offer)); document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); });
+})().catch(() => {});
 // La pantalla no se apaga mientras corre la simulación
 let lock = null; const awake = async () => { const want = app.speed > 0 && !document.hidden; if (want && !lock) { lock = 'pide'; try { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } catch { lock = null; } } else if (!want && lock?.release) lock.release(); };
 if (navigator.wakeLock) { setInterval(awake, 5000); document.addEventListener('visibilitychange', awake); }
