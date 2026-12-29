@@ -9,6 +9,7 @@ import { Sound } from './ui/sound.js';
 import { len, dot, unit, sub, mulS } from './sim/math.js';
 import { NOUNS, PROGRAM_NAMES, ALARMS } from './ui/reference.js';
 import { whatPanel } from './ui/whatif.js';
+import { saturnPanel } from './ui/saturn.js';
 import { flightPanel, commandsPanel, codePanel, cpuPanel, telemetryPanel, guidePanel, makeStick, makeThc, rod } from './ui/panels.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
@@ -76,7 +77,7 @@ addEventListener('keydown', (e) => {
 });
 
 // ---- Paneles ---------------------------------------------------------------------------------
-const panels = { flight: flightPanel, what: whatPanel, cmds: commandsPanel, code: codePanel, cpu: cpuPanel, tm: telemetryPanel, guide: guidePanel };
+const panels = { flight: flightPanel, saturn: saturnPanel, what: whatPanel, cmds: commandsPanel, code: codePanel, cpu: cpuPanel, tm: telemetryPanel, guide: guidePanel };
 const live = {}; app.tab = 'flight';
 function showTab(t) {
   app.tab = t;
@@ -102,6 +103,7 @@ $('#hand').append(makeStick(false), el('div', { class: 'rods' }, el('button', { 
 $('#hand2').append(el('div', {}, makeThc(), el('small', {}, 'Mover')), el('div', { class: 'rods' }, el('button', { class: 'btn', ...hold([1, 0, 0]) }, 'Avanzar'), el('button', { class: 'btn', ...hold([-1, 0, 0]) }, 'Frenar')), el('div', {}, makeStick(true), el('small', {}, 'Girar')));
 $('#hand3').append(el('button', { class: 'btn ab', onclick: () => { const c = app.craft; if (c.abortT == null && c.phase === 'launch' && c.met > -30) c.abortLaunch(); } }, 'ABORTAR'));
 function hold(v) { const on = (e) => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); app.craft.setTHC?.(...v); }, off = () => app.craft.setTHC?.(0, 0, 0); return { onpointerdown: on, onpointerup: off, onpointercancel: off, onkeydown: (e) => { if (e.key === ' ' || e.key === 'Enter') app.craft.setTHC?.(...v); }, onkeyup: off }; }
+$('#hand4').append(makeStick(true), el('div', { class: 'rods' }, el('small', {}, 'La palanca gira el Saturn a medio grado por segundo.'), el('button', { class: 'btn', onclick: () => { app.craft.lv?.manualCutoff(); } }, 'Cortar el motor')));
 let suggested = null;
 $('#do').onclick = () => { if (!suggested || !app.crew) return; if (!app.speed) setSpeed(1); app.crew.perform(suggested); suggested = null; };
 
@@ -112,7 +114,7 @@ export { banner };
 const item = ([id, s]) => el('button', { class: 'mi', type: 'button', onclick: () => { $('#missions').close(); scrollTo(0, 0); app.tour = false; start(id); } }, el('strong', {}, s.title), el('small', {}, s.when), el('span', {}, s.text));
 const all = Object.entries(SCENARIOS); const order = VOYAGE.map(([k]) => k), chap = order.map((k) => [k, SCENARIOS[k]]);
 $('#mlist').append(el('button', { class: 'mi tour', type: 'button', onclick: () => { $('#missions').close(); scrollTo(0, 0); app.tour = true; start('launch'); } }, el('strong', {}, 'La misión completa'), el('small', {}, 'Nueve capítulos seguidos, de Cabo Kennedy al Pacífico'), el('span', {}, 'Cada fase enlaza con la siguiente. Los días de viaje entre medias se saltan.')),
-  el('h3', {}, 'Capítulo a capítulo'), ...chap.map(([k, s], i) => item([k, { ...s, title: `${i + 1}. ${s.title}` }])), el('h3', {}, 'Más escenas de 1969'), ...all.filter(([k]) => !/^(x|bench)/.test(k) && !order.includes(k)).map(item), el('h3', {}, 'Lo que nunca ocurrió'), ...all.filter(([k]) => k[0] === 'x').map(item), el('h3', {}, 'Banco de pruebas'), ...all.filter(([k]) => k.startsWith('bench')).map(item));
+  el('h3', {}, 'Capítulo a capítulo'), ...chap.map(([k, s], i) => item([k, { ...s, title: `${i + 1}. ${s.title}` }])), el('h3', {}, 'Más escenas de 1969'), ...all.filter(([k]) => !/^(x|bench|tli2|rte)/.test(k) && !order.includes(k)).map(item), el('h3', {}, 'Lo que nunca ocurrió'), ...all.filter(([k]) => /^(x|tli2|rte)/.test(k)).map(item), el('h3', {}, 'Banco de pruebas'), ...all.filter(([k]) => k.startsWith('bench')).map(item));
 $('#pick').onclick = () => $('#missions').showModal();
 /** Conecta una nave (nueva o recuperada) con el DSKY, la telemetría y el perfilador. */
 function attach(craft) {
@@ -217,7 +219,7 @@ function status(d) {
     $('#read').innerHTML = rows.map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
     if (frame % 30 === 0 && (!craft.landed || !app.trail.length)) app.trail.push([craft.t, f.alt, f.vh]);
   }
-  $('#hand2').hidden = app.auto || !craft.apollo || !(craft.phase === 'dock' || craft.phase === 'redock') || craft.stack !== 'CSM' || craft.docked || craft.destroyed; $('#hand3').hidden = !(craft.apollo && craft.phase === 'launch' && craft.abortT == null && !craft.ended && !craft.destroyed);
+  $('#hand4').hidden = !(!app.auto && craft.lv?.cmcGuid && craft.stack !== 'CM' && !craft.ended && crew?.done.v46); $('#hand2').hidden = app.auto || !craft.apollo || !(craft.phase === 'dock' || craft.phase === 'redock') || craft.stack !== 'CSM' || craft.docked || craft.destroyed; $('#hand3').hidden = !(craft.apollo && craft.phase === 'launch' && craft.abortT == null && !craft.ended && !craft.destroyed);
   $('#hand').hidden = app.auto || !craft.stage || craft.scenario !== 'descent' || craft.landed || craft.staged || !['64', '65', '66', '67'].includes(d.prog);
   const noun = NOUNS.find((n) => n[0] === d.nounRaw && (!n[3] || n[3] === L));
   const pn = PROGRAM_NAMES(rom)[d.prog];
@@ -234,7 +236,7 @@ function status(d) {
   } else t = craft.bench ? 'Banco de pruebas. Prueba V35 ENTR para encender todas las lámparas, o V16 N36 ENTR para ver el reloj.' : 'Collins espera en órbita. Prueba V37 E 00 E y después V16 N20 ENTR, o mueve la nave con la palanca.';
   if (t !== stepText) { $('#step').textContent = t; stepText = t; }
   suggested = act; const b = $('#do'); b.hidden = app.auto || !act || (!act.keys && !act.do);
-  if (!b.hidden) { const k = act.keys ? 'Teclear ' + pretty(act.keys) : { stageabort: 'ABORT STAGE', auto: 'Poner AUTO', arm: 'Armar motor', stop: 'Apagar motor', sep: 'Separar la nave', abort: 'ABORTAR', stage: 'Separar etapa' }[act.do]; if (b.textContent !== k) b.textContent = k; }
+  if (!b.hidden) { const k = act.keys ? 'Teclear ' + pretty(act.keys) : { stageabort: 'ABORT STAGE', auto: 'Poner AUTO', arm: 'Armar motor', stop: 'Apagar motor', sep: 'Separar la nave', lvguid: 'LV GUIDANCE a CMC', cut: 'Cortar el motor', stage2: 'Soltar la segunda etapa', abort: 'ABORTAR', stage: 'Separar etapa' }[act.do]; if (b.textContent !== k) b.textContent = k; }
 }
 export const pretty = (s) => s.replace(/[A-Z]\d*/g, (w) => ({ E: ' ENTR ', P: 'PRO ', R: 'RSET ', K: 'KEY REL ', C: 'CLR ' }[w[0]] ?? w[0]) + w.slice(1) + ' ').replace(/\s+/g, ' ').trim();
 function idle(d, c) {
@@ -252,13 +254,14 @@ function apolloIdle(d, c) {
   const h = c.altitude();
   if (c.abortT != null) return c.landed ? 'La cápsula flota en el mar. Tripulación a salvo.' : c.les ? 'La torre de escape tira de la cápsula con 65 toneladas de empuje.' : c.chute ? 'Paracaídas abiertos.' : 'La cápsula cae. Los paracaídas se abren solos a 7.300 metros.';
   if (c.phase === 'launch') return c.fixed ? 'P02: el girocompás mantiene la plataforma alineada mientras la Tierra gira.' : c.ended ? 'En órbita. El ordenador ha medido la subida entera con sus acelerómetros.' : { S1: 'Primera etapa: cinco motores F-1. En pantalla, N62: velocidad en pies por segundo, velocidad vertical y altura en décimas de milla.', S2: 'Segunda etapa: cinco motores J-2 de hidrógeno. El guiado del cohete busca la órbita; el ordenador vigila.', S4: 'Tercera etapa: un solo J-2 hasta la órbita de 185 km.' }[c.stack];
+  if (c.lv?.sc && c.engines) return 'El ordenador de la nave gobierna el Saturn V.'; if (c.phase === 'tli' && c.held && !c.ended) return 'Inyección cancelada. El LVDC vuelve a la base de tiempo 5.';
   if (c.phase === 'tli') return c.ended ? c.dead ? 'Sin velocidad suficiente: la nave volverá a caer hacia la Tierra.' : 'Velocidad de escape casi exacta. La Luna está a tres días.' : c.engines ? 'La tercera etapa empuja. De 28.000 a 39.000 km/h.' : 'Cuenta atrás para el segundo encendido de la tercera etapa.';
   if (c.phase === 'dock' || c.phase === 'redock') return c.extracted ? 'Módulo lunar extraído. El tren completo sigue hacia la Luna.' : c.docked ? 'Doce pestillos cerrados. Las dos naves son una.' : '';
   if (c.phase === 'burn') return c.ended ? 'Maniobra terminada.' : c.thrust ? 'P40: el autopiloto mueve la tobera para apuntar el empuje. En R1, el tiempo que falta; en R2, la velocidad por ganar.' : c.met > c.ignT + 2 ? 'El motor no responde. No hay repuesto.' : 'P40: cuenta atrás para el encendido.';
   if (c.phase === 'entry') return c.landed ? 'Amerizaje. El ordenador sigue mostrando dónde cree que está.' : c.chute ? c.chute.mt ? 'Tres paracaídas principales: 32 km/h.' : 'Paracaídas de frenado.' : ({ 63: 'P63: el escudo por delante, a la espera de las primeras 0,05 g.', 64: 'P64: el ordenador gira la cápsula para mantener la deceleración.', 65: 'P65: subida controlada para alargar el alcance.', 66: 'P66: fase balística.', 67: h > 20000 ? 'P67: guiado final. En R1, el alabeo que pide; en R2 y R3, el error lateral y de alcance.' : 'P67: guiado terminado. N67 da la distancia al objetivo, la latitud y la longitud.' }[d.prog] || '');
   return '';
 }
-const nextOf = (id) => { const i = VOYAGE.findIndex(([k]) => k === id || (k === 'pdi' && ['p64', 'final', 'early', 'alarm'].includes(id))); return i >= 0 ? VOYAGE[i + 1] : null; };
+const nextOf = (id) => { if (id === 'xinhibit') return ['tli2', 'El LVDC ya ha calculado la siguiente ventana. Vuelta y media después, otra vez sobre el Pacífico.']; if (id === 'tli2') return VOYAGE[2]; const i = VOYAGE.findIndex(([k]) => k === id || (k === 'pdi' && ['p64', 'final', 'early', 'alarm'].includes(id))); return i >= 0 ? VOYAGE[i + 1] : null; };
 function events(d) {
   const { craft: c, said, sym } = app;
   const once = (k, t, bad) => { if (!said[k]) { said[k] = 1; banner(t, bad); sound.quindar(); } };
@@ -268,7 +271,7 @@ function events(d) {
     if (c.destroyed && !said.boom) { said.boom = 1; sound.crash(); setSpeed(1); }
     if (c.landed && !c.destroyed && !said.thud) { said.thud = 1; sound.thud(); setSpeed(1); }
     const w = { launch: 60, tli: 12, dock: 40, redock: 6, burn: 34, entry: 8 }[c.phase];
-    if ((c.destroyed && c.t > (c.touchdown?.t ?? 0) + 4) || (c.ended && c.met > c.ended + w) || (c.abortT != null && c.landed && c.t > c.touchdown.t + 5) || (c.phase === 'burn' && c.fail.sps && c.met > c.ignT + 240)) result(c);
+    if ((c.destroyed && c.t > (c.touchdown?.t ?? 0) + 4) || (c.ended && c.met > c.ended + w) || (c.held && c.met > c.held + 45) || (c.abortT != null && c.landed && c.t > c.touchdown.t + 5) || (c.phase === 'burn' && c.fail.sps && c.met > c.ignT + 240)) result(c);
   }
   if (c.stage) {
     if (c.thrust > 1000 && !c.landed) once('ign', c.staged ? 'Despegue desde la Base Tranquilidad' : 'Encendido del motor de descenso');
@@ -302,8 +305,9 @@ function apolloResult(c, T, sp) {
   const o = () => { const mu = c.earth ? 3.986004418e14 : 4.9028e12, R = c.earth ? R_EARTH : c.moonRadius, E = dot(c.v, c.v) / 2 - mu / len(c.r), H = Math.hypot(c.r[1] * c.v[2] - c.r[2] * c.v[1], c.r[2] * c.v[0] - c.r[0] * c.v[2], c.r[0] * c.v[1] - c.r[1] * c.v[0]), a = -mu / 2 / E, e = Math.sqrt(Math.max(0, 1 - H * H / mu / a)); return [(a * (1 + e) - R) / 1000, (a * (1 - e) - R) / 1000]; };
   if (c.destroyed) return T?.crash ? ['Choque', `Contacto a ${sp(T.vs)}. Las dos naves se han roto.`, true] : ['Nave perdida', c.gload > 26 ? `La cápsula se ha roto a ${num(c.gload)} g.` : `Impacto a ${sp(T.vs)}.`, true];
   if (c.abortT != null) return ['Tripulación a salvo', `La cápsula ha caído al mar a ${sp(T.vs)}, después de soportar ${num(c.peakG, 1)} g. No habrá Luna, pero volvéis a casa. Este aborto nunca se usó en una misión.`, false];
-  if (c.phase === 'launch') { if (c.dead) return ['Sin órbita', 'La tercera etapa no ha dado la velocidad necesaria.', true]; const [a, p] = o(); return ['En órbita terrestre', `${num(a, 1)} por ${num(p, 1)} km. El ordenador, midiendo solo con sus acelerómetros, lo ha calculado casi igual. El Apolo 11 real quedó en 186 por 183.`]; }
-  if (c.phase === 'tli') return c.dead ? ['Inyección fallida', `La velocidad se ha quedado en ${num(len(c.v))} m/s. Tocará volver.`, true] : ['Camino de la Luna', `${num(len(c.v))} m/s tras ${num(c.marks.cut - c.marks.ign3)} segundos de encendido. El real duró 347 y llegó a 10.834 m/s.`];
+  if (c.phase === 'launch') { if (c.dead) return ['Sin órbita', 'La tercera etapa no ha dado la velocidad necesaria.', true]; const [a, p] = o(); return ['En órbita terrestre', `${num(a, 1)} por ${num(p, 1)} km. El ordenador, midiendo solo con sus acelerómetros, lo ha calculado casi igual. El Apolo 11 real quedó en 186 por 183.${c.lv?.cmcGuid ? ' Y lo has subido a mano, con el ordenador de la nave gobernando el Saturn.' : c.stack === 'S4' && c.lv?.lvdc.ModeCode26[16] ? ' Con la tercera etapa casi vacía, ya no se puede ir a la Luna.' : ''}`]; }
+  if (c.phase === 'tli' && c.held && !c.ended) return ['Salida cancelada', 'El LVDC ha saltado a la secuencia 6C: motores de asiento parados, válvulas cerradas y vuelta a la base de tiempo 5. La nave sigue en órbita, intacta.'];
+  if (c.phase === 'tli') return c.dead ? ['Inyección fallida', `La velocidad se ha quedado en ${num(len(c.v))} m/s. Tocará volver.`, true] : ['Camino de la Luna', `${num(len(c.v))} m/s tras ${num(c.marks.cut - c.marks.reign)} segundos de encendido. El real duró 347 y llegó a 10.834 m/s.`];
   if (c.phase === 'dock' || c.phase === 'redock') { const [v, off, ang] = c.dockV; return ['Acoplados', `Contacto a ${num(v, 2)} m/s, ${num(off * 100)} cm de desvío y ${num(ang, 1)}° de ángulo.`]; }
   if (c.phase === 'burn') { if (c.fail.sps || !c.ended) return ['Sin motor', c.lem ? 'La Luna queda atrás. La trayectoria os devolverá hacia la Tierra sin haber entrado en órbita.' : 'Seguís en órbita lunar, sin forma de volver con el motor principal.', true]; if (c.lem) { const [a, p] = o(); return ['En órbita lunar', `${num(a)} por ${num(p)} km. El Apolo 11 real quedó en 314 por 111.`]; } return ['Rumbo a la Tierra', `El motor ha dado ${num(c.marks.spsoff - c.marks.sps)} segundos de empuje y ya vais a ${num(len(c.v))} m/s. La gravedad lunar no puede reteneros.`]; }
   const [la, lo] = c.splash, km = Math.hypot((la - c.aim[0]) * 111.2, (lo - c.aim[1]) * 109); return ['Amerizaje', `A ${num(km, km < 20 ? 1 : 0)} km del punto que el ordenador llevaba grabado, a ${sp(T.vs)} y con un pico de ${num(c.peakG, 1)} g. ${c.fail.roll || c.fail.chute ? 'Con una avería de las serias.' : 'La misión ha terminado: ocho días, tres horas y dieciocho minutos.'}`];

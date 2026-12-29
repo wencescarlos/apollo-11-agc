@@ -39,6 +39,14 @@ export const SCENARIOS = {
     text: 'Ordenador del módulo de mando, con Comanche 055, durante el descenso del Eagle.' },
   xlaunch: { ...C, file: 'launch', at: [[75, 'engineOut'], [77, 'engineOut']], title: 'Dos motores menos al despegar', when: 'A los 75 segundos de vuelo',
     text: 'El Saturn V pierde dos motores F-1 a la vez. La torre de escape está para esto.' },
+  xguid: { ...C, file: 'launch', at: [[90, 'platformFail']], title: 'El cerebro del Saturn se queda ciego', when: 'A los 90 s, con todo funcionando menos la plataforma',
+    text: 'El ordenador de Armstrong toma el mando del cohete entero y él lo sube a órbita con la palanca. Estaba programado y nunca hizo falta.' },
+  xstage: { ...C, file: 'launch', at: [[430, 'engineOut'], [430.5, 'engineOut']], title: 'Soltar la segunda etapa antes de tiempo', when: 'Dos motores menos en el minuto 7:10',
+    text: 'El LVDC tenía una secuencia de reserva, la base de tiempo 4A, para llegar a órbita solo con la tercera etapa.' },
+  xinhibit: { ...C, file: 'tli', at: [[9800, 'inhibitTLI']], title: 'Houston dice que no', when: 'Un minuto antes de salir hacia la Luna',
+    text: 'El interruptor TLI INHIBIT cancela el encendido. El LVDC cierra válvulas, vuelve a la órbita y recalcula la siguiente oportunidad.' },
+  tli2: { ...C, file: 'tli2', title: 'La segunda oportunidad', when: 'Una vuelta después, 1 min antes del encendido',
+    text: 'El Saturn llevaba dos ventanas grabadas para salir hacia la Luna. Ninguna misión usó la segunda después de cancelar la primera.' },
   xsecond: { ...C, file: 'launch', at: [[220, 'engineOut']], title: 'Falla un motor J-2', when: 'Segunda etapa, minuto 3:40',
     text: 'Le pasó al Apolo 13. El guiado alarga el encendido de los demás y busca la órbita igualmente.' },
   xlightning: { ...C, file: 'launch', at: [[36.5, 'powerGlitch'], [52, 'powerGlitch']], title: 'Dos rayos en la subida', when: 'Como el Apolo 12, a los 36 y 52 s',
@@ -73,11 +81,11 @@ const get = (url, kind) => (cache[url] ??= fetch(url).then((r) => {
   return kind === 'bin' ? r.arrayBuffer() : r.json();
 }).catch((e) => { delete cache[url]; throw e; }));
 
-export function build(id, rope, snap) {
+export function build(id, rope, snap, image) {
   const s = SCENARIOS[id], agc = new AGC(new Uint8Array(rope));
   let craft;
   if (snap) {
-    craft = snap.kind === 'apollo' ? Apollo.restore(agc, snap) : snap.kind === 'csm' ? CommandModule.restore(agc, snap) : LunarModule.restore(agc, snap);
+    craft = snap.kind === 'apollo' ? Apollo.restore(agc, snap, image) : snap.kind === 'csm' ? CommandModule.restore(agc, snap) : LunarModule.restore(agc, snap);
     craft.crewDone = snap.crewDone || {};
     if (s.rr) craft.rrSteal = true;
     if (s.what) craft.what = { ...s.what };
@@ -93,9 +101,9 @@ export function build(id, rope, snap) {
   return craft;
 }
 /** Reconstruye la nave a partir de una instantánea propia (retroceder en el tiempo). */
-export async function rewind(id, snap) { return (snap.kind === 'apollo' ? Apollo : LunarModule).restore(new AGC(new Uint8Array(await get(`roms/${SCENARIOS[id].rom}.bin`, 'bin'))), snap); }
+export async function rewind(id, snap) { return (snap.kind === 'apollo' ? Apollo : LunarModule).restore(new AGC(new Uint8Array(await get(`roms/${SCENARIOS[id].rom}.bin`, 'bin'))), snap, snap.lvs && await get('data/as506.json')); }
 export async function load(id) {
   const s = SCENARIOS[id];
   const [rope, snap] = await Promise.all([get(`roms/${s.rom}.bin`, 'bin'), s.file ? get(`data/${s.file}.json`) : null]);
-  return build(id, rope, snap);
+  return build(id, rope, snap, snap?.lvs && await get('data/as506.json'));
 }

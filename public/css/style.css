@@ -161,3 +161,13 @@ dialog::backdrop{background:#101413cc}
   .panel:not(#p-code){max-height:calc(100dvh - 150px);overflow:auto;padding-right:.6rem;scrollbar-color:var(--panel-hi) transparent}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Saturn V */
+.lvhead{margin-bottom:1.3rem}.lvhead h2{font-size:1.5rem;font-variant-numeric:tabular-nums}
+.lvmode{min-height:5.6em;line-height:1.4;margin-bottom:.4rem}
+.seq{list-style:none;margin:0;padding:0}
+.seq li{display:grid;grid-template-columns:4.9rem 1fr;gap:0 .7rem;padding:.34rem 0;border-bottom:1px solid var(--panel-hi);line-height:1.3}
+.seq li:last-child{border:0}.seq b{grid-row:1/3;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.seq small{grid-column:2;color:var(--ink-2)}
+.dcs{list-style:none;margin:0;padding:0}.dcs li{display:grid;grid-template-columns:1fr auto;gap:.7rem;align-items:center;padding:.5rem 0;border-bottom:1px solid var(--panel-hi)}.dcs li:last-child{border:0}.dcs strong{font-weight:500;display:block}.dcs small{color:var(--ink-2);display:block;line-height:1.3}
+.hand.sat{grid-template-columns:124px 1fr}.hand.sat .rods{align-content:center}.hand.sat small{font-size:.95rem}
+.regs.one{grid-template-columns:1fr}.regs.one div{gap:1rem}.regs.one b{text-align:right}.fails .btn+.btn{margin-top:.5rem}

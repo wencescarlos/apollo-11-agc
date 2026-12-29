@@ -1,5 +1,11 @@
 import { KEYS } from '../agc/dsky.js';
 import { Crew } from './crew.js';
+import { RAD, add, mulS, dot, cross, unit, mv, tmv, len } from './math.js';
+import { altitude } from './earth.js';
+
+// Cartilla para llevar el Saturn a mano: velocidad inercial, cabeceo sobre el horizonte, altitud en km y velocidad vertical
+const CARD = [[2610, 23, 63, 850], [2820, 23.4, 92, 630], [3076, 33.2, 114, 484], [3374, 30.5, 132, 371], [3725, 27.7, 145, 277], [4135, 24.7, 154, 202], [4613, 21.5, 161, 152], [5176, 18.4, 167, 131], [5770, 14, 172, 136], [6394, 9.8, 178, 133], [6750, 8.5, 181, 136], [6988, 6.9, 185, 88], [7215, 4.1, 188, 47], [7457, 1.6, 189.4, 17], [7717, 0, 189.7, -2], [7800, 0, 189.6, -3]];
+export const V_ORBIT = 7793;
 
 /** La tripulación en el lanzamiento, el viaje, el acoplamiento y la reentrada. Misma interfaz que Crew. */
 export class FlightCrew extends Crew {
@@ -8,8 +14,18 @@ export class FlightCrew extends Crew {
     const { lm: c, done } = this, d = this.dsky.read(), vn = d.verbRaw + d.nounRaw, f = d.flashing, act = (id, text, keys, extra) => ({ id, text, keys, ...extra });
     if (c.destroyed || c.abortT != null) return null;
     if (d.oprErr) return act('rset', 'OPR ERR. Pulsa RSET.', 'R');
+    const lv = c.lv;
+    if ((c.phase === 'launch' || c.phase === 'tli') && lv) {
+      if (lv.lvfail && !lv.cmcGuid) return act('lvguid', 'Luz LV GUID: la plataforma del Saturn ha fallado. Interruptor LV GUIDANCE a CMC: ahora gobierna el ordenador de la nave.', null, { do: 'lvguid', fast: true });
+      if (c.phase === 'launch' && lv.cmcGuid && !c.ended && !c.dead && c.stack !== 'S1' && c.engines) {
+        if (!done.v46) return act('v46', 'V46 ENTR: la palanca de Armstrong pasa a gobernar el Saturn a través del ordenador.', 'V46E', { fast: true });
+        if (c.stack === 'S4' && len(c.v) >= V_ORBIT) return act('cut', `Velocidad de órbita. Corte manual de la tercera etapa.`, null, { do: 'cut', fast: true });
+        return act('steer', 'A mano: la palanca sigue la cartilla de cabeceo, altitud y velocidad vertical.', null, { steer: true });
+      }
+    }
     if (c.phase === 'launch') {
       if (c.dead && c.stack === 'S4') return act('abort', 'La tercera etapa no responde. Aborto: separar la nave y volver.', null, { do: 'abort', fast: true });
+      if (c.stack === 'S2' && c.out > 1 && c.met > 380 && !done.stage2) return act('stage2', 'Dos motores J-2 parados. S-II/S-IVB LV STAGE: soltar ya la segunda etapa y seguir con la tercera.', null, { do: 'stage2', fast: true });
       if (c.stack === 'S1' && c.out > 1 && c.met > 1) return act('abort', 'Dos motores fuera en la primera etapa. ¡Aborto!', null, { do: 'abort', fast: true });
       if (c.ended && c.met > c.ended + 8) {
         if (!done.v82) return act('v82', 'V82 ENTR: pide al ordenador el apogeo y el perigeo de la órbita.', 'V82E');
@@ -55,6 +71,7 @@ export class FlightCrew extends Crew {
     const c = this.lm, a = super.tick(dt);
     if (c.destroyed || c.docked) return a;
     const n = this.queue.length ? null : this.next();
+    if (n?.steer) this.steer(); else if (this.steering) { this.steering = false; c.setRHC(0, 0, 0); }
     if (n?.fly) this.fly(dt, n.id); else if (this.flying) { this.flying = false; c.setTHC(0, 0, 0); }
     return a;
   }
@@ -67,10 +84,27 @@ export class FlightCrew extends Crew {
     const s = (e, q = db) => (Math.abs(e) > q ? Math.sign(e) : 0);
     c.setTHC(s(want - vc), s(ey, 0.016), s(ez, 0.016));
   }
+  /** Vuelo manual del Saturn: compara con la cartilla y da toques de palanca de medio grado por segundo. */
+  steer() {
+    const c = this.lm, e = steerError(c), last = c.rhc, s = (x, l) => (Math.abs(x) > (l ? 0.15 : 0.8) ? Math.sign(x) : 0); this.steering = true;
+    const p = s(e[1], last[0]), y = s(e[2], last[1]); if (p !== last[0] || y !== last[1]) c.setRHC(p, y, 0);
+  }
   perform(a) {
     const c = this.lm; if (a.mark) this.done[a.mark] = true;
     if (a.do === 'sep') { c.separate(); this.done[a.id] = true; return; }
     if (a.do === 'abort') { c.abortLaunch(); this.done[a.id] = true; return; }
+    if (a.do === 'stage2') { c.stageEarly(); this.done[a.id] = true; return; }
+    if (a.do === 'lvguid') { c.lvGuidance(true); this.done[a.id] = true; return; }
+    if (a.do === 'cut') { c.lv.manualCutoff(); this.done[a.id] = true; return; }
     super.perform(a);
   }
 }
+/** Error de apuntado, en grados y ejes de la nave, respecto a la cartilla de vuelo manual. */
+export function steerError(c) {
+  const V = len(c.v), u = unit(c.r), i = Math.max(1, CARD.findIndex((r) => r[0] > V) < 0 ? CARD.length - 1 : CARD.findIndex((r) => r[0] > V)), a = CARD[i - 1], b = CARD[i], f = Math.max(0, Math.min(1, (V - a[0]) / (b[0] - a[0]))), at = (k) => a[k] + f * (b[k] - a[k]);
+  const lim = (x, m) => Math.max(-m, Math.min(m, x)), n = unit(tmv(c.lv.plat, PLANE)), h = altitude(c.r, c.pole) / 1000;
+  const th = lim(at(1) + lim(0.3 * (at(2) - h) + 0.06 * (at(3) - dot(c.v, u)), 25), 50) * RAD, ps = lim(-0.05 * dot(c.v, n), 8) * RAD, hd = unit(cross(n, u));
+  const d = add(mulS(u, Math.sin(th)), mulS(add(mulS(hd, Math.cos(ps)), mulS(n, Math.sin(ps))), Math.cos(th))), e = mulS(mv(c.body, cross(c.body[0], d)), 1 / RAD);
+  return dot(c.body[0], d) < 0 ? mulS(unit(e), 90) : e;
+}
+const PLANE = [0.01059, -0.99985, 0.01398]; // normal del plano de la órbita, en ejes de la plataforma del Saturn
