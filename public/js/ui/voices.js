@@ -3,6 +3,8 @@ import { SAID } from './voices-num.js';
 import { DUBS } from './voices-dub-data.js';
 import { FICTION } from './voices-fic-data.js';
 import { Drama, invented, danger, scary, navigation, lost, late, below, shipOf, motherOf, rushed } from './drama.js';
+import { GUIDE } from './voices-guide-data.js';
+import { narrate } from './narrator.js';
 import { BANG } from '../sim/apollo.js';
 /*
  * Las voces de cada vuelo. Las originales suenan en el momento equivalente del vuelo simulado. Solo suenan si lo que dicen está pasando:
@@ -11,9 +13,20 @@ import { BANG } from '../sim/apollo.js';
  */
 const PLAN = VOICES.map((v) => { const w = v[2], k = w[0]; return { id: v[0], len: v[1], kind: k, at: k === 'e' ? w.slice(2) : +w.slice(1), flight: v[6] || 11, v, o: SAID[v[0]]?.[0] || 0 }; }), FT = 3.28084;
 for (const v of FICTION) PLAN.push({ id: v[0], len: v[1], kind: 'f', at: '', flight: 0, v, o: 0 });
+// Narrador (kind 'n') e instructora de las lecciones (kind 'i')
+const TEACH = /^t\d+_/; for (const [k, [n, x]] of Object.entries(GUIDE)) PLAN.push({ id: 'g_' + k, len: n, kind: TEACH.test(k) ? 'i' : 'n', at: '', flight: 0, v: ['g_' + k, n, 'g', 'Narrador', x, ''], o: 0 });
 export class Voices {
-  constructor(sound, caption) { Object.assign(this, { sound, caption, on: true, cache: {}, queue: [], said: new Set(), playing: null }); this.dub = false; try { this.on = localStorage.getItem('voces') !== 'no'; this.dub = localStorage.getItem('doblaje') === 'si'; } catch { /* sin almacenamiento */ } }
+  constructor(sound, caption) { Object.assign(this, { sound, caption, on: true, cache: {}, queue: [], said: new Set(), playing: null }); this.dub = false; this.guide = true; try { this.on = localStorage.getItem('voces') !== 'no'; this.guide = localStorage.getItem('narrador') !== 'no'; this.dub = localStorage.getItem('doblaje') === 'si'; } catch { /* sin almacenamiento */ } }
   toggle() { this.on = !this.on; try { localStorage.setItem('voces', this.on ? 'si' : 'no'); } catch { /* */ } if (!this.on) this.stop(); }
+  setGuide(on) { this.guide = on; try { localStorage.setItem('narrador', on ? 'si' : 'no'); } catch { /* */ } if (!on) this.drop((p) => p.kind === 'i' || p.kind === 'n'); }
+  /** Quita de la cola, y de los altavoces, lo que cumpla la condición. */
+  drop(f) { this.queue = this.queue.filter((q) => !f(q.p)); if (this.playing && f(this.playing.p)) this.cut(); }
+  /** En una lección manda la instructora: los demás callan, salvo que la cosa acabe mal. */
+  teaching(c) { return this.guide && this.on && /^t\d/.test(this.id) && !c.destroyed && !c.damaged; }
+  /** Un paso de una lección: corta lo que suene. */
+  lesson(key) { if (!this.guide) return; const id = 'g_' + key; if (!GUIDE[key]) return; this.drop((p) => p.id !== id); this.said.delete(id); this.say(id, true); }
+  /** El narrador. now: aunque ya esté sonando otra cosa. */
+  narr(key, now) { if (!this.guide || !GUIDE[key]) return; if (now) this.drop(() => true); this.say('g_' + key, true); }
   /** Grabaciones originales, o su doblaje al castellano. */
   setDub(on) { this.dub = !!on; try { localStorage.setItem('doblaje', on ? 'si' : 'no'); } catch { /* */ } this.stop(); }
   dubbed(p) { return this.dub && DUBS[p.id]; }
@@ -22,16 +35,16 @@ export class Voices {
   /** Archivo, rótulo y cifra según el idioma elegido. */
   take(p) { const D = this.dubbed(p), n = SAID[p.id]; return D ? { file: 'd_' + p.id, v: [p.id, D[0], p.v[2], p.v[3] + ' (doblaje)', D[1], ''], said: n && D[2] ? [D[2], n[1]] : null } : { file: p.id, v: p.v, said: n }; }
   /** Empieza otra misión, o se retrocede: lo ya pasado no se repite. */
-  reset(craft, id, altered) { this.stop(); this.fic = !!altered || invented(id); this.drama = new Drama(craft); this.wreck = false; this.said = new Set(); this.id = id; this.fresh = true; this.n1202 = 0; this.tig = null; this.peak = 0; this.wait = 0; this.fail = craft?.agc.erasable[this.reg]; this.lit = 0; }
+  reset(craft, id, altered) { this.stop(); this.fic = !!altered || invented(id); this.drama = new Drama(craft); this.wreck = false; this.said = new Set(); this.id = id; this.n0 = this.lit = undefined; this.top = 0; this.fresh = true; this.n1202 = 0; this.tig = null; this.peak = 0; this.wait = 0; this.fail = craft?.agc.erasable[this.reg]; }
   stop() { this.queue = []; clearTimeout(this.timer); try { this.playing?.src?.stop(); } catch { /* ya parado */ } this.playing = null; this.caption(null); }
   async load(id) { return (this.cache[id] ??= fetch(`audio/${id}.mp3`).then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => this.sound.ctx.decodeAudioData(b, ok, no))).catch((e) => { delete this.cache[id]; throw e; })); }
   /** Altura y velocidad que tendrá la nave cuando se pronuncie la cifra, «o» segundos después de empezar la grabación. */
   ahead(p) { const m = this.m; return !m ? NaN : p.kind === 'h' ? m.h + m.vd * this.at(p) : m.v + m.a * this.at(p); }
   /** Pone una grabación en la cola. Las cifras que llegan tarde se callan. */
-  say(id, keep) { const p = PLAN.find((x) => x.id === id); if (!p || this.said.has(id)) return; this.said.add(id); this.queue.push({ p, t: performance.now(), keep, long: p.kind === 'f' }); this.next(); }
+  say(id, keep) { const p = PLAN.find((x) => x.id === id); if (!p || this.said.has(id)) return; this.said.add(id); this.queue.push({ p, t: performance.now(), keep, long: 'fin'.includes(p.kind) }); this.next(); }
   next() {
     if (this.playing || !this.on || !this.sound.ready) return; let q; do q = this.queue.shift(); while (q && (q.keep ? q.long && performance.now() - q.t > 14000 : performance.now() - q.t > (q.long ? 2500 : 5000) || this.off(q.p))); if (!q) return;
-    const me = (this.playing = { id: q.p.id, level: q.level }), k = this.take(q.p); this.load(k.file).then((buf) => { if (this.playing !== me) return; me.src = this.sound.voice(buf); this.caption(k.v, q.solo ? null : k.said); this.timer = setTimeout(() => { this.playing = null; this.caption(null); this.next(); }, buf.duration * 1000 + (/^f_[hs]_/.test(q.p.id) ? 40 : 300)); }).catch(() => { if (this.playing === me) this.playing = null; });
+    const me = (this.playing = { p: q.p, id: q.p.id, level: q.level }), k = this.take(q.p); this.load(k.file).then((buf) => { if (this.playing !== me) return; me.src = this.sound.voice(buf); this.caption(q.p.kind === 'i' ? null : k.v, q.solo ? null : k.said); this.timer = setTimeout(() => { this.playing = null; this.caption(null); this.next(); }, buf.duration * 1000 + (/^f_[hs]_/.test(q.p.id) ? 40 : 300)); }).catch(() => { if (this.playing === me) this.playing = null; });
   }
   /** Si la cifra ya no coincidiría con la nave, mejor callar. */
   off(p) { return (p.kind === 'h' || p.kind === 'v') && this.at(p) > 0 && Math.abs(this.ahead(p) - p.at) > Math.max(12, p.at * 0.06); }
@@ -39,12 +52,13 @@ export class Voices {
   solo(id) { this.stop(); this.said.delete(id); this.sound.unlock(); this.say(id, true); const q = this.queue.at(-1); if (q) q.solo = true; }
   /** Llamar unas diez veces por segundo. */
   update(c, d, speed) {
+    if (this.teaching(c)) { if (speed > 1 && this.playing && this.playing.p.kind !== 'i') this.stop(); this.drama?.step(c, d, this.reg, (id, urgent) => { if (speed === 1 && /^(sink|brace|tilt|over|spin|dry)/.test(id)) this.talk(id, urgent, c); }, this.sym); /* los gritos de peligro pasan siempre */ this.fresh = false; this.next(); return; }
     const F = c.flight || 11; if (!this.fic && this.strays(c, d)) { this.fic = true; this.queue = []; if (this.playing) this.stop(); }
     if (c.destroyed && this.fic && !this.wreck) { this.wreck = true; this.queue = []; if (this.playing) this.stop(); }
     this.drama?.step(c, d, this.reg, (id, urgent) => { if (!this.fic || this.fresh || speed !== 1) return; this.talk(id, urgent, c); }, this.sym);
     if (this.fic) { this.fresh = speed !== 1; if (speed > 1 && this.playing) this.stop(); this.next(); return; }
     if (speed !== 1 || c.destroyed) { if (this.playing && (speed > 1 || c.destroyed)) this.stop(); this.fresh = true; if (speed !== 1) return; }
-    if (c.destroyed) return; const say = (id, keep) => { if (!this.fresh) this.say(id, keep); else this.said.add(id); };
+    if (c.destroyed) return; if (this.guide) { if (!this.fresh) narrate(this, c, d); else narrate(this, c, d, true); } const say = (id, keep) => { if (!this.fresh) this.say(id, keep); else this.said.add(id); };
     const upto = (kind, x, down) => { for (const p of PLAN) if (p.flight === F && p.kind === kind && !this.said.has(p.id) && (down ? this.ahead(p) <= p.at : x >= p.at)) { const late = down ? p.at - x > 90 + p.at * 0.02 : x - p.at > 4; if (this.fresh || late) this.said.add(p.id); else this.say(p.id); } };
     if (F !== 11) this.others(c, F, say, upto); else if (c.stage && c.scenario !== 'ascent') this.eagle(c, d, say, upto); else if (c.apollo && !c.stage) this.columbia(c, say, upto); this.fresh = false; this.next();
   }

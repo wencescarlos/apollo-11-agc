@@ -171,8 +171,11 @@ $('#hand7').append(makeStick(false, (x, y) => { const d = view.drive; if (d) { c
 const goals = (app.goals = new Goals(app)), crisis = (app.crisis = new Crisis(app, { banner: (t, b) => banner(t, b), master: (on) => master(on), sheet: (k) => (k === 'dsky' ? hojas.keys() : hojas.hands()), finish: (o) => crisisCard(o) }));
 const acts = (app.acts = new Acts(app, { sound, banner: (t, b) => banner(t, b), master: (on) => master(on), finish: (o) => actCard(o), photo: (cv, o) => actCard({ ...o, cv }),
   flash: (soft) => { const f = $('#flash'); f.hidden = false; f.style.opacity = soft ? 0.7 : 1; setTimeout(() => { f.style.opacity = 0; }, 60); setTimeout(() => { f.hidden = true; }, 500); if (!soft) sound.bang?.(); } }));
+/** Lo que dice el narrador al ver la nota. */
+const verdict = (bad, pts) => { if (!bad && !pts) return; const [k, n] = bad ? ['bad', 2] : pts >= 7 ? ['good', 3] : ['fair', 2]; const i = k + '_' + 'abc'[Math.floor(Math.random() * n)]; voices.said.delete('g_' + i); setTimeout(() => voices.narr(i), bad ? 2500 : 700); };
 /** Ficha de una maniobra: nota, récord y qué hacer después. */
 function actCard({ h, p, bad, pts, next, cv, soft }) {
+  if (!soft) verdict(bad, pts);
   const r = $('#result'), id = acts.name === 'm4' && app.id !== 'm4' && app.id !== 'm10' ? null : app.id, go = (t, f, k) => el('button', { class: 'btn small' + (k ? ' go' : ''), onclick: () => { r.hidden = true; f(); } }, t); let n = '';
   if (!bad && id) { pts = Math.round((pts || 0) * 10) / 10; const old = mark(id, pts); if (pts && old !== undefined) n = old && pts > old ? ` Mejoras tu ${num(old, 1)}.` : ` Tu mejor nota: ${num(Math.max(old, pts), 1)}.`; }
   const save = async () => { const b = await new Promise((k) => cv.toBlob(k, 'image/jpeg', 0.92)), f = new File([b], 'salida-de-la-tierra.jpg', { type: 'image/jpeg' }); if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } } const a = el('a', { href: URL.createObjectURL(b), download: f.name }); a.click(); };
@@ -262,6 +265,7 @@ export async function start(id) {
     history.replaceState(null, '', '#' + id); try { localStorage.setItem('mision', id); } catch { /* sin almacenamiento */ }
     for (const k in live) { live[k].reset?.(); }
     app.lean = null; app.still = false; goals.begin(id, craft); view.goal = goals.ring; app.asked = null; app.redes = false; if (id === 't4' || id === 'c5' || id === 'c3') hojas.ship(); if (['t1', 't6', 't8', 't12', 't13'].includes(id)) hojas.keys(); if (id === 't10') setTimeout(() => { if (app.id === id) hojas.panel('ags'); }, 180);
+    taught = ''; if ((SCENARIOS[id].stunt || SCENARIOS[id].dare) && !SCENARIOS[id].crisis) voices.narr(id);
     acts.begin(id, craft); if (SCENARIOS[id].stunt) { $('#back').hidden = true; if (craft.stage) app.said = { card: 1, thud: 1, contact: 1, ign: 1, p66: 1, orb: 1, saved: 1, cut: 1 }; if (id === 'm4' || id === 'm5' || id === 'm10') goOut(craft, true); setTimeout(() => { if (app.id === id && acts.a) hojas.hands(); }, 150); }
     crisis.begin(id, craft);
     if (SCENARIOS[id].rover) { app.said = { card: 1, thud: 1, contact: 1, ign: 1, p66: 1 }; goOut(craft, true); ride(); }
@@ -380,7 +384,7 @@ function status(d) {
   $('.viewbox').classList.toggle('rayo', acts.name === 'm6');
   $('#hand7').hidden = !view.drive || !!view.drive.foot; $('#go').hidden = !(view.eva && !view.drive && !acts.a && craft.flight >= 15); $('#foot').hidden = !(view.eva && !view.drive && !acts.a && craft.stage && craft.landed);
   if (view.drive && !view.drive.foot) { view.dest = goals.dest; const got = goals.arrived(); if (got) { sound.quindar(); banner(`${got[2]}. ${got[3]}`); if (goals.at >= goals.list.length) { mark(app.id.replace(/(pdi|final)$/, 'rover'), 0); } } }
-  crisis.update(craft, d); const ls = goals.update(craft, d); if (ls) { sound.quindar(); if (ls === 'fin') setTimeout(() => lessonCard(craft), craft.landed ? 1500 : 400); else banner('Bien hecho'); }
+  crisis.update(craft, d); const ls = goals.update(craft, d); teach(ls); if (ls) { sound.quindar(); if (ls === 'fin') setTimeout(() => lessonCard(craft), craft.landed ? 1500 : 400); else banner('Bien hecho'); }
   $('#hand').hidden = app.auto || !!acts.a || !!craft.crisis || !craft.stage || craft.scenario !== 'descent' || craft.landed || craft.staged || !(craft.guid === 'ags' || (!craft.dark && ['64', '65', '66', '67'].includes(d.prog)));
   if (!$('#hand').hidden) { const t = craft.contact ? 'Parar motor' : 'Quitar deriva', b = $('#nodrift'); if (b.textContent !== t) b.textContent = t; b.setAttribute('aria-pressed', !!app.still); } view.hints = prefs.sitios;
   hojas.update();
@@ -472,6 +476,9 @@ let best = {}; try { best = JSON.parse(localStorage.getItem('marcas') || '{}') |
 const mark = (id, n) => { const old = best[id]; if (app.altered) return old; // con el programa modificado no hay récord
   if (old === undefined || n > old) { best[id] = n; try { localStorage.setItem('marcas', JSON.stringify(best)); } catch { /* sin almacenamiento */ } } return old; };
 const badges = () => { for (const b of mlist.querySelectorAll('.mi[data-id]')) { const v = best[b.dataset.id]; let s = b.querySelector('.hecho'); if (v === undefined) { s?.remove(); continue; } if (!s) b.prepend(s = el('i', { class: 'hecho' })); s.textContent = v ? 'Tu mejor nota: ' + num(v, 1) : 'Completada'; } };
+/** La instructora lee el paso en curso, una vez. Tocar el texto lo repite. */
+let taught = ''; const teach = (ls, again) => { const L = goals.lesson; if (!L || home.open) return; const k = goals.over ? (ls === 'fin' ? 'fin' : taught.split('_')[1]) : goals.step + 1, key = `${app.id}_${k}`; if (key === taught && !again) return; taught = key; voices.lesson(key); };
+$('#step').onclick = () => { if (goals.lesson && !goals.over) teach(null, true); };
 /** Final de una lección: qué se ha aprendido y la siguiente. */
 function lessonCard(c) {
   const id = app.id, L = goals.lesson, r = $('#result'), nx = 't' + (+id.slice(1) + 1), go = (t, f, k) => el('button', { class: 'btn small' + (k ? ' go' : ''), onclick: () => { r.hidden = true; f(); } }, t); if (!L || r.dataset.for === id + c.t) return; app.said.card = 1; mark(id, 0);
@@ -502,6 +509,7 @@ function result(c) {
   else if (c.destroyed) { bad = true; h = 'Nave destruida'; p = `Impacto a ${sp(T.vs)} de caída y ${sp(T.hs)} de lado, con ${num(T.tilt)}° de inclinación. El ordenador se ha quedado sin corriente.`; }
   else if (c.damaged) { bad = true; h = 'Aterrizaje duro'; p = `${sp(T.vs)} de caída, ${sp(T.hs)} de lado y ${num(T.tilt)}° de inclinación. El tren ha cedido, pero estáis vivos y el ordenador funciona.`; }
   else { const n = Math.max(1, 10 - Math.max(0, -T.vs - 0.9) * 2.2 - T.hs * 2.5 - T.tilt * 0.12); pts = Math.round(n * 10) / 10; h = `Alunizaje: ${num(n, 1)} sobre 10`; p = `${sp(T.vs)} de caída, ${sp(T.hs)} de lado y ${num(T.tilt, 1)}° de inclinación. Quedan ${num(T.prop)} kg de combustible.${c.flight && c.flight !== 11 ? '' : ' Armstrong tocó con unos 350.'}`; }
+  if (goals.dare) verdict(bad, bad ? 0 : goals.dare.note(c, T, goals.ring)[0]);
   if (goals.dare) { if (bad) p += ' Desafío fallado.'; else { const [n, t] = goals.dare.note(c, T, goals.ring); pts = Math.max(0.1, Math.round(Math.min(10, n) * 10) / 10); h = `Desafío: ${num(pts, 1)} sobre 10`; p = t; } }
   if (!bad) { const old = mark(app.id, pts); if (pts && old !== undefined) p += old && pts > old ? ` Mejoras tu ${num(old, 1)}.` : ` Tu mejor nota: ${num(Math.max(old, pts), 1)}.`; }
   const out = c.stage && c.landed && !bad && c.scenario === 'descent';

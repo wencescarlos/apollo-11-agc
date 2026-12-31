@@ -267,6 +267,10 @@ Con el ordenador muerto y SC CONT en SCS, un piloto automático que solo mira el
 
 Los paseos montan los instrumentos que llevó cada vuelo (`SITES`, en `acts.js`). Las formas y las distancias están simplificadas.
 
+## Narrador e instructora
+
+`ui/narrator.js` cuenta los vuelos reales donde no hay grabaciones y calla en cuanto el vuelo se aparta de la historia. La instructora lee los pasos de las lecciones. Son voces sintéticas de catálogo que genera `tools/make-guide-voices.py`: Kokoro (Apache 2.0) y Piper sharvard (CC BY 3.0).
+
 ## Lecciones
 
 Trece (`t1` a `t13`), definidas en `ui/goals.js` como una lista de pasos con su comprobación. `tools/make-lessons.mjs` crea los puntos de partida de la 8 y la 11, y `test/lessons.js` juega de la 7 a la 13 tecleando lo que pide cada paso.
