@@ -135,7 +135,7 @@ td,th{text-align:left;padding:.32rem .5rem .32rem 0;border-bottom:1px solid var(
 th{font-weight:500}
 td.n{text-align:right;font-weight:500;white-space:nowrap}
 .regs{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:.4rem 1.2rem}
-.regs div{display:flex;justify-content:space-between;border-bottom:1px solid var(--panel-hi);padding:.2rem 0}
+.regs div{display:flex;justify-content:space-between;gap:.7rem;border-bottom:1px solid var(--panel-hi);padding:.2rem 0}
 .regs b{font-weight:600;font-variant-numeric:tabular-nums}
 .scroll{overflow-x:auto}
 .prose{max-width:66ch}.prose p{margin:.5rem 0 .9rem}.prose h2{margin:1.4rem 0 .4rem}.prose h2:first-child{margin-top:0}.prose a{color:#fff}
@@ -325,3 +325,28 @@ dialog{max-height:calc(94dvh - env(safe-area-inset-top) - env(safe-area-inset-bo
 .luces{display:grid;grid-template-columns:3.1rem 3.1rem 3.1rem 1fr;gap:6px;margin-top:7px;align-items:stretch}.luces i{font:600 .7rem/1.05 Jost,sans-serif;display:grid;place-items:center;text-align:center;background:#5e6563;color:#aab2ae;border-radius:2px;min-height:34px}.luces i.on{background:#fff6d8;color:#1c1606;box-shadow:0 0 10px #ffe9a0}.luces .millas{background:var(--el-bg);border-radius:2px;display:flex;align-items:center;justify-content:space-between;padding:0 8px;color:var(--el);border:1px solid #4e5553}.hand .millas small,.millas small{margin:0!important;font-size:.72rem;line-height:1.05;color:#a9d8a2!important;max-width:4.2rem}.millas b{font-size:1.45rem;font-variant-numeric:tabular-nums;font-weight:500}
 .ems .dice{margin:.4rem 0 0;min-height:2.4em}.abajo{display:grid;grid-template-columns:130px 1fr 108px;gap:.7rem;align-items:center;text-align:center}.abajo .stick,.hand.act .abajo .stick{width:130px;height:130px}.rsi{width:108px;height:108px;display:block}.sc .seg button{flex:1;min-height:46px}.hand.act.m9{grid-template-columns:1fr}
 .phone.land .hand.act.m9{grid-template-columns:1fr}.phone.land .m9 .cinta{height:132px}.phone.land .hand.act .abajo .stick{width:112px;height:112px}.phone.land .m9 .abajo{grid-template-columns:112px 1fr 88px;gap:.4rem}.phone.land .m9 .rsi{width:88px;height:88px}.phone.land .m9 .sc .seg button{padding:0 .25rem;min-width:0}.phone.land .m9 .dice{font-size:.84rem;min-height:2.2em}.phone.land .m9 .luces{grid-template-columns:2.6rem 2.6rem 2.8rem 1fr}.phone.land .m9 .ems{gap:.35rem}
+/* Escritorio: todo el ancho y el alto de la ventana, sin columna central */
+@media (min-width:1180px){
+  html:not(.phone){--alto:max(calc(100dvh - 4.2rem - 2rem),500px)}
+  html:not(.phone) main{max-width:none;padding:1rem 1.1rem;gap:1.1rem;grid-template-columns:minmax(0,1fr) auto minmax(400px,29vw)}
+  html:not(.phone) .dsky{width:410px;margin:0}
+  html:not(.phone) .left{display:flex;flex-direction:column;height:var(--alto)}
+  html:not(.phone) .viewbox{aspect-ratio:auto;flex:1 1 0;min-height:300px}
+  html:not(.phone) .time,html:not(.phone) .crew,html:not(.phone) .hands{flex:none}
+  html:not(.phone) .crew{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 1.2rem;align-items:start}html:not(.phone) #step{min-height:2.8em;margin:0}
+  html:not(.phone) .hands .hand{max-width:640px;margin:0 auto}
+  html:not(.phone) .right{display:flex;flex-direction:column;height:var(--alto)}
+  html:not(.phone) nav{flex:none;flex-wrap:wrap;overflow:visible;gap:0 .1rem}html:not(.phone) nav button{min-height:38px;padding:.3rem .42rem;font-size:.95em;border-bottom-width:3px}
+  html:not(.phone) .panel:not([hidden]){flex:1 1 0;min-height:0;max-height:none;overflow:auto;padding-right:.6rem;scrollbar-color:var(--panel-hi) transparent}
+  html:not(.phone) #p-code:not([hidden]){display:flex;flex-direction:column}html:not(.phone) #p-code>*{flex:none}html:not(.phone) #p-code>.paper{flex:1 1 0;min-height:240px;height:auto;scrollbar-color:#8a938f transparent}
+  html:not(.phone) .regs:not(.one){grid-template-columns:repeat(auto-fit,minmax(178px,1fr))}
+}
+@media (min-width:1180px) and (max-height:720px){html:not(.phone) .dsky{zoom:.86}}
+/* Los mandos altos de las maniobras van en la columna derecha (los mueve app.js) */
+@media (min-width:1180px){
+  html:not(.phone) .right>#hand8{flex:none;width:100%;max-width:600px;margin:0 auto;padding:0 0 1rem}
+  html:not(.phone) #p-code .tools select{flex:1 1 100%}
+}
+@media (min-width:1180px) and (max-height:800px){html:not(.phone) .right:has(>#hand8:not([hidden]))>:is(nav,.panel){display:none!important}html:not(.phone) .right:has(>#hand8:not([hidden])){overflow:auto}}
+@media (min-width:1750px) and (min-height:800px){html:not(.phone) .dsky{zoom:1.14}}
+@media (min-width:2200px) and (min-height:950px){html:not(.phone){font-size:17.5px}html:not(.phone) body{font-size:19px}html:not(.phone) .dsky{zoom:1.38}html:not(.phone) .paper{font-size:15px}}

@@ -43,6 +43,12 @@ let capT = []; const caption = (v, said) => {
 };
 /** Debajo del rótulo, lo mismo en tu nave: se mueve hasta que dicen la cifra, y ahí se queda. */
 const big = (v, d = 0) => (Math.abs(v) < 0.5 / 10 ** d ? 0 : v).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' });
+/** En un monitor, los mandos altos de una maniobra pasan a la columna derecha para no encoger la nave. */
+const wide = matchMedia('(min-width:1180px)');
+function placeHand() {
+  const h = $('#hand8'), to = wide.matches && !document.documentElement.classList.contains('phone') && !h.hidden && /\bm[689]\b/.test(h.className) ? $('.right') : $('.hands'); if (h.parentNode === to) return;
+  if (to.matches('.right')) to.prepend(h); else to.append(h);
+}
 function compare() {
   const s = app.saying, c = app.craft; if (!s || !c?.stage || (s.done && s.e.textContent)) return; if (performance.now() >= s.till) s.done = true;
   const f = flightData(c), n = app.nasa, sp = (x, d) => (n ? big(x * FT, x * FT < 10 ? 1 : 0) + ' pies/s' : big(x, d) + ' m/s'), alone = s.what === 'a';
@@ -278,6 +284,7 @@ function tick(now) {
   view.lpd = d.prog === '64' && d.nounRaw === '64' && /^\d\d$/.test(d.r1.slice(4)) ? +d.r1.slice(4) : null;
   tune(now, gap);
   // En pausa solo se redibuja si algo cambia, y en pantallas de 120 Hz una de cada dos: menos calor y más batería
+  placeHand();
   const cv = $('#view'), sz = cv.clientWidth * 4096 + cv.clientHeight; if (sz !== size) { size = sz; wake(); } if (app.speed || view.moved > now - 400) wake(); else if (still > 0) still--;
   if (still > 0 && (pace.avg > 11 || frame % 2 === 0)) { view.draw(craft); craft.fired = 0; if (acts.a && $('#result').hidden) acts.a.draw(acts, view.o ? view.o.g : view.g, view.w, view.h); scope(craft); }
   if (frame % 6 === 0) { status(d); events(d); voices.update(craft, d, app.speed); if (craft.agc.restarts > app.rst && !craft.destroyed) master(true); app.rst = craft.agc.restarts; if (craft.destroyed && !$('#ma').hidden) master(false); }
