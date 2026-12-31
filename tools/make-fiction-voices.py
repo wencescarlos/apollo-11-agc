@@ -5,7 +5,7 @@ Uso: python3 tools/make-fiction-voices.py carpeta-con-los-modelos   (necesita ko
 import json, os, subprocess, sys, zlib
 import numpy as np
 PUB = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public')
-VOICE = {'H': ('davefx-medium', 0, 1.08), 'C': ('sharvard-medium', 0, 1.12), 'P': ('kokoro', 'em_alex', 1.08)}; WHO = {'H': 'Houston', 'C': 'Comandante', 'P': 'Piloto'}
+VOICE = {'N': ('kokoro', 'em_santa', 1.08), 'H': ('davefx-medium', 0, 1.08), 'C': ('sharvard-medium', 0, 1.12), 'P': ('kokoro', 'em_alex', 1.08)}; WHO = {'H': 'Houston', 'C': 'Comandante', 'P': 'Piloto'}
 # id, [(quién, lo que dice y lo que se ve en pantalla, cómo se escribe para que lo pronuncie bien, si cambia)]
 L = [
  # --- Módulo lunar
@@ -96,20 +96,33 @@ def voices(base):
             y = np.concatenate(out[:-1]); r = cfg['audio']['sample_rate']; return np.interp(np.arange(0, len(y) / r, 1 / SR), np.arange(len(y)) / r, y)
         return say
     return {k: one(*v) for k, v in VOICE.items()}
+SPOKEN = [('Houston', 'Jiúston'), ('Eagle', 'Íguel'), ('Charlie', 'Charli'), ('Falcon', 'Fálcon'), ('Challenger', 'Chálenyer'), ('Hadley', 'Jádli'), ('Jim', 'Yim'), ('Gene', 'Yin'), ('SCE', 'ese ce e'), ('NCE', 'ene ce e'), ('P64', 'pe sesenta y cuatro'), ('16 68', 'dieciséis sesenta y ocho')]
+def spoken(x):
+    import re
+    for a, b in SPOKEN: x = re.sub(r'\b' + a + r'\b', b, x)
+    return re.sub(r'(\d)\.(\d{3})\b', r'\1\2', x)
+def length(dst): return float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', dst], capture_output=True, text=True).stdout)
+def trim(s): on = np.flatnonzero(abs(s) > .01); return s[max(0, on[0] - 500):on[-1] + 1500]
+def render(dst, turns, say, longest=None):
+    """Genera una conversación con sonido de radio. turns: [(voz, frase)]. Un «|» en la frase marca dónde acaba la cifra: devuelve en qué segundo cae. longest: si dura más, se acelera un poco."""
+    a = []; mark = None; at = .08
+    for w, x in turns:
+        s = trim(say[w](spoken(x.replace('|', '')))); pre = 0
+        if '|' in x:
+            p, q = x.split('|'); d = [len(trim(say[w](spoken(y)))) if any(c.isalnum() for c in y) else 0 for y in (p, q)]; pre = d[0] / (d[0] + d[1]) * len(s) / SR
+        s = s / (max(.05, np.sqrt(np.mean(s[abs(s) > .02] ** 2))) / .16); lead = .31 if w == 'H' else 0
+        if '|' in x: mark = at + lead + pre
+        if w == 'H': s = np.concatenate([beep(2525), np.zeros(int(.09 * SR)), s, np.zeros(int(.07 * SR)), beep(2475)])
+        a += [s, np.zeros(int(.3 * SR))]; at += len(s) / SR + .3
+    s = np.concatenate([np.zeros(int(.08 * SR))] + a[:-1] + [np.zeros(int(.12 * SR))]); fast = 1 if not longest else min(1.22, max(1, len(s) / SR / longest))
+    r = np.random.default_rng(zlib.crc32(os.path.basename(dst)[2:-4].encode())); s = np.tanh(s * 1.5) * .66 + r.normal(0, .009, len(s)); n = np.arange(len(s)); s *= np.minimum(1, np.minimum(n, n[::-1]) / (.03 * SR))
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-af', f'atempo={fast:.3f},highpass=f=280,highpass=f=280,lowpass=f=3500,lowpass=f=3500,acompressor=threshold=-20dB:ratio=3:attack=4:release=90,loudnorm=I=-17:TP=-2:LRA=6', '-ar', '16000', '-b:a', '32k', dst], input=s.astype('<f4').tobytes(), check=True)
+    return length(dst), mark and mark / fast
 def main():
     say = voices(sys.argv[1]); out = []; only = set(sys.argv[2:])
     for i, turns in L:
         dst = f'{PUB}/audio/f_{i}.mp3'
-        if not (only and i not in only and os.path.exists(dst)):
-            a = []
-            for t in turns:
-                s = say[t[0]]((t[2] if len(t) > 2 else t[1]).replace('Houston', 'Jiúston')); on = np.flatnonzero(abs(s) > .01); s = s[max(0, on[0] - 500):on[-1] + 1500]; s /= max(.05, np.sqrt(np.mean(s[abs(s) > .02] ** 2))) / .16
-                if t[0] == 'H': s = np.concatenate([beep(2525), np.zeros(int(.09 * SR)), s, np.zeros(int(.07 * SR)), beep(2475)])
-                a += [s, np.zeros(int(.3 * SR))]
-            s = np.concatenate([np.zeros(int(.08 * SR))] + a[:-1] + [np.zeros(int(.12 * SR))]); r = np.random.default_rng(zlib.crc32(i.encode())); s = np.tanh(s * 1.5) * .66 + r.normal(0, .009, len(s))
-            fade = np.minimum(1, np.minimum(np.arange(len(s)), np.arange(len(s))[::-1]) / (.03 * SR)); s *= fade
-            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-af', 'highpass=f=280,highpass=f=280,lowpass=f=3500,lowpass=f=3500,acompressor=threshold=-20dB:ratio=3:attack=4:release=90,loudnorm=I=-17:TP=-2:LRA=6', '-ar', '16000', '-b:a', '32k', dst], input=s.astype('<f4').tobytes(), check=True)
-        n = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', dst], capture_output=True, text=True).stdout)
+        n = length(dst) if only and i not in only and os.path.exists(dst) else render(dst, [(t[0], t[2] if len(t) > 2 else t[1]) for t in turns], say)[0]
         who = list(dict.fromkeys(WHO[t[0]] for t in turns)); out.append(['f_' + i, round(n, 1), 'f', ' y '.join([', '.join(who[:-1]), who[-1]] if len(who) > 1 else who) + ' (voz ficticia)', ' — '.join(t[1] for t in turns), ''])
     open(PUB + '/js/ui/voices-fic-data.js', 'w', encoding='utf8').write('// Lo escribe tools/make-fiction-voices.py. Voces sintéticas: nadie dijo esto. [archivo, segundos, clase, quién habla, lo que dice]\nexport const FICTION = [\n' + ''.join('  ' + json.dumps(x, ensure_ascii=False) + ',\n' for x in out) + '];\n'); print(len(out), 'voces,', round(sum(x[1] for x in out)), 's')
 if __name__ == '__main__': main()

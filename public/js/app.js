@@ -64,7 +64,7 @@ const unit1969 = (r) => {
   if (!app.nasa) return r; if (r[0] === 'Altitud' && app.craft.stage) return [r[0], big(Math.max(0, app.craft.altitude()) * FT) + ' pies', r[2], r[3]];
   const m = /^(-?[\d.]+(?:,(\d+))?) (m\/s|km|m|kg|t)$/.exec(r[1]); if (!m) return r; const [k, u] = U[m[3]]; return [r[0], big(+m[1].replace(/\./g, '').replace(',', '.') * k, m[3] === 't' ? 0 : m[2]?.length || 0) + ' ' + u, r[2], r[3]];
 };
-const voices = new Voices(sound, caption); voices.bingo = () => banner('Bingo: quedan 20 segundos para posarse o abortar.', true);
+const voices = app.voices = new Voices(sound, caption); app.sound = sound; voices.bingo = () => banner('Bingo: quedan 20 segundos para posarse o abortar.', true);
 /** Luz y tono de la alarma maestra, hasta que alguien la pulsa. */
 let maT = 0; const master = (on) => { const c = app.craft, b = $('#ma'); b.hidden = !on; sound.master(!!c?.stage, on); clearTimeout(maT); if (on && app.auto) maT = setTimeout(() => master(false), 3500); };
 $('#ma').onclick = () => master(false); app.alarm = () => master(true); app.click = () => { navigator.vibrate?.(8); sound.key(); };

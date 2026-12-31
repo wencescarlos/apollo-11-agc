@@ -1,5 +1,6 @@
 import { VOICES } from './voices-data.js';
 import { SAID } from './voices-num.js';
+import { DUBS } from './voices-dub-data.js';
 import { FICTION } from './voices-fic-data.js';
 import { Drama, invented } from './drama.js';
 import { BANG } from '../sim/apollo.js';
@@ -11,22 +12,29 @@ import { BANG } from '../sim/apollo.js';
 const PLAN = VOICES.map((v) => { const w = v[2], k = w[0]; return { id: v[0], len: v[1], kind: k, at: k === 'e' ? w.slice(2) : +w.slice(1), flight: v[6] || 11, v, o: SAID[v[0]]?.[0] || 0 }; }), FT = 3.28084;
 for (const v of FICTION) PLAN.push({ id: v[0], len: v[1], kind: 'f', at: '', flight: 0, v, o: 0 });
 export class Voices {
-  constructor(sound, caption) { Object.assign(this, { sound, caption, on: true, cache: {}, queue: [], said: new Set(), playing: null }); try { this.on = localStorage.getItem('voces') !== 'no'; } catch { /* sin almacenamiento */ } }
+  constructor(sound, caption) { Object.assign(this, { sound, caption, on: true, cache: {}, queue: [], said: new Set(), playing: null }); this.dub = false; try { this.on = localStorage.getItem('voces') !== 'no'; this.dub = localStorage.getItem('doblaje') === 'si'; } catch { /* sin almacenamiento */ } }
   toggle() { this.on = !this.on; try { localStorage.setItem('voces', this.on ? 'si' : 'no'); } catch { /* */ } if (!this.on) this.stop(); }
+  /** Grabaciones originales, o su doblaje al castellano. */
+  setDub(on) { this.dub = !!on; try { localStorage.setItem('doblaje', on ? 'si' : 'no'); } catch { /* */ } this.stop(); }
+  dubbed(p) { return this.dub && DUBS[p.id]; }
+  /** Segundo en que se oye la cifra. */
+  at(p) { const D = this.dubbed(p); return D ? D[2] || 0 : p.o; }
+  /** Archivo, rótulo y cifra según el idioma elegido. */
+  take(p) { const D = this.dubbed(p), n = SAID[p.id]; return D ? { file: 'd_' + p.id, v: [p.id, D[0], p.v[2], p.v[3] + ' (doblaje)', D[1], ''], said: n && D[2] ? [D[2], n[1]] : null } : { file: p.id, v: p.v, said: n }; }
   /** Empieza otra misión, o se retrocede: lo ya pasado no se repite. */
   reset(craft, id, altered) { this.stop(); this.fic = !!altered || invented(id); this.drama = new Drama(craft); this.wreck = false; this.said = new Set(); this.id = id; this.fresh = true; this.n1202 = 0; this.tig = null; this.peak = 0; this.wait = 0; this.fail = craft?.agc.erasable[this.reg]; this.lit = 0; }
   stop() { this.queue = []; clearTimeout(this.timer); try { this.playing?.src?.stop(); } catch { /* ya parado */ } this.playing = null; this.caption(null); }
   async load(id) { return (this.cache[id] ??= fetch(`audio/${id}.mp3`).then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => this.sound.ctx.decodeAudioData(b, ok, no))).catch((e) => { delete this.cache[id]; throw e; })); }
   /** Altura y velocidad que tendrá la nave cuando se pronuncie la cifra, «o» segundos después de empezar la grabación. */
-  ahead(p) { const m = this.m; return !m ? NaN : p.kind === 'h' ? m.h + m.vd * p.o : m.v + m.a * p.o; }
+  ahead(p) { const m = this.m; return !m ? NaN : p.kind === 'h' ? m.h + m.vd * this.at(p) : m.v + m.a * this.at(p); }
   /** Pone una grabación en la cola. Las cifras que llegan tarde se callan. */
   say(id, keep) { const p = PLAN.find((x) => x.id === id); if (!p || this.said.has(id)) return; this.said.add(id); this.queue.push({ p, t: performance.now(), keep, long: p.kind === 'f' }); this.next(); }
   next() {
     if (this.playing || !this.on || !this.sound.ready) return; let q; do q = this.queue.shift(); while (q && (q.keep ? q.long && performance.now() - q.t > 14000 : performance.now() - q.t > (q.long ? 2500 : 5000) || this.off(q.p))); if (!q) return;
-    const me = (this.playing = { id: q.p.id }); this.load(q.p.id).then((buf) => { if (this.playing !== me) return; me.src = this.sound.voice(buf); this.caption(q.p.v, q.solo ? null : SAID[q.p.id]); this.timer = setTimeout(() => { this.playing = null; this.caption(null); this.next(); }, buf.duration * 1000 + 350); }).catch(() => { if (this.playing === me) this.playing = null; });
+    const me = (this.playing = { id: q.p.id }), k = this.take(q.p); this.load(k.file).then((buf) => { if (this.playing !== me) return; me.src = this.sound.voice(buf); this.caption(k.v, q.solo ? null : k.said); this.timer = setTimeout(() => { this.playing = null; this.caption(null); this.next(); }, buf.duration * 1000 + 350); }).catch(() => { if (this.playing === me) this.playing = null; });
   }
   /** Si la cifra ya no coincidiría con la nave, mejor callar. */
-  off(p) { return (p.kind === 'h' || p.kind === 'v') && p.o > 0 && Math.abs(this.ahead(p) - p.at) > Math.max(12, p.at * 0.06); }
+  off(p) { return (p.kind === 'h' || p.kind === 'v') && this.at(p) > 0 && Math.abs(this.ahead(p) - p.at) > Math.max(12, p.at * 0.06); }
   /** Escuchar una suelta, desde la lista. */
   solo(id) { this.stop(); this.said.delete(id); this.sound.unlock(); this.say(id, true); const q = this.queue.at(-1); if (q) q.solo = true; }
   /** Llamar unas diez veces por segundo. */

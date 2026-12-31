@@ -1,6 +1,7 @@
 import { makeWiki } from './wiki.js';
 import { makeLab } from './lab.js';
 import { LAB } from '../sim/lab.js';
+import { voiceSettings } from './voicespanel.js';
 /* El menú de inicio: misiones, wiki y laboratorio, por encima de la nave. */
 export function makeHome({ app, $, el, num, titles, start, setSpeed, sound, banner, missions, last }) {
   const root = $('#home'), view = $('#hview'), title = $('#htitle'), backB = $('#hback'), shut = $('#hclose'); let where = null, was = 1, y = {};
@@ -17,17 +18,21 @@ export function makeHome({ app, $, el, num, titles, start, setSpeed, sound, bann
       el('div', { class: 'puertas' },
         app.craft ? entry('Volver a la nave', titles(app.id), () => api.close(), 'uno') : l ? entry('Continuar', titles(l), () => fly(l), 'uno') : entry('Empezar', 'La misión completa, desde Cabo Kennedy', () => fly('launch', true), 'uno'),
         entry('Misiones', 'Diez Apolos, del 8 al 17, y lo que nunca ocurrió', () => goto('misiones')), entry('Entrenamiento', 'Cinco lecciones cortas para empezar', () => goto('misiones', 'entrenamiento')), entry('Desafíos', 'Pruebas con nota', () => goto('misiones', 'desafios')), entry('Maniobras', 'Nueve momentos a mano', () => goto('misiones', 'maniobras')),
-        entry('Wiki del software', 'Qué miraba el ordenador para alunizar o abortar, y todas sus variables', () => goto('wiki')), entry('Laboratorio', n ? `${n} ${n === 1 ? 'cambio activo' : 'cambios activos'} en el programa` : 'Cambia el programa y mira qué habría pasado', () => goto('lab')))));
+        entry('Wiki del software', 'Cómo decidía el ordenador, variable a variable', () => goto('wiki')), entry('Laboratorio', n ? `${n} ${n === 1 ? 'cambio activo' : 'cambios activos'} en el programa` : 'Cambia el programa y mira qué habría pasado', () => goto('lab')), entry('Ajustes', 'Voces en inglés o en español, sonido y unidades', () => goto('ajustes')))));
+  }
+  function settings() {
+    const s = voiceSettings(), try1 = el('button', { class: 'btn', onclick: () => { if (!sound.on) $('#snd').click(); app.voices.solo('aguila'); } }, 'Escuchar una muestra'); s.onDub = () => {};
+    return el('div', { class: 'aj' }, s.root, el('p', {}, try1), el('p', { class: 'note' }, 'El doblaje traduce lo que dijeron de verdad, con las medidas en metros. Son voces sintéticas: no imitan a los astronautas. En las misiones inventadas las voces ya hablan siempre en español.'));
   }
   function show(sec, path) {
     if (where) y[where] = view.scrollTop; where = sec + '/' + path; root.dataset.sec = sec || 'inicio'; let p;
-    if (sec === 'misiones') { missions.pick(path); p = missions.root; } else if (sec === 'wiki') p = wiki.page(path); else if (sec === 'lab') p = lab.page(path); else p = cover();
-    title.textContent = sec === 'misiones' ? 'Elige misión' : sec === 'wiki' ? 'Wiki' : sec === 'lab' ? 'Laboratorio' : ''; const up = sec === 'wiki' ? wiki.up(path) : null;
+    if (sec === 'misiones') { missions.pick(path); p = missions.root; } else if (sec === 'wiki') p = wiki.page(path); else if (sec === 'lab') p = lab.page(path); else if (sec === 'ajustes') p = settings(); else p = cover();
+    title.textContent = sec === 'misiones' ? 'Elige misión' : sec === 'wiki' ? 'Wiki' : sec === 'lab' ? 'Laboratorio' : sec === 'ajustes' ? 'Ajustes' : ''; const up = sec === 'wiki' ? wiki.up(path) : null;
     backB.textContent = up === null ? '‹ Inicio' : up ? '‹ Variables' : '‹ Wiki'; backB.onclick = () => (up === null ? goto('') : goto('wiki', up)); shut.hidden = !app.craft;
     const box = el('div', { class: 'hin' }, p); view.replaceChildren(box); root.hidden = false; document.documentElement.classList.add('menu'); view.scrollTop = 0;
     if (!api.paused) { was = app.speed || 0; api.paused = true; if (app.craft) { setSpeed(0); sound.update(app.craft, true); app.voices?.stop?.(); } } backB.hidden = !sec; $('.hbar').hidden = !sec;
   }
-  const FROM = { misiones: 'misiones', wiki: 'wiki', lab: 'lab', inicio: '' };
+  const FROM = { misiones: 'misiones', wiki: 'wiki', lab: 'lab', ajustes: 'ajustes', inicio: '' };
   /** Abre lo que diga la dirección. Devuelve falso si no es una página del menú. */
   const route = () => { const [s, ...r] = location.hash.slice(1).split('/'); if (!(s in FROM)) return false; show(FROM[s], history.state?.sec === 'lab' ? history.state.path : r.join('/')); return true; };
   addEventListener('popstate', () => { if (!route() && !root.hidden) api.close(); });
