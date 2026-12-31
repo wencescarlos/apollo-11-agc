@@ -44,7 +44,7 @@ export function makeLab({ app, el, num, titles, fly, onChange, banner, close }) 
       const paint = () => { const v = cur(); if (v === undefined) return; if (document.activeElement !== i) i.value = +v.toFixed(p.step >= 1 ? 0 : 3); r.value = v; u.hidden = !(p.id in E().params); box.classList.toggle('mod', p.id in E().params); o.textContent = orig ? `Original: ${fmt(orig[p.id], p)}. Variable ${p.sym}${p.off ? ' +' + p.off : ''}.` : ''; };
       const set = (v, done) => { v = Math.max(p.min, Math.min(p.max, v)); if (!Number.isFinite(v)) return paint(); if (orig && Math.abs(v - orig[p.id]) < p.step / 2) delete E().params[p.id]; else E().params[p.id] = v; paint(); if (done) { save(); refreshState(); } };
       r.oninput = () => set(+r.value); r.onchange = () => set(+r.value, 1); i.onchange = () => { set(+i.value.replace(',', '.'), 1); i.blur(); paint(); };
-      box.append(el('label', {}, el('strong', {}, p.name), el('span', {}, p.what)), el('div', { class: 'ctl' }, r, i, el('i', {}, p.unit)), el('div', { class: 'pie' }, o, u)); paint(); return box;
+      box.append(el('label', {}, el('strong', {}, p.name), el('span', {}, p.what)), el('div', { class: 'ajuste' }, r, i, el('i', {}, p.unit)), el('div', { class: 'pie' }, o, u)); paint(); return box;
     }
     const refreshState = () => { const y = root.closest('#hview')?.scrollTop; const keep = groups.replaceChildren; groups.replaceChildren = () => {}; refresh(); groups.replaceChildren = keep; if (y !== undefined) root.closest('#hview').scrollTop = y; };
     if (path?.startsWith('v:')) { const [, r, ...n] = path.split(':'); wrom = r; wname = n.join(':'); }
