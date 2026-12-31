@@ -137,6 +137,7 @@ export class Crew {
     if ((this.rodN = (this.rodN || 0) + 1) % 15 === 0) { const vh = Math.hypot(vb[1], vb[2]), want = vh > 1 && h < 25 ? 0 : -Math.max(0.8, Math.min(2.5, h / 25)); if (this.cmd < want - 0.2) { lm.rod(1); this.cmd += 0.305; } else if (this.cmd > want + 0.2) { lm.rod(-1); this.cmd -= 0.305; } }
   }
   tick(dt) {
+    if (this.lm.hand > this.lm.t + 3) this.lm.hand = this.lm.t + 3;
     this.land(dt); this.manual(dt);
     this.release -= dt;
     if (this.queue.length) {

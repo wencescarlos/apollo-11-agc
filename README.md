@@ -110,7 +110,7 @@ En P64, los toques de palanca entran por el canal 31 y los atienden las rutinas 
 
 `public/js/sim/rr.js` simula el radar de encuentro (antena con sus dos ejes, enganche, distancia y velocidad; constantes de `CONTROLLED_CONSTANTS.agc` y del modelo de NASSP) y el módulo de mando en su órbita. En los Apolos 11 y 12 esa órbita es la que lleva la memoria del ordenador; en los 13 a 17 se escribe al empezar, como haría P27. `public/js/sim/encounter.js` es la tripulación: teclea P20, P30, P32 a P35, P41 y P47, y los calcula el programa original. Las horas de CSI y TPI, y el encendido de fase cuando hace falta, las busca `plan()` en el papel de Houston.
 
-Las esperas se saltan: se propagan las dos órbitas y se adelanta el reloj del AGC, sin ejecutar el programa. Gravedad central, sin mascones. Con el AGS al mando no hay encuentro. `node test/rendezvous.js` recorre seis casos hasta quedar parados a unos 45 m. `public/js/ui/orbit.js` dibuja el mapa.
+Las esperas se saltan: se propagan las dos órbitas y se adelanta el reloj del AGC, sin ejecutar el programa. Gravedad central, sin mascones. Con el AGS al mando no hay encuentro. `node test/rendezvous.js` recorre seis casos hasta quedar parados a unos 45 m. `public/js/ui/orbit.js` dibuja el mapa y `public/js/ui/rrpanel.js`, el panel del radar. La aguja de señal usa la calibración de NASSP para la distancia; la caída al apartarse del eje es un lóbulo gaussiano de 3,5°, sin lóbulos laterales.
 
 ## Maniobras a mano
 

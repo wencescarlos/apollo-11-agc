@@ -2,6 +2,7 @@ import { SCENARIOS, VOYAGE, FLIGHTS, rename, listing, load, rewind } from './sim
 import { Dsky, KEYS } from './agc/dsky.js';
 import { Downlink } from './agc/telemetry.js';
 import { Crew } from './sim/crew.js';
+import { RadarPanel } from './ui/rrpanel.js';
 import { OrbitMap, partner, beacon } from './ui/orbit.js';
 import { STAGES } from './sim/encounter.js';
 import { FlightCrew } from './sim/flightcrew.js';
@@ -209,7 +210,7 @@ chips.append(...Object.keys(FLIGHTS).map((n) => el('button', { type: 'button', '
 const pickFor = (path) => { const s = SCENARIOS[app.id]; if (path === 'entrenamiento' || (!path && s?.lesson)) pickMode(school); else if (path === 'desafios' || (!path && s?.dare)) pickMode(dares); else if (path === 'maniobras' || (!path && s?.stunt)) pickMode(stunts); else pickFlight(s?.flight || 11); badges(); };
 $('#pick').onclick = () => home.show('');
 // Mapa de la órbita: ocupa el sitio de la nave mientras está abierto
-const omap = new OrbitMap($('#map')); let mapOn = false;
+const omap = new OrbitMap($('#map')), radar = new RadarPanel($('#rrp')); let mapOn = false;
 app.orbit = (on = !mapOn) => { mapOn = on && !!partner(app.craft); $('#map').hidden = !mapOn; $('#orb').setAttribute('aria-pressed', mapOn); $('#orb').textContent = mapOn ? 'Ver la nave' : 'Órbita'; $('.viewbox').classList.toggle('mapa', mapOn); wake(); };
 $('#orb').onclick = () => app.orbit();
 /** Conecta una nave (nueva o recuperada) con el DSKY, la telemetría y el perfilador. */
@@ -307,7 +308,7 @@ function tick(now) {
   // En pausa solo se redibuja si algo cambia, y en pantallas de 120 Hz una de cada dos: menos calor y más batería
   placeHand();
   const cv = $('#view'), sz = cv.clientWidth * 4096 + cv.clientHeight; if (sz !== size) { size = sz; wake(); } if (app.speed || view.moved > now - 400) wake(); else if (still > 0) still--;
-  if (still > 0 && (pace.avg > 11 || frame % 2 === 0)) { if (mapOn) { if (frame % 4 === 0) omap.draw(craft, isPhone() ? (document.documentElement.classList.contains('land') ? 44 : (app.inset || 0) + 48) : 18, isPhone() ? 58 : 0); } else { view.draw(craft); if (view.mine && view.shot) beacon(view.o ? view.o.g : view.g, view, craft, FLIGHTS[craft.flight || 11].csm); } craft.fired = 0; if (!mapOn && acts.a && $('#result').hidden) acts.a.draw(acts, view.o ? view.o.g : view.g, view.w, view.h); scope(craft); }
+  if (still > 0 && (pace.avg > 11 || frame % 2 === 0)) { if (mapOn) { if (frame % 4 === 0) omap.draw(craft, isPhone() ? (document.documentElement.classList.contains('land') ? 44 : (app.inset || 0) + 48) : 18, (isPhone() ? 58 : 0) + ($('#rrp').hidden || document.documentElement.classList.contains('land') ? 0 : 64)); } else { view.draw(craft); if (view.mine && view.shot) beacon(view.o ? view.o.g : view.g, view, craft, FLIGHTS[craft.flight || 11].csm); } craft.fired = 0; if (!mapOn && acts.a && $('#result').hidden) acts.a.draw(acts, view.o ? view.o.g : view.g, view.w, view.h); scope(craft); }
   if (frame % 6 === 0) { status(d); events(d); voices.update(craft, d, app.speed); if (craft.agc.restarts > app.rst && !craft.destroyed) master(true); app.rst = craft.agc.restarts; if (craft.destroyed && !$('#ma').hidden) master(false); }
   if (frame % (app.tab === 'flight' ? 3 : 12) === 0) live[app.tab]?.update?.();
 }
@@ -362,6 +363,7 @@ function status(d) {
   $('#hand5').hidden = app.auto || !sighting(); $('#hand4').hidden = !(!app.auto && craft.lv?.cmcGuid && craft.stack !== 'CM' && !craft.ended && crew?.done.v46); $('#hand2').hidden = app.auto || !craft.apollo || !(craft.phase === 'dock' || craft.phase === 'redock') || craft.stack !== 'CSM' || craft.docked || craft.destroyed; $('#hand3').hidden = !(craft.apollo && craft.phase === 'launch' && craft.abortT == null && !craft.ended && !craft.destroyed);
   const red = !!(craft.stage && !craft.dark && craft.guid === 'pgns' && craft.scenario === 'descent' && !craft.landed && !craft.staged && craft.mode === 'auto' && d.prog === '64' && craft.agc.erasable[app.sym.FLAGWRD6] & 0o40); app.redes = red; $('#lpd').hidden = !red; view.aimAt = red ? craft.where(app.sym) : null; if (red && app.aim0) { const q = Math.hypot(...craft.aim(app.sym.LAND).map((x, i) => x - app.aim0[i])); if (q > 40) { app.aim0 = null; banner(`El punto se ha movido ${num(Math.round(q / 10) * 10)} m`); } } else app.aim0 = null;
   { const R = $('.read').getBoundingClientRect(), Q = $('.viewbox').getBoundingClientRect(); view.hud = R.width ? [R.right - Q.left + 8, R.bottom - Q.top] : null; }
+  radar.update(craft, !!(craft.rr?.on && craft.rdv && craft.staged && !craft.landed && !craft.destroyed && !craft.fail?.agc && !acts.a && $('#result').hidden && craft.rdv.stage !== 'done'), unit1969);
   $('#orb').hidden = !partner(craft) || (red && !mapOn) || craft.dark && !craft.guid || !!view.drive || !!view.eva; if (mapOn && $('#orb').hidden) app.orbit(false); $('#cam').hidden = mapOn || red || !!craft.bench || app.id === 'csm' || !!acts.a; $('.crewrow').hidden = !app.crew || !!view.drive || !!acts.a; if (acts.a) for (const h of ['#hand', '#hand2', '#hand4', '#hand5']) $(h).hidden = true; document.documentElement.classList.toggle('lesson', !!goals.text());
   $('.viewbox').classList.toggle('rayo', acts.name === 'm6');
   $('#hand7').hidden = !view.drive || !!view.drive.foot; $('#go').hidden = !(view.eva && !view.drive && !acts.a && craft.flight >= 15); $('#foot').hidden = !(view.eva && !view.drive && !acts.a && craft.stage && craft.landed);

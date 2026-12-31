@@ -21,6 +21,7 @@ for (const [id, how, at] of CASES) {
   const R = w.enc.range(), name = `${id}${how ? ', aborto ' + (how === 'stage' ? 'P71' : 'P70') + ' a los ' + at + ' s' : ''}`;
   ok(`${name}: el ordenador sabe dónde está el módulo de mando`, start < 50, start.toFixed(0) + ' m'); ok(`${name}: el radar corrige la posición`, best !== null && best < Math.max(1500, first), `${first?.toFixed(0)} a ${best?.toFixed(0)} m`);
   ok(`${name}: juntos y quietos`, c.rdv?.stage === 'done' && R.d < 60 && Math.abs(R.v) < 0.5, `${R.d.toFixed(0)} m, ${((c.t - t0) / 3600).toFixed(1)} h, ${(c.rdv?.used || 0).toFixed(0)} m/s`);
+  ok(`${name}: el radar mide hasta el final`, c.rr.good && Math.abs(c.rr.range - R.d) < 3 && c.rr.signal(c) > 0.6, c.rr.signal(c).toFixed(2));
   ok(`${name}: quedan propulsores`, c.mass.rcs > 40, c.mass.rcs.toFixed(0) + ' kg');
 }
 if (bad) process.exit(1);

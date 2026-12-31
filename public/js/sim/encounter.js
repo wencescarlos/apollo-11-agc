@@ -76,7 +76,7 @@ export class Encounter {
     // Giros que pide el ordenador, y pantallas de P20
     if (f && vn === '5018' && d.prog === '41' && (s.stage === 'mc1' || s.stage === 'mc2') && len(s.dv || [9]) < 1.5) return go('noturn', 'V50 N18: la corrección es tan pequeña que no compensa girar. ENTR, y se da eje por eje.', 'E');
     if (f && vn === '5018') return q.turn && lm.t > q.turn + 8 && len(lm.w) < 0.003 && lm.t > q.settle ? go('ent' + q.turn, d.prog === '41' ? 'La nave ya apunta. ENTR.' : 'El Eagle ya apunta al Columbia. ENTR y el radar lo busca.', 'E', { do: 'turned', fast: true }) : q.turn ? null : go('turn', d.prog === '41' ? 'V50 N18: PRO y el ordenador apunta los propulsores.' : 'V50 N18: el ordenador ha calculado dónde está el Columbia. PRO y gira la nave hacia él.', 'P', { do: 'turning' });
-    if (f && vn === '5072') return go('lobe', 'V50 N72: ¿seguro que es el haz principal? El radar da señal a tope: PRO.', 'P', { slow: true });
+    if (f && vn === '5072') return go('lobe', 'V50 N72: ¿es el haz principal? La luz NO TRACK se ha apagado y la aguja de señal está arriba: PRO.', 'P', { slow: true });
     if (f && vn === '0649') return go('n49' + this.marks(), `V06 N49: el radar no coincide con lo que creía el ordenador: ${(abs(+d.r1.replace(/\D/g, '')) * 0.1852).toFixed(1).replace('.', ',')} km de diferencia. Es normal tras un ascenso: PRO, que se corrija.`, 'P', { slow: true });
     if (f && vn === '0605') return go('n05', 'V06 N05: diferencia entre el radar y el cálculo. PRO.', 'P');
     if (d.prog === '41') return this.burn(d, vn, f, go, now);
@@ -96,14 +96,14 @@ export class Encounter {
         if (!q.dap) return go('v48', 'V48 ENTR: el autopiloto aún cree que lleváis la etapa de descenso.', 'V48E', { do: 'v48' }); if (f) return go('n48', 'PRO.', 'P'); if (lm.t < q.dapT + 40) return null; q.dap = 0;
       }
       if (away) return go('far', 'La Luna tapa al Columbia, o está a más de 740 km: el radar no llega. Hay que esperar.', null, { do: 'leap', T: Math.max(60, this.until()) });
-      if (lm.rr.on && lm.t < (s.rrT || 0) + 14) return go('zero', 'El ordenador pone a cero los ángulos de la antena. Diez segundos.', null);
-      if (!lm.rr.on) return go('rr', 'Radar de encuentro encendido y en LGC: el ordenador moverá la antena.', null, { do: 'rr' });
+      if (lm.rr.on && !lm.rr.auto && lm.t < (s.rrT || 0) + 14) return go('zero', 'El ordenador pone a cero los ángulos de la antena. Diez segundos.', null);
+      if (!lm.rr.on || lm.rr.auto) return go('rr', 'Radar de encuentro encendido y en LGC: el ordenador moverá la antena.', null, { do: 'rr' });
       if (!s.v80) return go('v80', 'V80 ENTR: autoriza a corregir la posición del Eagle con lo que mida el radar.', 'V80E', { do: 'v80' });
       return go('p20' + q.idle, 'V37 E 20 E: P20, buscar al Columbia.', 'V37E20E', { do: 'p20' });
     }
     if (d.prog === '20') {
-      if (!lm.rr.good) return go('seek', lm.rr.lock ? 'El radar ha oído al transpondedor del Columbia. Tarda doce segundos en medir la distancia.' : 'P20 lleva la antena hacia donde debería estar el Columbia.', null);
-      if ((this.marks() < (s.stage === 'search' ? 8 : 4) || lm.t < (q.p20 || 0) + 100) && lm.t < (q.p20 || 0) + (s.stage === 'search' ? 900 : 480) && (!s.tig || s.tig - now > 540)) return go('marks', `Radar enganchado, ${this.marks()} medidas dentro. Con cada una, el ordenador corrige dónde cree que está el Eagle.`, null);
+      if (!lm.rr.good) return go('seek', lm.rr.lock ? 'La aguja sube: el Columbia contesta. El radar tarda doce segundos en medir la distancia, y entonces se apaga NO TRACK.' : 'P20 lleva la antena hacia donde debería estar el Columbia.', null);
+      if ((this.marks() < (s.stage === 'search' ? 8 : 4) || lm.t < (q.p20 || 0) + 100) && lm.t < (q.p20 || 0) + (s.stage === 'search' ? 900 : 480) && (!s.tig || s.tig - now > 540)) return go('marks', `Radar enganchado, ${this.marks() === 1 ? '1 medida' : this.marks() + ' medidas'} dentro. Con cada una, el ordenador corrige dónde cree que está el Eagle.`, null);
       if (s.stage === 'search') return go('ask', 'Houston, con el rastreo desde la Tierra, dicta las horas de los encendidos.', null, { do: 'plan' });
       return go('prog' + q.idle, { phase: 'V37 E 30 E: P30 recibe por teclado el encendido de fase que ha dictado Houston.', csi: 'V37 E 32 E: P32 calcula el encendido que redondea la órbita.', cdh: 'V37 E 33 E: P33 calcula cómo volar a altura constante bajo el Columbia.', tpi: 'V37 E 34 E: P34 calcula la subida al encuentro.', mc1: 'V37 E 35 E: P35 corrige el rumbo con lo que ha medido el radar.', mc2: 'V37 E 35 E: P35, segunda corrección.' }[s.stage], 'V37E' + st + 'E');
     }
@@ -134,13 +134,13 @@ export class Encounter {
     if (!q.eta) { let a = { r: lm.r, v: lm.v }, b = { r: lm.csm.r, v: lm.csm.v }, t = 0, D = R.d; for (; t < 3000; t += 5) { a = coast(a, 5); b = coast(b, 5); const e = len(sub(a.r, b.r)); if (e < 4500 || e > D) break; D = e; } q.eta = lm.t + t; }
     if (lm.t < q.eta - 60 && !s.fly) return d.prog !== '00' ? f && d.verbRaw === '37' ? go('00', '00 ENTR.', '00E') : go('p00', 'V37 E 00 E: a esperar la fase final.', 'V37E00E', { do: 'p00' }) : go('coast', 'Rumbo de encuentro. Falta el frenado.', null, { do: 'leap', T: q.eta - lm.t - 20 });
     if (d.prog !== '47' && !s.fly) return f && d.verbRaw === '37' ? go('47b', '47 ENTR.', '47E') : go('p47', 'V37 E 47 E: P47 cuenta los impulsos que se dan a mano.', 'V37E47E');
-    if (!s.fly) return go('fly', 'Frenado a mano: 9 metros por segundo a los 900 metros, 6 a los 450, 3 a los 180.', null, { do: 'brake' });
+    if (!s.fly) return go('fly', 'Radar en AUTO TRACK y frenado a mano: 9 metros por segundo a los 900 metros, 6 a los 450, 3 a los 180.', null, { do: 'brake' });
     return go('braking', `Columbia a ${R.d > 1500 ? (R.d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(R.d) + ' metros'}, acercándose a ${Math.max(0, -R.v).toFixed(1).replace('.', ',')} m/s.`, null);
   }
 
   perform(a) {
     const { lm } = this, s = this.s, q = s.step;
-    const D = { rr: () => { lm.rr.on = true; s.rrT = lm.t; }, p00: () => { q.p00 = lm.t; }, v80: () => { s.v80 = 1; }, p20: () => { q.p20 = lm.t; q.turn = 0; }, turning: () => { q.turn = lm.t; q.settle = lm.t + 10; }, turned: () => { q.turn = 0; q.turned = lm.t; }, leap: () => { lm.leap = a.T; lm.leap0 = a.T; q.idle = 0; q.turn = 0; },
+    const D = { rr: () => { lm.rr.on = true; lm.rr.auto = false; s.rrT = lm.t; }, p00: () => { q.p00 = lm.t; }, v80: () => { s.v80 = 1; }, p20: () => { q.p20 = lm.t; q.turn = 0; }, turning: () => { q.turn = lm.t; q.settle = lm.t + 10; }, turned: () => { q.turn = 0; q.turned = lm.t; }, leap: () => { lm.leap = a.T; lm.leap0 = a.T; q.idle = 0; q.turn = 0; },
       v48: () => { q.dap = 1; q.dapT = lm.t; }, n46: () => { q.dap = 2; }, n47: () => { q.dap = 3; }, dapok: () => { q.dap = 0; },
       n33: () => { q.n33 = 1; }, n81l: () => { q.n81 = 1; },
       plan: () => { const p = plan({ r: lm.r, v: lm.v }, { r: lm.csm.r, v: lm.csm.v }, this.now); if (p) { Object.assign(s, p); this.stage('csi', p.csi); return; } const h = phasing({ r: lm.r, v: lm.v }, { r: lm.csm.r, v: lm.csm.v }, this.now); if (h) { s.pdv = h.dv; s.csi = h.csi; this.stage('phase', h.t); } else { lm.leap = lm.leap0 = 1800; q.idle = 0; } },
@@ -148,7 +148,7 @@ export class Encounter {
       n11: () => { q.n11 = 1; }, n37: () => { q.n37 = 1; }, n55: () => { q.n55 = 1; }, final: () => { q.final = 1; }, n81: () => { s.dv = this.dsky81(); },
       bad: () => { q.bad = (q.bad || 0) + 1; }, again: () => { q.bad = 0; q.p00 = lm.t; q.idle = q.final = q.n11 = q.n37 = q.n55 = q.n33 = q.n81 = 0; q.f = lm.t; }, p41: () => { q.tig0 = this.tig(); q.turn = 0; }, burn: () => { q.fire = lm.t; lm.gain = [0, 0, 0]; s.null = { t: lm.t, v: len(this.vg()), goal: this.vg(), quiet: lm.t, pass: 0 }; }, after: () => { s.burns.push({ stage: s.stage, t: this.now, dv: s.last }); const n = AFTER[s.stage], y = this.crew.sym, e = lm.agc.erasable, T = (k) => dp(e, y[k]) * 2 ** 28 / 100;
         if (s.stage === 'phase') { const p = plan({ r: lm.r, v: lm.v }, { r: lm.csm.r, v: lm.csm.v }, this.now, Math.max(700, s.csi - this.now)); if (p) { Object.assign(s, p); this.stage('csi', p.csi); } else this.stage('search', 0); } else if (n === 'cdh') this.stage(n, s.cdh = T('TCDH')); else if (n === 'tpi') this.stage(n, s.tpi = T('TTPI') || s.tpi); else if (n === 'mc1') { s.meet = this.now + 2600; this.stage(n, this.now + 900); } else if (n === 'mc2') this.stage(n, this.now + 900); else this.stage(n, 0); },
-      brake: () => { s.fly = 1; lm.setMode('hold'); } }[a.do]; if (D) D();
+      brake: () => { s.fly = 1; lm.rr.on = lm.rr.auto = true; lm.setMode('hold'); } }[a.do]; if (D) D();
   }
   dsky81() { const d = this.crew.dsky.read(), n = (x) => +x.replace(/ /g, '') / 10 * FT; return [n(d.r1), n(d.r2), n(d.r3)]; }
   tig() { return dp(this.lm.agc.erasable, this.crew.sym.TIG) * 2 ** 28 / 100; }
@@ -157,6 +157,7 @@ export class Encounter {
   /** Las manos del comandante en la palanca de traslación y, al final, también en la de giro. */
   fly(dt) {
     const { lm } = this, s = lm.rdv; if (!s || lm.leap) return; this.k = (this.k || 0) + dt; if (this.k < 0.1) return; this.k = 0;
+    if (lm.t < (lm.hand || 0) && s.stage !== 'brake') return;
     if (s.null) {
       // El DSKY renueva N85 cada dos segundos: entre lectura y lectura, el comandante cuenta los segundos de empuje
       const N = s.null, left = sub(N.goal, lm.gain), o = left.map((x, i) => (abs(x) > (lm.thc[i] ? 0.04 : 0.1) && (!lm.thc[i] || Math.sign(x) === lm.thc[i]) ? Math.sign(x) : 0));
@@ -164,11 +165,12 @@ export class Encounter {
       return;
     }
     if (!s.fly || s.stage !== 'brake') return; const R = this.range(), l = R.los, rel = mv(lm.body, sub(lm.csm.v, lm.v)), lim = (x, m) => Math.max(-m, Math.min(m, x));
+    if (R.d < 50 && abs(R.v) < 0.25) { lm.push(0, 0, 0); lm.setRHC(0, 0, 0); s.fly = 0; s.end = this.now; s.stage = 'done'; return; }
+    if (lm.t < (lm.hand || 0)) { s.used += (abs(lm.thc[0]) + abs(lm.thc[1]) + abs(lm.thc[2])) * 0.33 * 0.2; return; }
     const n = Math.hypot(l[0], l[1]) || 1, ang = Math.acos(Math.max(-1, Math.min(1, l[2]))) * 1.6, a0 = -l[1] / n * ang, a1 = l[0] / n * ang; lm.setRHC(lim(a1 - lm.w[1] * 4, 0.6), lim(a0 - lm.w[0] * 4, 0.6), lim(-lm.w[2] * 4, 0.6));
     if (l[2] < 0.94) { lm.push(0, 0, 0); return; }
     // De lado: anular la deriva de la línea de visión. De frente: la velocidad de la cartilla
     const want = R.d < 45 ? 0 : gate(R.d), side = (i) => { const drift = rel[i] - l[i] * R.v, off = lm.thc[i]; return abs(drift) > (off ? 0.06 : 0.25 + R.d / 9000) ? Math.sign(drift) : 0; }, over = -R.v - want, z = over > (lm.thc[2] < 0 ? 0.03 : 0.25) ? -1 : over < (lm.thc[2] > 0 ? -0.03 : R.d < 45 ? -0.15 : -want * 0.35) ? 1 : 0, o = [side(0), side(1), z];
     if (o.some((x, i) => x !== lm.thc[i])) lm.push(...o); s.used += (abs(o[0]) + abs(o[1]) + abs(o[2])) * 0.33 * 0.2;
-    if (R.d < 50 && abs(R.v) < 0.25) { lm.push(0, 0, 0); lm.setRHC(0, 0, 0); s.fly = 0; s.end = this.now; s.stage = 'done'; }
   }
 }
