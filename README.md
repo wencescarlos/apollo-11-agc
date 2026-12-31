@@ -65,6 +65,10 @@ Cada cifra suena cuando la nave pasa por ella: `voices-num.js` guarda en qué se
 
 El descenso simulado va casi a la par del real: cruza 33.500 pies a los 325 s del encendido (330 en 1969) y 16.300 a los 447 s (450).
 
+### Voces ficticias
+
+En las misiones inventadas, con el programa modificado o cuando el vuelo se aparta de lo que ocurrió, las grabaciones originales callan y hablan voces sintéticas en castellano de España, con medidas en metros. `ui/drama.js` elige la frase mirando el estado de la nave, y `test/drama.js` vuela esas misiones para comprobar que dicen lo que pasa. No imitan a ninguna persona real y el rótulo siempre dice «voz ficticia». Las genera `tools/make-fiction-voices.py` con los modelos davefx (CC0), sharvard (CC BY 3.0, Aubanel, García Lecumberri y Cooke) y Kokoro (Apache 2.0).
+
 ## Los demás Apolos
 
 `public/js/sim/flights.js` reúne los vuelos tripulados del Saturn V, del 8 al 17. Cada uno lleva su cohete (masas y datos del LVDC), su tripulación y su software, ensamblado con yaYUL y sin una palabra distinta de las versiones de referencia:

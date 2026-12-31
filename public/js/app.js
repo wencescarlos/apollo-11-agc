@@ -40,8 +40,8 @@ const sound = new Sound();
 // En frases cortas, si la traducción tiene las mismas: así el rótulo no tapa la nave
 const short = ([a, b]) => { const cut = (s) => s.split(/(?<=[.?!…]) +/), A = cut(a), B = cut(b); if (A.length !== B.length) return [[a, b]]; const out = []; A.forEach((x, i) => { const l = out.at(-1); if (l && l[0].length + x.length < 58 && l[1].length + B[i].length < 64) { l[0] += ' ' + x; l[1] += ' ' + B[i]; } else out.push([x, B[i]]); }); return out; };
 let capT = []; const caption = (v, said) => {
-  capT.forEach(clearTimeout); capT = []; app.saying = v && said && app.craft?.stage ? { what: said[1], till: performance.now() + said[0] * 1000, e: el('em') } : null; compare(); const b = $('#vox'); if (!v) { b.hidden = true; return; } const en = v[4].split(' — '), es = v[5].split(' — '), pair = en.length === es.length, parts = (pair ? en.map((x, i) => [x, es[i]]) : [[v[4], v[5]]]).flatMap(short), tot = parts.reduce((n, x) => n + x[0].length + 8, 0); let at = 0;
-  parts.forEach((x, i) => { const show = () => { b.replaceChildren(el('small', {}, v[3]), el('strong', { lang: 'en' }, x[0]), el('span', {}, x[1]), ...(app.saying ? [app.saying.e] : [])); b.hidden = false; }; if (i) capT.push(setTimeout(show, at)); else show(); at += (x[0].length + 8) / tot * v[1] * 1000; });
+  capT.forEach(clearTimeout); capT = []; app.saying = v && said && app.craft?.stage ? { what: said[1], till: performance.now() + said[0] * 1000, e: el('em') } : null; compare(); const b = $('#vox'); if (!v) { b.hidden = true; return; } const en = v[4].split(' — '), es = v[5] ? v[5].split(' — ') : en.map(() => ''), pair = en.length === es.length, parts = (pair ? en.map((x, i) => [x, es[i]]) : [[v[4], v[5]]]).flatMap(short), tot = parts.reduce((n, x) => n + x[0].length + 8, 0); let at = 0;
+  parts.forEach((x, i) => { const show = () => { b.replaceChildren(el('small', {}, v[3]), el('strong', { lang: x[1] ? 'en' : 'es' }, x[0]), x[1] ? el('span', {}, x[1]) : '', ...(app.saying ? [app.saying.e] : [])); b.hidden = false; }; if (i) capT.push(setTimeout(show, at)); else show(); at += (x[0].length + 8) / tot * v[1] * 1000; });
 };
 /** Debajo del rótulo, lo mismo en tu nave: se mueve hasta que dicen la cifra, y ahí se queda. */
 const big = (v, d = 0) => (Math.abs(v) < 0.5 / 10 ** d ? 0 : v).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' });
@@ -212,7 +212,7 @@ function attach(craft) {
   };
   craft.agc.onRestart = (why) => { if (why === 'standby') app.rst = craft.agc.restarts; if (why !== 'standby' && !craft.news?.length) banner('El ordenador se ha rearrancado solo y continúa.'); };
   app.fail = craft.agc.erasable[sym.FAILREG];
-  app.rst = craft.agc.restarts; voices.reg = sym.FAILREG; voices.reset(craft, app.id); master(false); queue.length = 0; view.reset?.(); suggested = null; stepText = null; $('#result').hidden = true;
+  app.rst = craft.agc.restarts; voices.reg = sym.FAILREG; voices.reset(craft, app.id, app.altered); master(false); queue.length = 0; view.reset?.(); suggested = null; stepText = null; $('#result').hidden = true;
 }
 // Puntos de retorno: uno cada 10 segundos de vuelo
 const points = [];
@@ -442,7 +442,7 @@ function lessonCard(c) {
 /** Los primeros pasos, con la voz de aquel día si la hay. */
 function goOut(c, quiet) {
   c.stopped = true; c.arm(false); $('#result').hidden = true; clearTimeout(app.nextT); view.eva = true; view.mode = 'auto'; $('#cam').textContent = 'Vista: automática'; view.touched = true; view.zoom = 1.05; const f = c.body[2], up = unit(c.r), n = unit([-(up[1] * up[0]), 1 - up[1] * up[1], -(up[1] * up[2])]), a = [n[1] * up[2] - n[2] * up[1], n[2] * up[0] - n[0] * up[2], n[0] * up[1] - n[1] * up[0]].map((x) => -x);
-  view.az = Math.atan2(dot(f, n), dot(f, a)) + 2.25; view.el = 0.13; if (!app.speed) setSpeed(1); wake(); const F = c.flight || 11, id = { 11: 'paso', 14: 'a14paso', 15: 'a15paso' }[F]; if (id && sound.on && !quiet) setTimeout(() => voices.solo(id), 900);
+  view.az = Math.atan2(dot(f, n), dot(f, a)) + 2.25; view.el = 0.13; if (!app.speed) setSpeed(1); wake(); const F = c.flight || 11, id = { 11: 'paso', 14: 'a14paso', 15: 'a15paso' }[F]; if (id && sound.on && !quiet && !voices.fic) setTimeout(() => voices.solo(id), 900);
   if (!quiet) banner(`${F === 13 ? 'Lovell y Haise' : F === 11 ? 'Armstrong y Aldrin' : FLIGHTS[F].crew[0] + ' y ' + FLIGHTS[F].crew[2]} en la superficie`);
 }
 function result(c) {

@@ -1,24 +1,28 @@
 import { VOICES } from './voices-data.js';
 import { SAID } from './voices-num.js';
+import { FICTION } from './voices-fic-data.js';
+import { Drama, invented } from './drama.js';
 import { BANG } from '../sim/apollo.js';
 /*
- * Las voces originales de cada vuelo, en el momento equivalente del vuelo simulado. Solo suenan si lo que dicen está pasando:
+ * Las voces de cada vuelo. Las originales suenan en el momento equivalente del vuelo simulado. Solo suenan si lo que dicen está pasando:
  * las alarmas, cuando el ordenador las da; los avisos de combustible, cuando de verdad queda ese combustible.
+ * En las misiones inventadas, con el programa modificado o cuando el vuelo se aparta de lo que ocurrió, callan y entran las voces ficticias (drama.js).
  */
 const PLAN = VOICES.map((v) => { const w = v[2], k = w[0]; return { id: v[0], len: v[1], kind: k, at: k === 'e' ? w.slice(2) : +w.slice(1), flight: v[6] || 11, v, o: SAID[v[0]]?.[0] || 0 }; }), FT = 3.28084;
+for (const v of FICTION) PLAN.push({ id: v[0], len: v[1], kind: 'f', at: '', flight: 0, v, o: 0 });
 export class Voices {
   constructor(sound, caption) { Object.assign(this, { sound, caption, on: true, cache: {}, queue: [], said: new Set(), playing: null }); try { this.on = localStorage.getItem('voces') !== 'no'; } catch { /* sin almacenamiento */ } }
   toggle() { this.on = !this.on; try { localStorage.setItem('voces', this.on ? 'si' : 'no'); } catch { /* */ } if (!this.on) this.stop(); }
   /** Empieza otra misión, o se retrocede: lo ya pasado no se repite. */
-  reset(craft, id) { this.stop(); this.said = new Set(); this.id = id; this.fresh = true; this.n1202 = 0; this.tig = null; this.peak = 0; this.wait = 0; this.fail = craft?.agc.erasable[this.reg]; this.lit = 0; }
+  reset(craft, id, altered) { this.stop(); this.fic = !!altered || invented(id); this.drama = new Drama(craft); this.wreck = false; this.said = new Set(); this.id = id; this.fresh = true; this.n1202 = 0; this.tig = null; this.peak = 0; this.wait = 0; this.fail = craft?.agc.erasable[this.reg]; this.lit = 0; }
   stop() { this.queue = []; clearTimeout(this.timer); try { this.playing?.src?.stop(); } catch { /* ya parado */ } this.playing = null; this.caption(null); }
   async load(id) { return (this.cache[id] ??= fetch(`audio/${id}.mp3`).then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => this.sound.ctx.decodeAudioData(b, ok, no))).catch((e) => { delete this.cache[id]; throw e; })); }
   /** Altura y velocidad que tendrá la nave cuando se pronuncie la cifra, «o» segundos después de empezar la grabación. */
   ahead(p) { const m = this.m; return !m ? NaN : p.kind === 'h' ? m.h + m.vd * p.o : m.v + m.a * p.o; }
   /** Pone una grabación en la cola. Las cifras que llegan tarde se callan. */
-  say(id, keep) { const p = PLAN.find((x) => x.id === id); if (!p || this.said.has(id)) return; this.said.add(id); this.queue.push({ p, t: performance.now(), keep }); this.next(); }
+  say(id, keep) { const p = PLAN.find((x) => x.id === id); if (!p || this.said.has(id)) return; this.said.add(id); this.queue.push({ p, t: performance.now(), keep, long: p.kind === 'f' }); this.next(); }
   next() {
-    if (this.playing || !this.on || !this.sound.ready) return; let q; do q = this.queue.shift(); while (q && !q.keep && (performance.now() - q.t > 5000 || this.off(q.p))); if (!q) return;
+    if (this.playing || !this.on || !this.sound.ready) return; let q; do q = this.queue.shift(); while (q && (q.keep ? q.long && performance.now() - q.t > 14000 : performance.now() - q.t > (q.long ? 2500 : 5000) || this.off(q.p))); if (!q) return;
     const me = (this.playing = { id: q.p.id }); this.load(q.p.id).then((buf) => { if (this.playing !== me) return; me.src = this.sound.voice(buf); this.caption(q.p.v, q.solo ? null : SAID[q.p.id]); this.timer = setTimeout(() => { this.playing = null; this.caption(null); this.next(); }, buf.duration * 1000 + 350); }).catch(() => { if (this.playing === me) this.playing = null; });
   }
   /** Si la cifra ya no coincidiría con la nave, mejor callar. */
@@ -27,11 +31,20 @@ export class Voices {
   solo(id) { this.stop(); this.said.delete(id); this.sound.unlock(); this.say(id, true); const q = this.queue.at(-1); if (q) q.solo = true; }
   /** Llamar unas diez veces por segundo. */
   update(c, d, speed) {
-    const F = c.flight || 11;
+    const F = c.flight || 11; if (!this.fic && this.strays(c, d)) { this.fic = true; this.queue = []; if (this.playing) this.stop(); }
+    if (c.destroyed && this.fic && !this.wreck) { this.wreck = true; this.queue = []; if (this.playing) this.stop(); }
+    this.drama?.step(c, d, this.reg, (id, urgent) => { if (!this.fic || this.fresh || speed !== 1) return; if (urgent) this.queue = this.queue.filter((q) => q.keep); this.say('f_' + id, urgent); });
+    if (this.fic) { this.fresh = speed !== 1; if (speed > 1 && this.playing) this.stop(); this.next(); return; }
     if (speed !== 1 || c.destroyed) { if (this.playing && (speed > 1 || c.destroyed)) this.stop(); this.fresh = true; if (speed !== 1) return; }
     if (c.destroyed) return; const say = (id, keep) => { if (!this.fresh) this.say(id, keep); else this.said.add(id); };
     const upto = (kind, x, down) => { for (const p of PLAN) if (p.flight === F && p.kind === kind && !this.said.has(p.id) && (down ? this.ahead(p) <= p.at : x >= p.at)) { const late = down ? p.at - x > 90 + p.at * 0.02 : x - p.at > 4; if (this.fresh || late) this.said.add(p.id); else this.say(p.id); } };
     if (F !== 11) this.others(c, F, say, upto); else if (c.stage && c.scenario !== 'ascent') this.eagle(c, d, say, upto); else if (c.apollo && !c.stage) this.columbia(c, say, upto); this.fresh = false; this.next();
+  }
+  /** El vuelo ya no es el que fue: avería, aborto o golpe. */
+  strays(c, d) {
+    if (c.tank || c.scenario === 'ascent') return false; const f = c.fail || {};
+    if (c.stage) return !!(c.abort || c.staged || f.agc || f.engine || f.power < 1 || f.leak || f.jet >= 0 || f.radar || f.gravity !== 1 || c.noV57 || c.destroyed || c.agc.restarts > (this.drama?.rst ?? 0) || (c.touchdown && !c.touchdown.ok));
+    return !!(c.out > (c.flight === 13 ? 1 : 0) /* el Apolo 13 perdió uno de verdad */ || c.abortT != null || c.lv?.lvfail || c.lv?.cmcGuid || c.held || c.dead || f.sps || f.roll || f.chute || f.chutes || f.agc);
   }
   /** Los demás vuelos: menos grabaciones, con las mismas reglas. */
   others(c, F, say, upto) {
