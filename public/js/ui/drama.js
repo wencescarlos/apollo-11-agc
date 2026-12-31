@@ -5,7 +5,7 @@ import { MU_MOON } from '../sim/lm.js';
  */
 const ALT = [12000, 9000, 6000, 3000, 1500, 1000, 700, 500, 300, 200, 150, 100, 75, 50, 30, 20, 10, 5];
 /** Misiones que nunca ocurrieron así. */
-export const invented = (id) => /^x/.test(id || '') || ['c3', 'm1', 'm8', 'm9', 'a13pdi', 'a13final', 'rte', 'rteentry', 'a15deorbit', 'c7', 'c8', 'c9', 'c10', 'c11'].includes(id);
+export const invented = (id) => /^x/.test(id || '') || ['c3', 'm1', 'm8', 'm9', 'a13pdi', 'a13final', 'rte', 'rteentry', 'a15deorbit', 'c7', 'c8', 'c9', 'c10', 'c11', 't11'].includes(id);
 /** Altura más baja y más alta de la órbita, en km. */
 export function orbit(c) { const mu = c.earth ? 3.986004418e14 : MU_MOON * (c.stage && c.fail?.gravity || 1), R = c.earth ? 6373338 : c.moonRadius, r = len(c.r), v = len(c.v), a = 1 / (2 / r - v * v / mu), h = len(cross(c.r, c.v)), e = Math.sqrt(Math.max(0, 1 - h * h / mu / a)); return [(a * (1 - e) - R) / 1000, a > 0 ? (a * (1 + e) - R) / 1000 : Infinity]; }
 /** Cuántas variantes hay de cada frase. */

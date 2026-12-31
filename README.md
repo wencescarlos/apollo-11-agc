@@ -267,6 +267,10 @@ Con el ordenador muerto y SC CONT en SCS, un piloto automático que solo mira el
 
 Los paseos montan los instrumentos que llevó cada vuelo (`SITES`, en `acts.js`). Las formas y las distancias están simplificadas.
 
+## Lecciones
+
+Trece (`t1` a `t13`), definidas en `ui/goals.js` como una lista de pasos con su comprobación. `tools/make-lessons.mjs` crea los puntos de partida de la 8 y la 11, y `test/lessons.js` juega de la 7 a la 13 tecleando lo que pide cada paso.
+
 ## Desafíos con programas de emergencia
 
 `sim/crisis.js` lleva cuatro historias inventadas (`c8` a `c11`) sobre tres programas de memoria borrable reales: EMP 108 y 103A en Luminary 210 (R-567, sección 7) y EMP 523 en Artemis 72 (R-577, sección 7). Los listados están en `sim/emp.js`, los mandos en `ui/crisis.js` y los puntos de partida los crea `tools/make-crisis.mjs`. `test/crisis.js` los juega enteros, también cuando salen mal.

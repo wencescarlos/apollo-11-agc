@@ -85,12 +85,19 @@ export const SCENARIOS = {
   xgravity: { rom: 'luminary099', file: 'p64', craft: 'Eagle', fail: { gravity: 1.05 }, title: 'Una Luna más pesada', when: 'Solo un 5 % más de gravedad',
     text: 'El programa lleva la gravedad lunar escrita dentro y no sabe adaptarse. ¿Puedes salvarla tú?' },
   // Entrenamiento
-  t1: { rom: 'luminary099', file: 'benchlm', craft: 'Banco LM', lesson: true, title: '1. Hablar con el ordenador', when: 'Dos minutos, en el banco', text: 'Verbos, nombres y programas. Lo justo para entender el DSKY.' },
+  t1: { rom: 'luminary099', file: 'benchlm', craft: 'Banco LM', lesson: true, part: 'Para empezar', title: '1. Hablar con el ordenador', when: 'Dos minutos, en el banco', text: 'Verbos, nombres y programas. Lo justo para entender el DSKY.' },
   t2: { rom: 'luminary099', file: 'final', craft: 'Eagle', lesson: true, manual: true, title: '2. Frenar la deriva', when: 'A 145 m de altura', text: 'Usar la palanca para dejar la nave quieta sobre el suelo.' },
   t3: { rom: 'luminary099', file: 'final', craft: 'Eagle', lesson: true, manual: true, title: '3. Posarse', when: 'A 145 m de altura', text: 'Los números que hay que mirar y cuándo tocar «Frenar».' },
   t4: { rom: 'luminary099', file: 'p64', craft: 'Eagle', lesson: true, title: '4. Elegir dónde aterrizar', when: 'A 2.300 m, con el ordenador al mando', text: 'Mover el punto de aterrizaje con toques, como hacían los comandantes.' },
   t5: { ...C, file: 'redock', lesson: true, manual: true, approach: true, title: '5. Acoplarse', when: 'A 45 m del Eagle', text: 'Avanzar despacio, centrar la cruz y cerrar los pestillos.' },
   t6: { rom: 'luminary210', file: 'tecla', craft: 'Falcon', flight: 15, lesson: true, title: '6. La tecla rota', when: 'En órbita, con el DSKY averiado', text: 'ENTR deja de funcionar. Houston manda por radio un programa de verdad que convierte otro interruptor en esa tecla.' },
+  t7: { rom: 'luminary099', file: 'final', craft: 'Eagle', lesson: true, part: 'En la Luna', manual: true, pits: [[-1019, -716, 78, 0.95]], title: '7. Esquivar un cráter', when: 'A 145 m de altura, y hay uno delante', text: 'Lo que hizo Armstrong: dejar de bajar, pasar de largo y posarse donde el suelo es llano.' },
+  t8: { rom: 'luminary099', file: 'radar', craft: 'Eagle', lesson: true, manual: true, title: '8. El radar y la alarma 1202', when: 'A 8.500 m, frenando', text: 'Aceptar los datos del radar, provocar la alarma más famosa de la historia y saber qué hacer con ella.' },
+  t9: { rom: 'luminary099', file: 'p64', craft: 'Eagle', lesson: true, manual: true, what: { below: 1500, fail: { engine: true }, news: 'El motor de descenso se ha parado' }, title: '9. Abortar a tiempo', when: 'A 2.300 m, con el motor a punto de fallar', text: 'Tienes unos segundos. Qué botón es, qué hace el ordenador después y por qué no hay que tocar nada más.' },
+  t10: { rom: 'luminary099', file: 'early', craft: 'Eagle', lesson: true, manual: true, title: '10. El sistema de reserva', when: 'En órbita, con calma', text: 'El AGS es otro ordenador con otro teclado. Leer sus datos, darle el mando y recuperarlo.' },
+  t11: { rom: 'luminary210', file: 'cruz', craft: 'Falcon', flight: 15, lesson: true, crisis: true, manual: true, title: '11. Seguir la cruz', when: 'Apolo 15, frenando a 10 km de altura', text: 'Llevar la nave a mano adonde pide el ordenador, con toques cortos. Te servirá para «Alunizar a ciegas».' },
+  t12: { ...C, file: 'csm', lesson: true, part: 'En la nave de mando', manual: true, title: '12. Programar un encendido', when: 'Columbia, en órbita lunar', text: 'Copiar una maniobra dictada por Houston: la hora, el impulso y qué órbita quedará. Es el programa P30.' },
+  t13: { ...C, file: 'stars', lesson: true, manual: true, run: '52', title: '13. Alinear con las estrellas', when: 'De vuelta a casa, a tres horas de la Tierra', text: 'Dos estrellas en el sextante bastan para corregir la plataforma. Aquí las centras tú.' },
   // Desafíos con nota
   c1: { rom: 'luminary099', file: 'final', craft: 'Eagle', dare: true, manual: true, prop: 400, title: 'Con lo justo', when: 'A 145 m, con 400 kg de combustible', text: 'Hay para un minuto y medio. Pósate con el máximo posible en los depósitos.' },
   c2: { rom: 'luminary099', file: 'final', craft: 'Eagle', dare: true, manual: true, title: 'En el círculo', when: 'Objetivo a 270 m', text: 'Pósate a mano dentro del círculo amarillo. Cuentan los metros y la suavidad.' },
@@ -144,7 +151,7 @@ export function build(id, rope, snap, image) {
     if (s.at) craft.at = s.at.map((x) => x.slice());
     if (s.prop) craft.mass.descProp = s.prop;
     if (s.noV57) craft.noV57 = true;
-    if (s.lesson || s.flat) craft.smooth = true;
+    if ((s.lesson || s.flat) && !s.pits) craft.smooth = true;
     if (s.dare) craft.alone = true;
     if (s.pits) craft.pits = s.pits;
     if (s.crisis) { open(craft, id); if (id === 'c9') poke(agc.erasable, EMP103); }

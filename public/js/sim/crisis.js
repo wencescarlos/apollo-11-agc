@@ -4,13 +4,13 @@ import { keysOf, loaded } from './p99.js';
  * Desafíos con los programas de emergencia del MIT. La historia es inventada; el programa, los octales y el ordenador que los ejecuta son los originales.
  * Todo el estado va en c.crisis, para poder guardarlo y retroceder. Lo que hay que decir o enseñar sale por c.crisis.out.
  */
-export const KIND = { c8: 'angulo', c9: 'ciegas', c10: 'ciegas', c11: 'guardia' };
+export const KIND = { c8: 'angulo', c9: 'ciegas', c10: 'ciegas', c11: 'guardia', t11: 'ciegas' };
 /** Nombre de cada propulsor del módulo de servicio, en el orden de los canales 5 y 6: grupo y número. */
 export const SM_NAMES = ['C3', 'C4', 'A4', 'A3', 'D3', 'D4', 'B4', 'B3', 'B1', 'B2', 'D1', 'D2', 'A1', 'A2', 'C1', 'C2'];
 /** Cuentas por segundo que mete el lector averiado: medio grado por segundo. */
 const RUN = 48, DEG = 180 / Math.PI, turn = (x) => ((x % 360) + 540) % 360 - 180;
 export const cdu = (e, a) => { const v = e[a]; return (v > 16383 ? v - 32768 : v) * 360 / 32768; };
-export function open(c, id) { c.crisis = { id, kind: KIND[id], step: 0, at: c.t, said: {}, out: [] }; if (c.crisis.kind === 'guardia') { const J = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13]; c.crisis.jet = J[Math.floor(Math.random() * J.length)]; } if (id === 'c10') Object.assign(c.crisis, { step: 6, lit: c.t - 400, dead: true }); return c; }
+export function open(c, id) { c.crisis = { id, kind: KIND[id], step: 0, at: c.t, said: {}, out: [] }; if (c.crisis.kind === 'guardia') { const J = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13]; c.crisis.jet = J[Math.floor(Math.random() * J.length)]; } if (id === 'c10' || id === 't11') Object.assign(c.crisis, { step: 6, lit: c.t - 400, dead: true }); return c; }
 /** ¿Corre el programa? El 108 y el 103A se enganchan a la telemetría; el 523 cuenta sus vueltas. */
 export const alive = (c, q = c.crisis) => { const e = c.agc.erasable; return q.kind === 'angulo' ? e[0o335] === 0o661 : q.kind === 'ciegas' ? e[0o335] === 0o250 : !!q.beat && c.t - q.beat < 2.5; };
 /** Cabeceo y alabeo que pide el guiado (nombre 87) y lo que falta para llegar, en grados. La bola de actitud, alimentada por el AGS, sigue siendo buena. */

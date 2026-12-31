@@ -1,6 +1,6 @@
 import { SCENARIOS } from '../sim/scenarios.js';
 import { running } from '../sim/emp.js';
-import { advice, blindNote } from '../sim/crisis.js';
+import { advice, blindNote, needles } from '../sim/crisis.js';
 import { Rover } from '../sim/rover.js';
 /*
  * Entrenamiento, desafíos y paseos en coche. Cada lección es una lista de pasos: qué hacer y cómo saber que está hecho.
@@ -12,6 +12,10 @@ const hold = (s, on, t, T) => { if (!on) { s.since = null; return false; } s.sin
 /** Punto del suelo bajo la nave, en metros desde el lugar previsto: a la derecha del rumbo y hacia delante. */
 export const spot = (c) => { const p = c.place(); return [p[0] - c.land[0], p[1] - c.land[1]]; };
 
+/** El suelo bajo la nave: si sirve para posarse. */
+const under = (c) => { const p = c.place(); return c.ground ? c.ground.site(p[0], p[1], c.heading().yaw) : { ok: true }; };
+/** El DEDA enseña una dirección con su dato completo. */
+const read = (c, a) => { const s = c.ags?.shown; return !!s && s.addr === a && /^\d{5}$/.test(s.data); };
 export const LESSONS = {
   t1: { end: 'Ya sabes hablar con el ordenador: un verbo dice qué hacer y un nombre dice con qué dato.', steps: [
     ['Enciende todas las luces. Pulsa VERB 3 5 y ENTR.', (c, d) => d.verbRaw === '35' || d.verb === '88'],
@@ -45,6 +49,52 @@ export const LESSONS = {
     ['Centra la cruz del blanco con «Mover». «Desvío» debe bajar de 0,5 m.', (c, d, s) => { const p = c.probe(); return c.docked || (p && hold(s, p.off < 0.5, c.t, 1.5)); }],
     ['Sigue así hasta los 5 metros. No pases de 0,4 m/s.', (c) => c.docked || (c.probe()?.d ?? 99) < 5],
     ['Entra despacio, entre 0,1 y 0,4 m/s, con el desvío por debajo de 0,3 m.', (c) => c.docked]] },
+  t7: { land: true, end: 'Eso es lo que hizo Armstrong: dejar de bajar, pasar de largo y elegir él. En «Ajustes» puedes ver o esconder las marcas de suelo llano.', steps: [
+    ['Tienes un cráter delante y el ordenador no lo sabe. Lo primero, dejar de bajar: toca «Frenar» hasta que «Bajada pedida» marque unos −1 m/s.', (c, d, s, app) => (app.asked ?? -9) > -1.2],
+    ['Ahora, pásalo de largo. Mantén la nave casi derecha: así sigues avanzando sin gastar tiempo. Si vas despacio, un toque arriba.', (c) => { const p = spot(c), [y, z, R] = c.pits[0], ok = under(c).ok; return ok && ((p[1] > z && Math.hypot(p[0] - y, p[1] - z) > R + 12) || (flat(c).vh < 1.2 && c.altitude() < 120)); }],
+    ['Ya queda atrás. Frena con la palanca abajo, o con «Quitar deriva», y busca un sitio con la marca verde. Baja de 1,2 m/s.', (c, d, s) => hold(s, flat(c).vh < 1.22 && under(c).ok, c.t, 1.5)],
+    ['El suelo de aquí vale. «Bajar más» hasta −2 m/s, y a 25 metros, −1. Si la marca se pone roja, muévete un poco antes de bajar.', (c) => c.landed]] },
+  t8: { end: 'La 1202 y la 1201 dicen que el ordenador no da abasto: tira lo que no es urgente y sigue volando. Lo que importa es que el guiado no se pare.', steps: [
+    ['Las luces ALT y VEL están apagadas: el radar ya ve el suelo, pero el ordenador no lo usará sin permiso. Dáselo: VERB 5 7 y ENTR.', (c, d, s, app) => !!(c.agc.erasable[app.sym.FLAGWRD0 + 11] & 0o200)],
+    ['Aceptado. Ahora mira cuánto se equivocaba, como hizo Aldrin: VERB 1 6, NOUN 6 8 y ENTR. R3 es la diferencia de altura, en pies.', (c, d, s) => { c.rrSteal = true; return d.nounRaw === '68'; }],
+    ['R3 baja hacia cero: el radar está corrigiendo la altura. Pero el radar de encuentro se ha quedado encendido y roba tiempo al ordenador. Espera…', (c, d) => d.progAlarm],
+    ['¡Luz PROG! Pregunta qué pasa: VERB 0 5, NOUN 0 9 y ENTR.', (c, d) => d.nounRaw === '09' && /120[12]/.test(d.r1)],
+    ['Alarma 1201 o 1202: demasiado trabajo. Mira arriba: la nave sigue frenando como si nada. Apaga la luz con RSET.', (c, d) => !d.progAlarm],
+    ['Devuelve la pantalla al ordenador: KEY REL.', (c, d) => d.nounRaw === '63' && !d.progAlarm]] },
+  t9: { end: 'Un botón, y lo demás lo hace el ordenador: suelta la etapa de abajo, enciende el motor de arriba y busca la órbita. Ninguna misión lo necesitó.', steps: [
+    ['Todo va bien, por ahora. Ten el dedo cerca de ABORT STAGE y mira «Empuje» y «Vertical».', (c) => c.fail.engine && c.thrust < 500],
+    ['¡El motor se ha parado! Estáis cayendo. ¡ABORT STAGE!', (c) => c.staged],
+    [(c) => `Etapa de abajo fuera y motor de arriba encendido: P71. No toques la palanca. Primero se endereza y luego sube. ${flat(c).vv < 0 ? 'Aún caéis' : 'Subís'} a ${Math.abs(Math.round(flat(c).vv))} m/s.`, (c) => c.staged && flat(c).vv > 15],
+    ['Salvados. El ordenador se inclinará para ganar velocidad y cortará solo al llegar a la órbita, dentro de unos siete minutos.', (c, d, s) => hold(s, true, c.t, 9)]] },
+  t10: { end: 'El AGS no sabe aterrizar. Sabe tres cosas: dónde estáis, sujetar la nave y devolveros a la órbita. Para el día malo, basta.', steps: [
+    ['Este es el DEDA, el teclado del AGS. Cada dato tiene una dirección de tres cifras. Pide la altura: CLR, 3 3 7 y READ OUT.', (c) => read(c, '337')],
+    ['Va en cientos de pies, y debajo tienes la traducción. Ahora la velocidad vertical: CLR, 3 6 7 y READ OUT.', (c) => read(c, '367')],
+    ['Una más, la que importa si hay que huir: CLR, 4 0 3 y READ OUT. Es el punto más bajo de vuestra órbita.', (c) => read(c, '403')],
+    ['Ya sabes leerlo. Dale el mando de la nave: GUID CONT a AGS, arriba en este panel.', (c) => c.guid === 'ags'],
+    ['Manda el AGS. Ponlo a sujetar la nave: «Actitud» en Hold.', (c, d, s) => hold(s, c.guid === 'ags' && c.mode === 'hold', c.t, 3)],
+    ['La nave no se mueve: el AGS la está sujetando con sus propios giróscopos. Devuelve el mando: GUID CONT a PGNS.', (c) => c.guid === 'pgns']] },
+  t11: { end: 'Toques cortos y soltar: con eso basta. Ya puedes probar «A ciegas: el final», en los desafíos.', steps: [
+    ['La cruz es adonde hay que ir. Empuja la palanca hacia ella, poco a poco, y suelta antes de llegar. Tiene que ponerse verde.', (c) => { const n = needles(c); return n.on && Math.hypot(n.dp, n.dr) < 1.8; }],
+    ['Bien. Al soltar, la nave se queda como está. El ordenador va pidiendo ángulos nuevos, así que la cruz se irá moviendo. No la dejes pasar del segundo círculo durante 20 segundos.', (c, d, s) => { const n = needles(c); return hold(s, Math.hypot(n.dp, n.dr) < 5, c.t, 20); }],
+    ['Ahora con más pulso: en verde o amarillo, a menos de 3 grados, otros 20 segundos.', (c, d, s) => { const n = needles(c); return hold(s, Math.hypot(n.dp, n.dr) < 3, c.t, 20); }],
+    ['Último ejercicio. Toca 4× y mantenla dentro del segundo círculo un minuto de vuelo.', (c, d, s, app) => { const n = needles(c); return hold(s, app.speed >= 4 && Math.hypot(n.dp, n.dr) < 5, c.t, 60); }]] },
+  t12: { end: 'P30 no enciende nada: deja la maniobra apuntada para P40. Así recibía cada tripulación los datos de Houston, leídos por radio y repetidos en voz alta.', steps: [
+    ['Houston os va a dictar una maniobra. Abre el programa que la recibe: VERB 3 7, ENTR, 3 0 y ENTR.', (c, d) => d.prog === '30'],
+    ['N33 pide la hora. Dásela: VERB 2 5, ENTR, +00103 ENTR, +00000 ENTR, +00000 ENTR. Son 103 horas de misión, en punto.', (c, d) => d.nounRaw === '33' && d.verbRaw === '06' && d.flashing && /\+00103/.test(d.r1) && /\d{5}/.test(d.r3)],
+    ['Compruébala antes de seguir. Si está bien, PRO.', (c, d) => d.nounRaw === '81'],
+    [(c, d, app) => `N81, el impulso: hacia delante, a la derecha y hacia abajo. Vais a frenar 15 m/s. VERB 2 5, ENTR, ${app.metres?.() ? '−00152' : '−00500'} ENTR, +00000 ENTR, +00000 ENTR.${app.metres?.() ? '' : ' Son décimas de pie por segundo.'}`, (c, d) => d.nounRaw === '81' && d.verbRaw === '06' && d.flashing && /-00[1-9]/.test(d.r1) && /\d{5}/.test(d.r3)],
+    ['El signo menos es frenar. PRO, y el ordenador calcula qué órbita saldrá.', (c, d) => d.nounRaw === '42' && /\d{5}/.test(d.r2)],
+    ['N42: punto más alto, punto más bajo e impulso total. Al frenar, el más bajo ha descendido. Si saliera negativo, os estrellaríais. PRO.', (c, d) => d.nounRaw !== '42'],
+    ['La maniobra queda guardada. Sal del programa: VERB 3 7, ENTR, 0 0 y ENTR.', (c, d) => d.prog === '00']] },
+  t13: { end: 'Con dos estrellas, el ordenador sabe exactamente hacia dónde mira. Lo hacían varias veces al día, y Collins le tenía poco cariño.', steps: [
+    ['La plataforma se ha desviado medio grado. P52 la corrige. Teclea VERB 3 7, ENTR, 5 2 y ENTR, o usa el botón.', (c, d) => d.prog === '52'],
+    [(c, d, app) => app.crew?.next()?.text || 'El ordenador busca dos estrellas y lleva el sextante hacia la primera.', (c, d) => d.verbRaw === '51' || /1[6]$/.test(d.verbRaw === '50' ? d.r1.trim() : '')],
+    ['Ahí está la primera. Con la palanca, llévala al centro del ocular pequeño, el sextante, y pulsa MARK.', (c, d) => d.verbRaw === '50' && /16$/.test(d.r1.trim())],
+    [(c, d, app) => (d.verbRaw === '50' ? 'Marca hecha. PRO para darla por buena, y vamos a por la segunda.' : app.crew?.next()?.text || 'El sextante va hacia la segunda.'), (c, d, s) => { if (d.verbRaw !== '50' || !/16$/.test(d.r1.trim())) s.left = true; return s.left && d.verbRaw === '51'; }],
+    ['La segunda. Lo mismo: al centro, y MARK.', (c, d) => d.verbRaw === '50' && /16$/.test(d.r1.trim())],
+    ['PRO otra vez, y el ordenador compara el ángulo entre las dos con el que debería haber.', (c, d) => d.nounRaw === '05' && /\d{5}/.test(d.r1)],
+    [(c, d) => `N05 da la diferencia, en centésimas de grado${/\d{5}/.test(d.r1) ? ': ' + (+d.r1 / 100).toFixed(2).replace('.', ',') + '°' : ''}. Con menos de 0,05° está muy bien. Si es mucho más, una de las dos no era o se te movió. PRO.`, (c, d) => d.nounRaw === '93'],
+    ['N93: lo que hay que girar la plataforma en cada eje. PRO, y los giróscopos la mueven poco a poco.', (c, d) => d.nounRaw !== '93' && (d.verbRaw === '50' || d.verbRaw === '37')]] },
 };
 const fine = (T) => Math.max(0, 10 - Math.max(0, -T.vs - 0.9) * 2.2 - T.hs * 2.5 - T.tilt * 0.12), one = (x) => x.toFixed(1).replace('.', ',');
 const SURPRISES = [
@@ -74,7 +124,8 @@ export class Goals {
     const s = SCENARIOS[id]; Object.assign(this, { id, lesson: LESSONS[id] || null, dare: DARES[id] || null, step: 0, mem: {}, over: false, ring: null, drive: null, fly: null });
     if (this.dare) { this.dare.start?.(c); this.ring = this.dare.ring?.(c) || null; if (this.ring && c.ground && !c.smooth) { const [y, z, R] = this.ring, q = c.ground.find(y + c.land[0], z + c.land[1], 120); if (q && q.r) this.ring = [q.y - c.land[0], q.z - c.land[1], R]; } }
   }
-  text(d) { const c = this.app.craft; if (c?.crisis && !c.crisis.over) return advice(c, d || this.app.dsky.read()); const L = this.lesson; return L && !this.over ? `${this.step + 1} de ${L.steps.length}. ${L.steps[this.step][0]}` : null; }
+  text(d) { const c = this.app.craft; if (c?.crisis && !c.crisis.over && !this.lesson) return advice(c, d || this.app.dsky.read()); const L = this.lesson; return L && !this.over ? `${this.step + 1} de ${L.steps.length}. ${this.line(L.steps[this.step][0], d)}` : null; }
+  line(t, d) { return typeof t === 'function' ? t(this.app.craft, d || this.app.dsky.read(), this.app) : t; }
   /** Unas diez veces por segundo. Devuelve 'paso' al superar uno y 'fin' al acabar la lección. */
   update(c, d) {
     const L = this.lesson; if (!L || this.over) return null; if (c.destroyed || c.damaged) return null;

@@ -66,6 +66,8 @@ export function phone({ app, $, el, showTab }) {
     /** Solo la nave, con la vista grande. */
     ship() { if (MQ.matches && sheet !== 'nave') open('nave'); },
     keys() { if (MQ.matches && sheet !== 'dsky') open('dsky'); },
+    /** Uno de los paneles de «Más». */
+    panel(k) { if (MQ.matches) { sheet = 'mas'; detail = k; showTab(k); paint(); } else showTab(k); },
     /** Un resultado necesita sitio. */
     clear() { if (MQ.matches) open('nave'); },
   };
