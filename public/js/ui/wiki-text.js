@@ -4,7 +4,7 @@
  */
 export const GROUPS = [
   ['Aterrizar en la Luna', ['encendido', 'bajada', 'radar', 'mando', 'posarse']],
-  ['Abortar', ['aborto', 'abortosaturn', 'ags']],
+  ['Abortar', ['aborto', 'encuentro', 'abortosaturn', 'ags']],
   ['Motores, subida y vuelta', ['motor', 'subida', 'reentrada']],
   ['Cómo funciona el software', ['numeros', 'memoria', 'executive', 'reinicio', 'dsky', 'banderas', 'plataforma', 'piloto', 'saturn']],
 ];
@@ -71,6 +71,23 @@ aborto: ['Abortar el alunizaje', 'Dos botones, dos programas y una condición pr
 <h2>El botón del Apolo 14</h2>
 <p>En el Apolo 14, una gota de soldadura suelta hacía creer al ordenador que ABORT estaba pulsado. En cuanto encendiera el motor, habría abortado solo. Don Eyles, del MIT, encontró la salida en la lista de arriba: si el registro de programa <a data-v="MODREG">MODREG</a> dice 71, la rutina deja de mirar los botones. La tripulación escribió ese 71 a mano y pudo alunizar.</p>
 <p data-exp="aborto"></p><p data-go="pdi">Volar y abortar: botones en Datos</p>`],
+encuentro: ['Buscar al módulo de mando', 'Después de abortar o despegar: memoria, radar y cinco encendidos.', `
+<p>El módulo de mando no se busca a ciegas. El ordenador del módulo lunar llevaba grabadas dos órbitas, la suya y la del compañero, y las adelantaba en el tiempo con las leyes de la gravedad. Siempre tenía una idea de dónde estaba.</p>
+<h2>1. Llegar a la órbita que conviene</h2>
+<p>P70 y P71 ya cuentan con el encuentro. Si abortas pronto, el Columbia va por detrás: el ordenador te sube hasta unos 220 km, vas más despacio y él te alcanza. Si abortas tarde, ya te ha adelantado: te deja en una órbita baja, más rápida, para que lo alcances tú.</p>
+<h2>2. P20: mirar y corregir</h2>
+<ol><li>P20 calcula hacia dónde debería estar el Columbia y pide girar la nave con V50 N18.</li><li>Mueve la antena del radar de encuentro hasta esa dirección.</li><li>El Columbia lleva un transpondedor que contesta. Cuando el haz da con él, la antena lo sigue sola. Su alcance es de unos 740 km, y la Luna no puede estar en medio.</li><li>Si no contesta, salta la alarma 503. Con PRO, la antena lo busca en espiral.</li><li>Cada minuto, más o menos, el ordenador compara distancia, velocidad y dos ángulos con lo que esperaba, y corrige la posición del Eagle. Si la diferencia es grande pregunta antes, con V06 N49.</li></ol>
+<p>Las correcciones están prohibidas hasta que la tripulación teclea V80. Tras una subida, el error ronda los tres kilómetros; con unas pocas medidas baja a unos cientos de metros.</p>
+<h2>3. Los encendidos</h2>
+<ol><li>CSI, con P32: redondea la órbita.</li><li>CDH, con P33: deja la nave volando siempre a la misma altura por debajo del Columbia, unos 28 km. Al ir más baja, le gana terreno poco a poco.</li><li>TPI, con P34: cuando el Columbia aparece a 26,6° sobre el horizonte, se acelera hacia él. Ese ángulo no es casual: el empuje va casi en la línea de visión, y se podía hacer a ojo si fallaba todo.</li><li>Dos correcciones pequeñas, con P35.</li><li>El frenado, a mano: 9 metros por segundo a 900 metros, 6 a 450 y 3 a 180.</li></ol>
+<p>El impulso lo daban los propulsores pequeños, con P41 en pantalla: el comandante empuja la palanca hasta que los tres números de N85 llegan a cero.</p>
+<h2>Qué ponía Houston</h2>
+<p>Las horas del primer encendido y de TPI. Si el módulo lunar había quedado por delante, también un encendido previo, el de fase, que se teclea en P30. Todo lo demás salía del ordenador.</p>
+<h2>El caso del Apolo 16</h2>
+<p>Después del susto del Apolo 14 se añadió una celda, CHANBKUP, para que el ordenador no hiciera caso a los botones de aborto. En la memoria del Apolo 16 que usa el simulador está activada: hay que pedir P70 o P71 por teclado. La tripulación automática lo hace por ti.</p>
+<h2>Qué se simplifica aquí</h2>
+<p>Las esperas largas se adelantan: las dos naves recorren su órbita, el reloj del ordenador salta y el programa no corre mientras tanto. Las horas de Houston las calcula el simulador. La Luna tiene gravedad uniforme, sin las concentraciones de masa que desviaban las órbitas reales. Si el ordenador principal ha muerto, es el Columbia quien tendría que ir a buscarte, y esa parte no se simula.</p>
+<p data-go="ascent">Despegar y buscar al Columbia</p>`],
 abortosaturn: ['Abortar el lanzamiento', 'La torre de escape, el motor de servicio y la caída libre.', `
 <p>El ordenador de la nave no decidía estos abortos. Lo hacía el sistema de detección de emergencias del cohete en los primeros dos minutos, o el comandante girando una palanca.</p>
 <h2>El aborto automático</h2><p>Saltaba si se paraban dos motores de la primera etapa, si el cohete giraba demasiado rápido (4° por segundo en cabeceo o guiñada, 20 en alabeo) o si se cortaban los cables que lo unían con la nave. A los dos minutos la tripulación lo desconectaba.</p>

@@ -5,6 +5,7 @@ import { CommandModule } from './csm.js';
 import { Apollo } from './apollo.js';
 import { I3 } from './math.js';
 import { AGS, columbia, agcClock, fpFor } from './ags.js';
+import { believed, uplink } from './rr.js';
 import { Terrain, unpack } from './terrain.js';
 import { CHAPTERS, FLIGHTS } from './flights.js';
 export { FLIGHTS, rename } from './flights.js';
@@ -145,8 +146,10 @@ const CSM_AT = { early: -67.75, pdi: -25, p64: 3.3, final: 8.4, ascent: -1 };
 /** Si esta misión lleva el AGS en marcha: descensos y despegues del módulo lunar solo. */
 export const agsAt = (id) => { const s = SCENARIOS[id], k = isLM(s.rom) && s.file?.replace(/^a\d+/, ''); return k in CSM_AT && (!s.stunt || id === 'm8') ? CSM_AT[k] : null; };
 const agsRom = async (fp) => new Uint8Array(await get(`roms/fp${fp}.bin`, 'bin'));
+/** Pone en su órbita al módulo de mando. En los Apolos 11 y 12 es la que llevaba grabada el ordenador; en los demás, la escribe Houston antes de empezar. */
+export function mother(c, id, y) { const k = SCENARIOS[id].file.replace(/^a\d+/, ''); if (/^a1[3-7]/.test(SCENARIOS[id].file)) { c.csm = columbia(c, CSM_AT[k]); uplink(c.agc, y, c.csm); } else c.csm = believed(c.agc, y); return c; }
 /** Pone en marcha el AGS de una nave recién cargada. */
-export function equip(c, id, rom) { const fp = fpFor(c.flight); c.ags = new AGS(rom, fp).prime(c, agcClock(c.agc), columbia(c, agsAt(id))); return c; }
+export function equip(c, id, rom) { const fp = fpFor(c.flight); c.ags = new AGS(rom, fp).prime(c, agcClock(c.agc), c.csm || columbia(c, agsAt(id))); return c; }
 /** Reconstruye la nave a partir de una instantánea propia (retroceder en el tiempo). */
 export async function rewind(id, snap) { return ground(await alter((snap.kind === 'apollo' ? Apollo : snap.kind === 'csm' ? CommandModule : LunarModule).restore(new AGC(new Uint8Array(await get(`roms/${SCENARIOS[id].rom}.bin`, 'bin'))), snap, snap.lvs ? await get(image(snap)) : snap.ags && await agsRom(snap.ags.fp)), SCENARIOS[id].rom, true)); }
 /** El relieve del lugar de alunizaje de este vuelo. */
@@ -162,6 +165,6 @@ export async function alterNow(c, rom) { await alter(c, rom); return LAB.flying 
 export async function load(id) {
   const s = SCENARIOS[id];
   const [rope, snap] = await Promise.all([get(`roms/${s.rom}.bin`, 'bin'), s.file ? get(`data/${s.file}.json`) : null]);
-  const c = build(id, rope, snap, snap?.lvs && await get(image(snap))); await alter(c, s.rom); if (agsAt(id) !== null) equip(c, id, await agsRom(fpFor(c.flight)));
+  const c = build(id, rope, snap, snap?.lvs && await get(image(snap))); if (agsAt(id) !== null) mother(c, id, await get(`data/${s.rom.replace('nby71', '')}.sym.json`)); await alter(c, s.rom); if (agsAt(id) !== null) equip(c, id, await agsRom(fpFor(c.flight)));
   return ground(c);
 }

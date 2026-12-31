@@ -1,6 +1,7 @@
 import { REG, util, MCT_PER_SECOND } from '../agc/cpu.js';
 import { IMU } from './imu.js';
 import { AGS, agcClock } from './ags.js';
+import { RendezvousRadar, coast } from './rr.js';
 import { add, sub, mulS, dot, cross, len, unit, mv, tmv, rotateBasis, orthonormalize, RAD } from './math.js';
 
 export const MU_MOON = 4.902778e12;
@@ -52,7 +53,9 @@ export class LunarModule {
     this.warp = 1;
     this.guid = 'pgns'; this.ags = null;     // quién manda: el AGC (PGNS) o el sistema de aborto (AGS)
     agc.onChannel = (c, v) => this.channel(c, v);
-    agc.onRadar = (s) => this.radarWord(s);
+    this.rr = new RendezvousRadar(); this.csm = init.csm || null; this.thc = [0, 0, 0];   // radar de encuentro y módulo de mando, en su órbita
+    agc.onOptics = (axis, v) => this.rr.drive(axis, v);
+    agc.onRadar = (s) => (s < 3 ? this.rr.word(s) : this.radarWord(s));
     this.setSwitches();
   }
 
@@ -82,6 +85,8 @@ export class LunarModule {
     this.rhc = [p, y, r];
     this.agc.setInput(0o31, 0o40000, p || y || r ? 0 : 0o40000);
   }
+  /** Palanca de traslación: +1, 0 o -1 en cada eje de la nave. Sus contactos van a los bits 7 a 12 del canal 31. */
+  push(x, y, z) { this.thc = [x, y, z]; let b = 0; this.thc.forEach((k, i) => { if (k) b |= 1 << (6 + 2 * i + (k < 0 ? 1 : 0)); }); this.agc.setInput(0o31, 0o7700, 0o7700 & ~b); }
   /**
    * P64: un toque de palanca en AUTO mueve el lugar de aterrizaje. PITFALL y REDESMON leen el canal 31 y cuentan los toques:
    * medio grado adelante o atrás, dos a los lados, vistos desde la ventanilla.
@@ -271,8 +276,10 @@ export class LunarModule {
       if (alt < 1.7 && !this.staged) this.contact = true;
       if (alt <= 0 && !(this.liftoff && this.t < this.liftoff + 5)) this.touch(up);
     }
-    this.accel = acc;
+    this.accel = acc; if (this.gain) this.gain = add(this.gain, mulS(mv(this.body, acc), dt));
     this.stepRadar(dt);
+    if (this.csm) { const o = this.csm, k = -MU_MOON / len(o.r) ** 3; o.v = add(o.v, mulS(o.r, k * dt)); o.r = add(o.r, mulS(o.v, dt)); if (this.mate || (this.cyc & 15) === 0) this.meet(); }
+    this.rr.step(this, dt);
     // Fallo del 20 de julio: el radar de encuentro pide 6.400 incrementos por segundo a cada uno de sus dos
     // contadores CDU. Son ciclos que la CPU pierde: un 15 %. Se aplica desde el encendido del motor.
     if (this.engineOn) this.ignited = true;
@@ -301,9 +308,17 @@ export class LunarModule {
   /** Separa la etapa de descenso: solo queda el motor de ascenso. */
   stage() { this.staged = true; this.thrust = 0; this.setSwitches(); }
 
+  /** De cerca, el módulo de mando se ve: apunta su morro hacia el Eagle. */
+  meet() { const o = this.csm, d = sub(o.r, this.r); if (len(d) > 12000) { this.mate = null; return; } const z = unit(d), y = unit(cross(z, unit(this.r))), x = cross(y, z); this.mate = { r: o.r, v: o.v, body: [mulS(z, -1), y, x] }; }
+  /** Salto de una espera en órbita: las dos naves recorren su órbita y el reloj del ordenador se adelanta lo mismo. El programa no corre mientras tanto. */
+  hop(T) {
+    T = Math.round(T * 100) / 100; const e = this.agc.erasable, n = e[0o24] * 16384 + e[0o25] + Math.round(T * 100); e[0o24] = Math.floor(n / 16384) & 0o37777; e[0o25] = n % 16384;
+    Object.assign(this, coast(this, T)); if (this.csm) this.csm = coast(this.csm, T); this.t += T; this.leap -= T; if (this.leap < 0.02) { this.leap = 0; } this.jetLevel.fill(0); this.w = [0, 0, 0]; this.fired = 0;
+  }
   /** Avanza el conjunto AGC + nave dt segundos, en pasos de 10 ms. */
   advance(seconds) {
     if (this.pilot) { if (!this.dark && seconds < 0.2) { this.frac = (this.frac || 0) + seconds * MCT_PER_SECOND; const n = Math.floor(this.frac); this.frac -= n; this.agc.run(n); } this.pilot.step(seconds, this); this.t += seconds; return; }
+    if (this.leap > 0) { this.hop(Math.min(this.leap, Math.max(1, this.leap0 / 80))); return; }
     this.acc += seconds;
     const h = 0.01;
     while (this.acc >= h) {
@@ -318,7 +333,8 @@ export class LunarModule {
   save() {
     const o = { agc: this.agc.save(), imu: { platform: this.imu.platform, rem: this.imu.rem, angles: this.imu.angles, bias: this.imu.bias, scale: this.imu.scale } };
     for (const k of ['t', 'r', 'v', 'body', 'w', 'moonRadius', 'mass', 'staged', 'landed', 'contact', 'touchdown', 'gimbal', 'auto', 'thrust', 'manualThrottle',
-      'antenna', 'mode', 'armed', 'jetMask', 'jetSince', 'tape', 'rrSteal', 'frac', 'stopped', 'scenario', 'orbit', 'ignited', 'what', 'noV57', 'fail', 'abort', 'destroyed', 'damaged', 'liftoff', 'sep', 'sepState', 'impactV', 'proUntil', 'rodUntil', 'omega', 'flight', 'land', 'docked', 'met0', 'burn', 'valve', 'guid', 'dark', 'clock0', 'solo']) o[k] = this[k];
+      'antenna', 'mode', 'armed', 'jetMask', 'jetSince', 'tape', 'rrSteal', 'frac', 'stopped', 'scenario', 'orbit', 'ignited', 'what', 'noV57', 'fail', 'abort', 'destroyed', 'damaged', 'liftoff', 'sep', 'sepState', 'impactV', 'proUntil', 'rodUntil', 'omega', 'flight', 'land', 'docked', 'met0', 'burn', 'valve', 'guid', 'dark', 'clock0', 'solo', 'rdv', 'leap', 'leap0', 'gain']) o[k] = this[k];
+    o.csm = this.csm; o.rr = { ...this.rr }; o.thc = this.thc;
     if (this.ags) o.ags = this.ags.save();
     return JSON.parse(JSON.stringify(o));
   }
@@ -326,7 +342,7 @@ export class LunarModule {
   static restore(agc, s, rom) {
     s = JSON.parse(JSON.stringify(s));
     const lm = new LunarModule(agc, { ...s, pipaBias: s.imu.bias, pipaScale: s.imu.scale });
-    const { agc: cpu, imu, ags, ...rest } = s;
+    const { agc: cpu, imu, ags, rr, ...rest } = s; if (rr) Object.assign(lm.rr, rr);
     Object.assign(lm, rest); if (rest.valve === undefined) lm.valve = lm.thrust; Object.assign(lm.imu, imu);
     agc.load(cpu);
     if (ags && rom) lm.ags = new AGS(rom, ags.fp).load(ags);

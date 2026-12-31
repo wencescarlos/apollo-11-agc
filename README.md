@@ -106,6 +106,12 @@ En P64, los toques de palanca entran por el canal 31 y los atienden las rutinas 
 
 `public/js/sim/rover.js` conduce sobre el relieve medido en Hadley, Descartes y Taurus-Littrow. Velocidad, radio de giro (3,1 m) y pendientes siguen los datos publicados del LRV; el agarre, la suspensión, los baches de centímetros y la batería son aproximados. En Descartes el relieve es más basto (125 a 250 m) y los puntos de Stone Mountain y North Ray son aproximados.
 
+## Encuentro después de un aborto o un despegue
+
+`public/js/sim/rr.js` simula el radar de encuentro (antena con sus dos ejes, enganche, distancia y velocidad; constantes de `CONTROLLED_CONSTANTS.agc` y del modelo de NASSP) y el módulo de mando en su órbita. En los Apolos 11 y 12 esa órbita es la que lleva la memoria del ordenador; en los 13 a 17 se escribe al empezar, como haría P27. `public/js/sim/encounter.js` es la tripulación: teclea P20, P30, P32 a P35, P41 y P47, y los calcula el programa original. Las horas de CSI y TPI, y el encendido de fase cuando hace falta, las busca `plan()` en el papel de Houston.
+
+Las esperas se saltan: se propagan las dos órbitas y se adelanta el reloj del AGC, sin ejecutar el programa. Gravedad central, sin mascones. Con el AGS al mando no hay encuentro. `node test/rendezvous.js` recorre seis casos hasta quedar parados a unos 45 m. `public/js/ui/orbit.js` dibuja el mapa.
+
 ## Maniobras a mano
 
 `public/js/sim/stunts.js` y `public/js/ui/acts.js`. Enlaces `#m1` a `#m9`.

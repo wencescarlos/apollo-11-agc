@@ -1,12 +1,21 @@
 import { KEYS } from '../agc/dsky.js';
+import { Encounter } from './encounter.js';
 
 /**
  * Lista de procedimientos de la tripulación. next() mira el DSKY y la nave, y propone la
  * siguiente acción; el piloto automático de la interfaz se limita a ejecutarla.
  */
 export class Crew {
-  constructor(lm, dsky) { this.lm = lm; this.dsky = dsky; this.done = { ...lm.crewDone }; this.queue = []; this.wait = 0; }
+  constructor(lm, dsky) { this.lm = lm; this.dsky = dsky; this.done = { ...lm.crewDone }; this.queue = []; this.wait = 0; this.enc = new Encounter(this); }
 
+  /** En órbita y con el ordenador principal vivo, toca buscar al Columbia. */
+  get chasing() { const { lm } = this; return !!(lm.orbit && lm.staged && lm.csm && this.sym && lm.guid === 'pgns' && !lm.fail.agc && !lm.docked && !lm.pilot && !lm.destroyed); }
+  /** Lo que se hace con las manos, aunque el piloto automático de los procedimientos esté apagado. */
+  manual(dt) {
+    if (this.chasing) this.enc.fly(dt); const { lm } = this, a = this.sym?.CHANBKUP;
+    // Apolo 16 llevaba grabado que el ordenador no hiciera caso a los botones de aborto: hay que pedir P70 o P71 por teclado
+    if (a && lm.abort && !lm.landed && !lm.orbit && !this.asked && !lm.fail.agc && lm.guid === 'pgns' && lm.agc.erasable[a] & 9 && /^6[3-6]$/.test(this.dsky.read().prog)) { this.asked = true; this.queue = ['R', ...'V37E' + (lm.abort === 'stage' ? '71E' : '70E')]; this.wait = 0.5; lm.news = 'Este ordenador no escucha el botón: V37 para abortar'; }
+  }
   /** Lee el DSKY. KEY REL y OPR ERR parpadean, así que cuentan como encendidas durante todo el ciclo. */
   look() {
     const d = this.dsky.read(), t = this.lm.t; for (const k of ['keyRel', 'oprErr']) { if (d[k]) this['on' + k] = t; else if (t - (this['on' + k] ?? -9) < 1.1 && t >= this['on' + k] && !this.queue.length) d[k] = true; }
@@ -17,6 +26,7 @@ export class Crew {
     const act = (id, text, keys, extra) => ({ id, text, keys, ...extra });
     if (lm.destroyed) return null;
     if (lm.fail.agc || lm.guid === 'ags') return this.nextAGS(act);
+    if (this.chasing) return this.enc.next(d, vn, act);
     if (lm.scenario === 'ascent') return this.nextAscent(d, vn, f, act);
     if (lm.scenario === 'pc2') return this.nextReturn(d, vn, f, act);
     // Decisiones de aborto: lo que harían Armstrong y Aldrin, o Houston
@@ -24,8 +34,9 @@ export class Crew {
       if (lm.fail.engine && lm.ignited && lm.thrust === 0) return act('ab-engine', 'El motor de descenso no responde. ABORT STAGE: soltar la etapa inferior y volver a órbita con P71.', null, { do: 'stageabort', fast: true });
       if (lm.ignited && lm.mass.descProp < 30 && lm.altitude() > 12) return act('ab-fuel', 'Sin combustible y aún en el aire. ABORT STAGE antes de que se pare el motor.', null, { do: 'stageabort', fast: true });
     }
+    if (lm.staged && lm.abort && f && d.prog === '71' && ['0676', '0633'].includes(vn)) return act(vn, 'El ordenador espera confirmación. Pulsa PRO.', 'P');
     if (lm.staged) return d.oprErr ? act('rset', 'OPR ERR. Pulsa RSET.', 'R') : null;
-    if (d.prog === '70') return null;
+    if (d.prog === '70') return f && ['1685', '1663', '0663', '1694'].includes(vn) && !lm.thrust && lm.altitude() > 12000 ? act('drop', 'En órbita. La etapa de descenso ya ha cumplido: a soltarla.', null, { do: 'drop', slow: true }) : null;
     if (lm.landed) {
       if (lm.touchdown && !lm.stopped) return act('stop', 'Contacto. Apaga el motor de descenso.', null, { do: 'stop' });
       if (d.prog !== '68') return act('p68', 'V37 E 68 E: confirma al ordenador que ya estáis en la superficie.', 'V37E68E');
@@ -126,7 +137,7 @@ export class Crew {
     if ((this.rodN = (this.rodN || 0) + 1) % 15 === 0) { const vh = Math.hypot(vb[1], vb[2]), want = vh > 1 && h < 25 ? 0 : -Math.max(0.8, Math.min(2.5, h / 25)); if (this.cmd < want - 0.2) { lm.rod(1); this.cmd += 0.305; } else if (this.cmd > want + 0.2) { lm.rod(-1); this.cmd -= 0.305; } }
   }
   tick(dt) {
-    this.land(dt);
+    this.land(dt); this.manual(dt);
     this.release -= dt;
     if (this.queue.length) {
       this.wait -= dt;
@@ -144,6 +155,7 @@ export class Crew {
   }
   perform(a) {
     const { lm } = this;
+    if (a.do && this.chasing) this.enc.perform(a);
     this.done[a.id] = true; if (a.turn) this.done.turn = lm.t;
     if (a.do === 'throttle40') lm.manualThrottle = 0.3;
     if (a.id === 'n68') { this.n68 = (this.n68 || 0) + 1; this.n68T = lm.t + 22; }
@@ -152,6 +164,7 @@ export class Crew {
     else if (a.do === 'arm') lm.arm(true);
     else if (a.do === 'stageabort') lm.abortStage();
     else if (a.do === 'stage') lm.stage();
+    else if (a.do === 'drop') { lm.sep = lm.t; lm.sepState = { r: lm.r, v: lm.v, body: lm.body }; lm.stage(); lm.abort = ''; lm.setSwitches(); }
     else if (a.do === 'guid') lm.setGuid('ags');
     else if (a.do === 'agsabort') lm.abortDescent();
     else if (a.do === 'stop') { lm.stopped = true; lm.arm(false); lm.ags?.enter('C413+10000E'); }

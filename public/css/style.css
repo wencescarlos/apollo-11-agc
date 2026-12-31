@@ -394,3 +394,7 @@ html.menu,html.menu body{overflow:hidden}
 .aj{max-width:44rem}.aj section>p{margin:.6rem 0 .3rem}.aj small{color:var(--ink-2);line-height:1.35}.fin .btn{display:block;margin:.6rem 0;min-height:44px}
 .el .reg,.deda .v{position:relative}.deda .v.d.met{padding-left:1.1rem}.deda .v.met::before{left:4px!important;bottom:5px!important}.el .reg.met::before,.deda .v.met::before{content:"m";position:absolute;left:0;bottom:1px;color:var(--amber);font:600 .82rem/1 Jost,sans-serif}
 .grande #hview .hin,.grande #p-guide,.grande #p-code,.grande #p-vox,.grande #meaning,.grande #step{zoom:1.13}
+
+/* Mapa de la órbita */
+.viewbox #map{z-index:1}#orb{position:absolute;right:.5rem;top:3.4rem;background:#2c3231d9;border-color:#ffffff66;z-index:2}.phone #orb{top:calc(var(--st) + 3.7rem);min-height:44px}.phone.land #orb{top:3.7rem}.viewbox.mapa #orb{top:auto;bottom:.5rem}.viewbox.mapa .read{display:none}.viewbox #result,.viewbox #banner,.viewbox #ma,.viewbox .vox{z-index:3}
+.phone:not(.land) .viewbox:has(#ma:not([hidden])):not(.mapa) #orb{top:calc(var(--st) + 7.6rem)}.phone.land .viewbox:has(#ma:not([hidden])):not(.mapa) #orb{top:7.2rem}

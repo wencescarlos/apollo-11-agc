@@ -80,7 +80,15 @@ export class Drama {
     }
     this.t = c.t;
     if (c.abort && !this.done.has('stage') && !this.done.has('abort') && h < 100) say('abortlow', 1); if (c.staged && c.abort) say('stage', true); else if (c.abort) say('abort', true);
-    if (c.abort) { if (c.thrust > 1000) { this.off = null; this.push = true; } else if (this.push) { this.off ??= c.t; if (c.t - this.off > 4 && h > 9000) say(orbit(c)[0] > 5 ? 'orbit' : 'noorbit', true); } }
+    if (c.abort) { if (c.thrust > 1000) { this.off = null; this.push = true; } else if (this.push) { this.off ??= c.t; if (c.t - this.off > 4 && h > 9000) say(orbit(c)[0] > 5 ? c.csm && c.guid === 'pgns' && !F.agc ? 'orbit2' : 'orbit' : 'noorbit', true); } }
+    if (c.rdv && c.csm) this.chase(c, d, say);
+  }
+  /** Camino del módulo de mando. */
+  chase(c, d, say) {
+    const s = c.rdv, D = len(c.csm.r.map((x, i) => x - c.r[i])); if (c.leap) return;
+    if (c.rr?.good) say('rrlock', 1); if (d.verb === '16' && d.noun === '80') say('rrspiral'); if (s.stage === 'phase') say('rrphase', 1); if (s.stage === 'csi') say('rrtimes');
+    if (s.null) { if (s.stage === 'csi' || s.stage === 'phase') say('rrcsi', 1); if (s.stage === 'cdh') say('rrcdh', 1); if (s.stage === 'tpi') say('rrtpi', 1); }
+    if (s.stage === 'brake' || s.stage === 'done') { if (D < 5000) say('rrsee', 1); if (D < 950 && s.fly) say('rrbrake', 1); if (D < 110) say('rrnear', 1); if (s.stage === 'done') say('rrdone', 1); }
   }
   mother(c, d, say, F, n) {
     const m = c.marks || {}, G = c.gload || 0, S = c.lv || {};

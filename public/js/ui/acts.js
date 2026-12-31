@@ -18,7 +18,7 @@ const km = (m) => (abs(m) < 950 ? num(m) + ' m' : num(m / 1000, abs(m) < 95000 ?
 const tag = (g, t, x, y, col, al = 'center') => { g.font = FONT; g.textAlign = al; const w = g.measureText(t).width + 14; g.fillStyle = 'rgba(12,14,14,.78)'; g.fillRect(al === 'left' ? x - 7 : x - w / 2, y - 16, w, 22); g.fillStyle = col; g.fillText(t, x, y); };
 const V = (v) => [v[1], v[0], -v[2]];
 /** Ejes locales de la escena para una posición: arriba, norte y adelante. */
-const local = (r) => { const u = unit(r), a = unit(cross([0, 1, 0], u)).map((x) => -x), n = cross(a, u); return { u, n, a, to: (v) => V([dot(v, u), dot(v, n), dot(v, a)]), from: (p) => add(add(mulS(u, p[1]), mulS(n, p[0])), mulS(a, -p[2])) }; };
+export const local = (r) => { const u = unit(r), a = unit(cross([0, 1, 0], u)).map((x) => -x), n = cross(a, u); return { u, n, a, to: (v) => V([dot(v, u), dot(v, n), dot(v, a)]), from: (p) => add(add(mulS(u, p[1]), mulS(n, p[0])), mulS(a, -p[2])) }; };
 
 // ---- 1. Reentrada a mano ----------------------------------------------------------------------
 const entry = {
