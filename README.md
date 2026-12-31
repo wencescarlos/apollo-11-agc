@@ -225,6 +225,10 @@ Para repetir la comparación, compila `test/reference-ags.c` con `yaAGS` y usa `
 
 Con el ordenador muerto y SC CONT en SCS, un piloto automático que solo mira el EMS cae a entre 15 y 200 km del blanco. El [ensayo de la NASA](https://ntrs.nasa.gov/citations/19700025399) con pilotos da una media de unas 50 millas náuticas.
 
+## Ajustes y unidades
+
+`ui/settings.js` reúne unidades, voces, sonido, vuelo y pantalla. En metros (`ui/units.js`) se convierten las ventanillas y el teclado del DSKY, el DEDA del AGS y el contador del EMS; la cinta de papel del EMS sigue en pies, porque está impresa. La clase de cada registro sale de `PINBALL_NOUN_TABLES`, en el listado de cada vuelo, con `tools/make-nouns.py`. Al programa original le llegan siempre sus cifras: `test/units.js` teclea un impulso en m/s y comprueba lo que queda en su memoria.
+
 ## Menú de inicio, wiki y laboratorio
 
 - **Menú de inicio** (`ui/home.js`): elegir misión, entrenamiento, desafíos, maniobras, wiki y laboratorio. Un enlace directo como `#pdi` lo salta. También valen `#misiones`, `#wiki`, `#wiki/aborto`, `#wiki/variables` y `#lab`.

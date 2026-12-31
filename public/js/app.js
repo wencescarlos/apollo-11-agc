@@ -18,6 +18,8 @@ import { Goals } from './ui/goals.js';
 import { Acts, walk } from './ui/acts.js';
 import { agsPanel } from './ui/ags.js';
 import { emsPanel } from './ui/ems.js';
+import { prefs, apply as applyPrefs, buzz } from './ui/settings.js';
+import { Metric, readout, typesOf, say } from './ui/units.js';
 import { makeHome } from './ui/home.js';
 import { LAB } from './sim/lab.js';
 import { drawTelescope } from './ui/telescope.js';
@@ -34,13 +36,13 @@ export const num = (v, d = 0) => (Number.isFinite(v) ? (Math.abs(v) < 0.5 / 10 *
 export const app = { craft: null, dsky: null, crew: null, id: null, speed: 1, auto: true, trail: [], prof: new Map(), samples: 0, profTime: 0 };
 let view = new View($('#view'));
 // La escena 3D se carga aparte; si el dispositivo no tiene WebGL, queda la vista sencilla
-import('./ui/view3d.js').then(({ View3D }) => { const v = new View3D($('#gl'), $('#view')); v.mode = view.mode; v.az = view.az ?? v.az; v.el = view.el ?? v.el; view = app.view = v; wake(); }).catch((e) => { console.warn('Vista 3D no disponible:', e.message); $('#gl').remove(); });
+import('./ui/view3d.js').then(({ View3D }) => { const v = new View3D($('#gl'), $('#view')); v.mode = view.mode; v.az = view.az ?? v.az; v.el = view.el ?? v.el; view = app.view = v; applyPrefs(); wake(); }).catch((e) => { console.warn('Vista 3D no disponible:', e.message); $('#gl').remove(); });
 const sound = new Sound();
 // Rótulo de quien habla: la frase original y su traducción, por partes si la conversación es larga
 // En frases cortas, si la traducción tiene las mismas: así el rótulo no tapa la nave
 const short = ([a, b]) => { const cut = (s) => s.split(/(?<=[.?!…]) +/), A = cut(a), B = cut(b); if (A.length !== B.length) return [[a, b]]; const out = []; A.forEach((x, i) => { const l = out.at(-1); if (l && l[0].length + x.length < 58 && l[1].length + B[i].length < 64) { l[0] += ' ' + x; l[1] += ' ' + B[i]; } else out.push([x, B[i]]); }); return out; };
 let capT = []; const caption = (v, said) => {
-  capT.forEach(clearTimeout); capT = []; app.saying = v && said && app.craft?.stage ? { what: said[1], till: performance.now() + said[0] * 1000, e: el('em') } : null; compare(); const b = $('#vox'); if (!v) { b.hidden = true; return; } const en = v[4].split(' — '), es = v[5] ? v[5].split(' — ') : en.map(() => ''), pair = en.length === es.length, parts = (pair ? en.map((x, i) => [x, es[i]]) : [[v[4], v[5]]]).flatMap(short), tot = parts.reduce((n, x) => n + x[0].length + 8, 0); let at = 0;
+  capT.forEach(clearTimeout); capT = []; app.saying = v && said && app.craft?.stage ? { what: said[1], till: performance.now() + said[0] * 1000, e: el('em') } : null; compare(); const b = $('#vox'); if (!v || !prefs.subs) { b.hidden = true; return; } const en = v[4].split(' — '), es = v[5] ? v[5].split(' — ') : en.map(() => ''), pair = en.length === es.length, parts = (pair ? en.map((x, i) => [x, es[i]]) : [[v[4], v[5]]]).flatMap(short), tot = parts.reduce((n, x) => n + x[0].length + 8, 0); let at = 0;
   parts.forEach((x, i) => { const show = () => { b.replaceChildren(el('small', {}, v[3]), el('strong', { lang: x[1] ? 'en' : 'es' }, x[0]), x[1] ? el('span', {}, x[1]) : '', ...(app.saying ? [app.saying.e] : [])); b.hidden = false; }; if (i) capT.push(setTimeout(show, at)); else show(); at += (x[0].length + 8) / tot * v[1] * 1000; });
 };
 /** Debajo del rótulo, lo mismo en tu nave: se mueve hasta que dicen la cifra, y ahí se queda. */
@@ -67,7 +69,7 @@ const unit1969 = (r) => {
 const voices = app.voices = new Voices(sound, caption); app.sound = sound; voices.bingo = () => banner('Bingo: quedan 20 segundos para posarse o abortar.', true);
 /** Luz y tono de la alarma maestra, hasta que alguien la pulsa. */
 let maT = 0; const master = (on) => { const c = app.craft, b = $('#ma'); b.hidden = !on; sound.master(!!c?.stage, on); clearTimeout(maT); if (on && app.auto) maT = setTimeout(() => master(false), 3500); };
-$('#ma').onclick = () => master(false); app.alarm = () => master(true); app.click = () => { navigator.vibrate?.(8); sound.key(); };
+$('#ma').onclick = () => master(false); app.alarm = () => master(true); app.click = () => { buzz(8); sound.key(); };
 
 // ---- DSKY ------------------------------------------------------------------------------------
 const LAMPS = [['uplink', 'UPLINK ACTY'], ['temp', 'TEMP', 1], ['noAtt', 'NO ATT'], ['gimbal', 'GIMBAL LOCK', 1], ['stby', 'STBY'], ['progAlarm', 'PROG', 1], ['keyRel', 'KEY REL'], ['restart', 'RESTART', 1],
@@ -96,7 +98,8 @@ export function digits(n, signed) {
 const D = { prog: digits(2), verb: digits(2), noun: digits(2), r1: digits(5, 1), r2: digits(5, 1), r3: digits(5, 1) };
 const comp = el('div', { class: 'comp' }, 'COMP ACTY');
 const two = (c, d) => el('div', { class: 'two' }, el('div', { class: 'cap' }, c), d.svg);
-$('#el').append(comp, two('PROG', D.prog), two('VERB', D.verb), two('NOUN', D.noun), ...['r1', 'r2', 'r3'].map((r) => el('div', { class: 'reg' }, D[r].svg)));
+const regs = ['r1', 'r2', 'r3'].map((r) => el('div', { class: 'reg' }, D[r].svg));
+$('#el').append(comp, two('PROG', D.prog), two('VERB', D.verb), two('NOUN', D.noun), ...regs);
 
 const keyEls = {};
 const key = (k, label, cls, name) => (keyEls[k] = el('button', { class: cls || '', 'aria-label': name || label, onpointerdown: (e) => { e.preventDefault(); press(k); }, onclick: (e) => { if (e.detail === 0) press(k); } }, label));
@@ -107,9 +110,14 @@ $('#keys').append(...[
 ].flat().map((k) => (k ? key(...k) : el('span'))));
 
 const queue = []; let qWait = 0;
-export function press(k) {
+const metric = new Metric();
+/** raw: cifras que ya van en las unidades del ordenador. */
+export function press(k, raw) {
   if (!app.craft) return;
-  const b = keyEls[k]; b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 130); navigator.vibrate?.(8); sound.key();
+  const b = keyEls[k]; b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 130); buzz(8); sound.key();
+  if (!raw && prefs.dsky === 'metros') { // en metros, el registro se completa aquí y se convierte al pulsar ENTR
+    const m = metric.key(k, app.dsky.read(), app.rom); if (m) { if (m.error) banner(m.error, true); if (m.send) { if (!app.speed) setSpeed(1); queue.push(...m.send); banner(`Al ordenador le llega ${m.value.replace('-', '−')}: ${say(m.value, m.type, true)}.`); } drawDsky(); return; }
+  }
   if (k === 'P') { app.craft.agc.pro(true); app.craft.proUntil = app.craft.t + 0.2; } else app.craft.agc.key(KEYS[k]);
 }
 export function type(s) { if (!app.speed) setSpeed(1); queue.push(...s); hojas.keys(); }
@@ -167,7 +175,7 @@ $('#foot').onclick = () => { acts.open(walk, app.craft, 'm4'); setTimeout(() => 
 function ride() { const c = app.craft; if (!view.surf) { view.eva = true; wake(); setTimeout(ride, 120); return; } view.drive = goals.ride(c, view); view.az = 0; view.el = 0.24; view.zoom = 1; view.mode = 'auto'; view.cy = undefined; $('#cam').textContent = 'Vista: automática'; $('#go').hidden = true; if (!app.speed) setSpeed(1); wake(); banner(`${FLIGHTS[c.flight].crew[0]} al volante. Destino: ${goals.dest[2]}`); }
 $('#go').onclick = ride;
 // P64: mover el punto de aterrizaje con toques de palanca
-$('#lpd').append(...[['mas', '↑', 'Más lejos'], ['izda', '←', 'A la izquierda'], ['dcha', '→', 'A la derecha'], ['menos', '↓', 'Más cerca']].map(([k, t, n]) => el('button', { class: k, 'aria-label': n, onclick: () => { const c = app.craft; if (c.nudgeT) return; app.aim0 = c.aim(app.sym.LAND); c.nudge(k); navigator.vibrate?.(8); sound.key(); } }, t)));
+$('#lpd').append(...[['mas', '↑', 'Más lejos'], ['izda', '←', 'A la izquierda'], ['dcha', '→', 'A la derecha'], ['menos', '↓', 'Más cerca']].map(([k, t, n]) => el('button', { class: k, 'aria-label': n, onclick: () => { const c = app.craft; if (c.nudgeT) return; app.aim0 = c.aim(app.sym.LAND); c.nudge(k); buzz(8); sound.key(); } }, t)));
 let suggested = null;
 $('#do').onclick = () => { if (!suggested || !app.crew) return; if (!app.speed) setSpeed(1); app.crew.perform(suggested); suggested = null; };
 
@@ -236,7 +244,7 @@ export async function start(id) {
     map.runs.forEach(([a, m], i) => own.fill(m, a, map.runs[i + 1]?.[0] ?? own.length));
     Object.assign(app, { id, rom, sym, map, own, labels: Object.fromEntries(map.labels.map(([a, n]) => [n, a])), tm: new Downlink(tm), trail: [], said: {} });
     points.length = 0; app.altered = LAB.active && LAB.touched > 0; home.mark(); attach(craft); $('#back').hidden = !app.crew || !!SCENARIOS[id].rover; app.t0 = craft.t;
-    clearTimeout(app.nextT); if (SCENARIOS[id].manual) { app.auto = false; $('#auto').checked = false; } else if (!app.keepManual || SCENARIOS[id].lesson || SCENARIOS[id].dare) { app.auto = true; $('#auto').checked = true; }
+    clearTimeout(app.nextT); if (SCENARIOS[id].manual) { app.auto = false; $('#auto').checked = false; } else if (!app.keepManual || SCENARIOS[id].lesson || SCENARIOS[id].dare) { app.auto = prefs.crew || !!(SCENARIOS[id].lesson || SCENARIOS[id].dare); $('#auto').checked = app.auto; }
     $('#mission').textContent = SCENARIOS[id].title; $('#banner').hidden = true;
     $('.crewrow').hidden = !app.crew; $('#cam').hidden = !!craft.bench || id === 'csm'; view.mode = 'auto'; $('#cam').textContent = 'Vista: automática'; view.az = id === 'a13problem' ? 0.5 : id === 'a13pc2' ? 2.6 : id === 'launch' || /launch$/.test(SCENARIOS[id].file) ? 0.4 : 1.02; view.el = SCENARIOS[id].file === 'dock' ? 1.18 : id === 'a13pc2' ? 1.36 : id === 'a13problem' ? 0.42 : 0.2; view.touched = false;
     history.replaceState(null, '', '#' + id); try { localStorage.setItem('mision', id); } catch { /* sin almacenamiento */ }
@@ -266,7 +274,7 @@ function tune(now, gap) {
 app.pace = pace; const wake = () => { still = 30; };
 function crewStep(dt) {
   const { crew, craft } = app;
-  if (queue.length && (qWait -= dt) <= 0) { press(queue.shift()); qWait = 0.3; }
+  if (queue.length && (qWait -= dt) <= 0) { press(queue.shift(), true); qWait = 0.3; }
   if (!crew) return;
   if (app.auto && !queue.length) { const a = crew.tick(dt); if (a) { app.lastAct = { ...a, t: craft.t }; if (a.keys) [...a.keys].forEach((k, i) => setTimeout(() => { sound.key(); keyEls[k].classList.add('hit'); setTimeout(() => keyEls[k].classList.remove('hit'), 130); }, i * 350 / Math.max(1, app.speed))); } }
   else if (crew.queue.length) { crew.wait -= dt; if (crew.wait <= 0) { crew.type(crew.queue.shift()); crew.wait = 0.35; } }
@@ -301,7 +309,7 @@ function scope(c) {
 }
 const OFF = { prog: '  ', verb: '  ', noun: '  ', r1: '      ', r2: '      ', r3: '      ' }; // sin corriente
 function drawDsky() {
-  const d = app.craft.destroyed || app.craft.dark ? OFF : app.dsky.read();
+  let d = app.craft.destroyed || app.craft.dark ? OFF : app.dsky.read(); const met = prefs.dsky === 'metros' && d !== OFF; if (met) d = metric.show(d, app.rom, queue.length > 0); regs.forEach((r, i) => r.classList.toggle('met', met && d.met[i]));
   LAMPS.forEach(([k], i) => k && lampEls[i].classList.toggle('on', !!d[k]));
   comp.classList.toggle('on', !!d.comp);
   let moved = false; for (const k in D) moved = D[k].set(d[k]) || moved;
@@ -354,7 +362,7 @@ function status(d) {
   const noun = NOUNS.find((n) => n[0] === d.nounRaw && (!n[3] || n[3] === L));
   const pn = PROGRAM_NAMES(rom)[d.prog];
   let m = pn ? `P${d.prog}: ${pn}.` : '';
-  if (d.nounRaw === '09' && /\d{5}/.test(d.r1)) { const c = d.r1.trim().slice(-4); m += ` Alarma ${c}: ${ALARMS[c] || (c === '0000' ? 'ninguna' : 'consulta la lista de alarmas')}.`; } else if (noun && d.verbRaw !== '88') m += ` N${d.nounRaw}: ${noun[1]}.`;
+  if (d.nounRaw === '09' && /\d{5}/.test(d.r1)) { const c = d.r1.trim().slice(-4); m += ` Alarma ${c}: ${ALARMS[c] || (c === '0000' ? 'ninguna' : 'consulta la lista de alarmas')}.`; } else if (d.verbRaw !== '88') { const v = prefs.words && readout(rom, d, app.nasa); if (v) m += ` ${v}.`; else if (noun) m += ` N${d.nounRaw}: ${noun[1]}.`; }
   if (craft.destroyed) m = 'Sin alimentación.'; if (craft.dark) m = craft.fail?.agc ? 'El ordenador principal no responde.' : 'Ordenador apagado, para ahorrar corriente.';
   if ($('#meaning').textContent !== m) $('#meaning').textContent = m;
   // consejo de la tripulación
@@ -430,6 +438,7 @@ function events(d) {
   }
 }
 // Mejores notas y misiones acabadas, en este dispositivo
+app.forget = () => { best = {}; try { localStorage.removeItem('marcas'); } catch { /* */ } badges(); };
 let best = {}; try { best = JSON.parse(localStorage.getItem('marcas') || '{}') || {}; } catch { /* sin almacenamiento */ }
 const mark = (id, n) => { const old = best[id]; if (app.altered) return old; // con el programa modificado no hay récord
   if (old === undefined || n > old) { best[id] = n; try { localStorage.setItem('marcas', JSON.stringify(best)); } catch { /* sin almacenamiento */ } } return old; };
@@ -492,6 +501,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   r.addEventListener('updatefound', () => r.installing?.addEventListener('statechange', offer)); document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); });
 })().catch(() => {});
 // La pantalla no se apaga mientras corre la simulación
-let lock = null; const awake = async () => { const want = app.speed > 0 && !document.hidden; if (want && !lock) { lock = 'pide'; try { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } catch { lock = null; } } else if (!want && lock?.release) lock.release(); };
+let lock = null; const awake = async () => { const want = prefs.awake && app.speed > 0 && !document.hidden; if (want && !lock) { lock = 'pide'; try { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } catch { lock = null; } } else if (!want && lock?.release) lock.release(); };
 if (navigator.wakeLock) { setInterval(awake, 5000); document.addEventListener('visibilitychange', awake); }
-window.__app = app; app.press = press; app.type = type; app.start = start; app.setSpeed = setSpeed; app.view = view; app.back = back; app.sound = sound; app.voices = voices; app.master = master;
+window.__app = app; app.press = press; app.type = type; app.start = start; app.setSpeed = setSpeed; app.view = view; app.wake = wake; app.refresh = () => { if (app.craft) { status(app.dsky.read()); drawDsky(); } }; applyPrefs(); app.back = back; app.sound = sound; app.voices = voices; app.master = master;

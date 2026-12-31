@@ -1,7 +1,7 @@
 import { makeWiki } from './wiki.js';
 import { makeLab } from './lab.js';
 import { LAB } from '../sim/lab.js';
-import { voiceSettings } from './voicespanel.js';
+import { settingsList, sure, reset } from './settings.js';
 /* El menú de inicio: misiones, wiki y laboratorio, por encima de la nave. */
 export function makeHome({ app, $, el, num, titles, start, setSpeed, sound, banner, missions, last }) {
   const root = $('#home'), view = $('#hview'), title = $('#htitle'), backB = $('#hback'), shut = $('#hclose'); let where = null, was = 1, y = {};
@@ -18,11 +18,12 @@ export function makeHome({ app, $, el, num, titles, start, setSpeed, sound, bann
       el('div', { class: 'puertas' },
         app.craft ? entry('Volver a la nave', titles(app.id), () => api.close(), 'uno') : l ? entry('Continuar', titles(l), () => fly(l), 'uno') : entry('Empezar', 'La misión completa, desde Cabo Kennedy', () => fly('launch', true), 'uno'),
         entry('Misiones', 'Diez Apolos, del 8 al 17, y lo que nunca ocurrió', () => goto('misiones')), entry('Entrenamiento', 'Cinco lecciones cortas para empezar', () => goto('misiones', 'entrenamiento')), entry('Desafíos', 'Pruebas con nota', () => goto('misiones', 'desafios')), entry('Maniobras', 'Nueve momentos a mano', () => goto('misiones', 'maniobras')),
-        entry('Wiki del software', 'Cómo decidía el ordenador, variable a variable', () => goto('wiki')), entry('Laboratorio', n ? `${n} ${n === 1 ? 'cambio activo' : 'cambios activos'} en el programa` : 'Cambia el programa y mira qué habría pasado', () => goto('lab')), entry('Ajustes', 'Voces en inglés o en español, sonido y unidades', () => goto('ajustes')))));
+        entry('Wiki del software', 'Cómo decidía el ordenador, variable a variable', () => goto('wiki')), entry('Laboratorio', n ? `${n} ${n === 1 ? 'cambio activo' : 'cambios activos'} en el programa` : 'Cambia el programa y mira qué habría pasado', () => goto('lab')), entry('Ajustes', 'Unidades, voces, sonido, vuelo y pantalla', () => goto('ajustes')))));
   }
   function settings() {
-    const s = voiceSettings(), try1 = el('button', { class: 'btn', onclick: () => { if (!sound.on) $('#snd').click(); app.voices.solo('aguila'); } }, 'Escuchar una muestra'); s.onDub = () => {};
-    return el('div', { class: 'aj' }, s.root, el('p', {}, try1), el('p', { class: 'note' }, 'El doblaje traduce lo que dijeron de verdad, con las medidas en metros. Son voces sintéticas: no imitan a los astronautas. En las misiones inventadas las voces ya hablan siempre en español.'));
+    const s = settingsList(), hear = el('button', { class: 'btn', onclick: () => { if (!sound.on) $('#snd').click(); app.voices.solo('aguila'); } }, 'Escuchar una muestra');
+    s.root.children[1].append(el('p', {}, hear), el('small', {}, 'El doblaje traduce lo que dijeron de verdad, con las medidas en metros. Son voces sintéticas: no imitan a los astronautas. En las misiones inventadas las voces hablan siempre en español.'));
+    return el('div', { class: 'aj' }, s.root, el('section', { class: 'fin' }, el('h3', {}, 'Empezar de cero'), sure('Volver a los ajustes de fábrica', '¿Seguro? Toca otra vez', 'Ajustes de fábrica puestos', () => { reset(); s.update(); }), sure('Borrar mis notas y récords', '¿Seguro? No se pueden recuperar', 'Notas borradas', () => app.forget())));
   }
   function show(sec, path) {
     if (where) y[where] = view.scrollTop; where = sec + '/' + path; root.dataset.sec = sec || 'inicio'; let p;

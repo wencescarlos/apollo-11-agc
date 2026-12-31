@@ -1,6 +1,7 @@
 import { app, el } from '../app.js';
 import { VOICES } from './voices-data.js';
 import { FICTION } from './voices-fic-data.js';
+import { settingsList } from './settings.js';
 import { DUBS } from './voices-dub-data.js';
 /** Las grabaciones, para escucharlas sueltas, y los tonos de alarma. */
 const GROUPS = [['Descenso', (v) => /^(t|h)/.test(v[2]) || ['e:radar', 'e:gases', 'e:p64'].includes(v[2])], ['Alarmas del ordenador', (v) => /^e:120/.test(v[2])], ['Combustible', (v) => ['e:cantidad', 'e:60s', 'e:30s'].includes(v[2])], ['En la Luna', (v) => ['e:contacto', 'e:posado', ''].includes(v[2])], ['Subida del Saturn V', (v) => /^m/.test(v[2]) || ['e:ceco', 'e:ign2', 'e:seco'].includes(v[2])], ['Rumbo a la Luna', (v) => ['e:tli', 'e:reign'].includes(v[2])]];
@@ -8,16 +9,8 @@ export function voicesPanel(root) {
   let panel, flight; // el vuelo en curso va primero
   return { show: () => { const f = app.craft?.flight || 11; if (!panel || f !== flight) { flight = f; root.replaceChildren(); panel = fill(root); } panel.show(); } };
 }
-/** Los ajustes de voz y sonido: se usan aquí y en el menú de inicio. */
-export function voiceSettings() {
-  const sw = (text, get, flip) => { const i = el('input', { type: 'checkbox', onchange: () => { flip(i.checked); api.update(); } }); return { i, get, root: el('label', { class: 'switch' }, i, el('span'), text) }; };
-  const L = [sw('Voces durante el vuelo', () => app.voices.on, () => app.voices.toggle()), sw('Ruido de motores y propulsores', () => app.sound.motors, () => app.sound.hush()), sw('Datos en pies y libras, como hablaban ellos', () => !!app.nasa, (v) => app.units(v))];
-  const lang = [[false, 'Originales, en inglés'], [true, 'Dobladas al español']].map(([v, t]) => el('button', { type: 'button', onclick: () => { app.voices.setDub(v); api.update(); api.onDub?.(); } }, t));
-  const api = { root: el('div', { class: 'ajustes' }, el('strong', { id: 'voz-lang' }, 'Voces de la NASA'), el('div', { class: 'chips', role: 'group', 'aria-labelledby': 'voz-lang' }, ...lang), ...L.map((x) => x.root)), update() { lang.forEach((b, i) => b.setAttribute('aria-pressed', String(!!i === app.voices.dub))); for (const x of L) x.i.checked = x.get(); } };
-  api.update(); return api;
-}
 function fill(root) {
-  const set = voiceSettings(), group = (t, ...k) => el('section', { class: 'group' }, el('h3', {}, t), ...k);
+  const set = settingsList(true), group = (t, ...k) => el('section', { class: 'group' }, el('h3', {}, t), ...k);
   const play = (id) => { if (!app.sound.on) document.querySelector('#snd').click(); app.voices.solo(id); }, tone = (eagle) => { if (!app.sound.on) document.querySelector('#snd').click(); app.sound.unlock(); app.sound.master(eagle, true); setTimeout(() => app.sound.master(eagle, false), 3000); };
   const lines = [], item = (v) => {
     const text = el('span'), b = el('button', { class: 'btn small', onclick: () => play(v[0]) }, 'Oír');

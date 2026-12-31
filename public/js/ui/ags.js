@@ -1,5 +1,7 @@
 import { app, el, num, banner, type, digits } from '../app.js';
 import { unitOf } from '../sim/ags.js';
+import { prefs } from './settings.js';
+import { agsType, toMetric, fromMetric } from './units.js';
 /*
  * Lo que se toca del sistema de aborto: el interruptor GUID CONT y el DEDA, el teclado del AGS.
  * Todo lo que sale en sus ventanillas lo escribe el programa original; aquí solo se traduce debajo.
@@ -17,11 +19,20 @@ export function explain(a) {
 const KEYS = [['+', '+', 'Más'], ['7'], ['8'], ['9'], ['C', 'CLR', 'Borrar'], ['-', '−', 'Menos'], ['4'], ['5'], ['6'], ['R', 'READ OUT', 'Leer'], ['0'], ['1'], ['2'], ['3'], ['E', 'ENTR', 'Entrar'], ['q337', 'Altura'], ['q367', 'Subida'], ['H', 'HOLD', 'Congelar la lectura'], ['q500', 'Falta'], ['q403', 'Órbita']];   // las cuatro claras no existían: teclean la lectura por ti
 /** El DEDA: ventanillas, luz de error y teclas, con la disposición del de verdad. */
 export function makeDeda(onRead) {
-  const A = digits(3), D = digits(5, 1), err = el('div', { class: 'opr' }, 'OPR ERR'), txt = el('p', { class: 'dice', 'aria-live': 'polite' }), keys = {}; let told = '';
-  const hit = (k) => { const b = keys[k]; b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 140); app.click?.(); }, push = (k) => { const a = app.craft?.ags; if (!a) return; if (!app.speed) app.setSpeed(1); a.feed.length = 0; hit(k); if (k[0] === 'q') a.enter(`C${k.slice(1)}R`); else a.press(k); };
+  const A = digits(3), D = digits(5, 1), err = el('div', { class: 'opr' }, 'OPR ERR'), txt = el('p', { class: 'dice', 'aria-live': 'polite' }), keys = {}; let told = '', buf = null;
+  const metres = () => prefs.dsky === 'metros', dv = el('div', { class: 'v d' }, D.svg);
+  /** En metros, el dato se completa aquí y se convierte al pulsar ENTR. Devuelve si la tecla ya está atendida. */
+  const local = (a, k) => {
+    const s = a.shown, t = metres() && !/ /.test(s.addr) ? agsType(s.addr) : ''; if (!t || a.deda.err) { buf = null; return false; }
+    if ((k === '+' || k === '-') && / /.test(s.data)) { buf = { t, addr: s.addr, sign: k, s: '' }; return true; } if (!buf) return false;
+    if (/^\d$/.test(k)) { if (buf.s.length < 5) buf.s += k; return true; } if (k !== 'E') { buf = null; return false; }
+    if (buf.s.length < 5) { banner('Faltan cifras: son cinco.', true); return true; } const o = fromMetric(buf.sign, buf.s, buf.t); if (!o) { buf.s = ''; banner('Ese valor no cabe en el ordenador.', true); return true; }
+    buf.sent = true; a.enter('C' + buf.addr + o + 'E'); banner(`Al AGS le llega ${o.replace('-', '−')}.`); return true;
+  };
+  const hit = (k) => { const b = keys[k]; b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 140); app.click?.(); }, push = (k) => { const a = app.craft?.ags; if (!a) return; if (!app.speed) app.setSpeed(1); a.feed.length = 0; hit(k); if (k[0] === 'q') { buf = null; a.enter(`C${k.slice(1)}R`); } else if (!local(a, k)) a.press(k); };
   const pad = el('div', { class: 'teclas' }, ...KEYS.map(([k, t, n]) => (keys[k] = el('button', { class: (t?.length > 1 ? 't ' : '') + (k[0] === 'q' ? 'q' : ''), 'aria-label': n || k, onpointerdown: (e) => { e.preventDefault(); push(k); }, onclick: (e) => { if (e.detail === 0) push(k); } }, t || k))));
-  const e = el('div', { class: 'deda' }, el('div', { class: 'vent' }, el('div', { class: 'v' }, A.svg), el('div', { class: 'v d' }, D.svg), err), txt, pad);
-  return { e, update() { const a = app.craft?.ags; if (!a) return; a.onKey = hit; const s = a.shown; A.set(s.addr); D.set(s.sign + s.data); err.classList.toggle('on', a.deda.err); const t = explain(a); if (t !== told) txt.textContent = told = t; if (onRead && !/ /.test(s.data) && !a.deda.err) onRead(s.addr); } };
+  const e = el('div', { class: 'deda' }, el('div', { class: 'vent' }, el('div', { class: 'v' }, A.svg), dv, err), txt, pad);
+  return { e, update() { const a = app.craft?.ags; if (!a) return; a.onKey = hit; const s = a.shown; A.set(s.addr); if (buf?.sent && !a.feed.length || !metres()) buf = null; const mt = buf ? { text: buf.sign + buf.s.padEnd(5, ' ') } : metres() && !/ /.test(s.addr) ? toMetric(s.sign + s.data, agsType(s.addr)) : null; dv.classList.toggle('met', !!mt); D.set(mt ? mt.text : s.sign + s.data); err.classList.toggle('on', a.deda.err); const t = buf ? `En metros: ${{ a100: 'decenas de metro', a01: 'décimas de metro por segundo', amn: 'décimas de kilómetro' }[buf.t]}. Cinco cifras y ENTR.` : explain(a); if (t !== told) txt.textContent = told = t; if (onRead && !/ /.test(s.data) && !a.deda.err) onRead(s.addr); } };
 }
 export const guidSwitch = () => {
   const b = ['pgns', 'ags'].map((g) => el('button', { 'data-v': g, onclick: () => { const c = app.craft; if (!c?.ags || c.landed && c.scenario === 'descent') return; c.setGuid(g); app.click?.(); banner(g === 'ags' ? 'GUID CONT a AGS: manda el sistema de aborto' : c.fail.agc ? 'GUID CONT a PGNS: ahí no hay nadie' : 'GUID CONT a PGNS: manda el ordenador principal', g === 'pgns' && c.fail.agc); } }, g.toUpperCase()));

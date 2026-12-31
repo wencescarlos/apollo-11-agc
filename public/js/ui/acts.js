@@ -1,3 +1,4 @@
+import { buzz } from './settings.js';
 import { el, num } from '../app.js';
 import { Manual13, Chase, Walker, Ball, gate, H_CSM } from '../sim/stunts.js';
 import { makeStick } from './panels.js';
@@ -122,7 +123,7 @@ const SITES = {
 export const walk = {
   begin(c, A) { this.w = null; this.near = null; this.over = false; this.tasks = null; },
   hand(A) { this.go = btn('Saltar', () => { const w = this.w; if (!w) return; if (this.near) this.doit(A); else w.hop(); }, 'go'); this.up = btn('Saltar', () => this.w?.hop()); return [stick((x, y) => { const w = this.w; if (w) { w.thr = -y; w.steer = x; } }), el('div', { class: 'rods' }, this.go, this.up)]; },
-  doit(A) { const t = this.near; t.done = true; A.app.view.surf.place(t.kind, t.x, t.z, this.w.yaw); A.sound.quindar(); A.banner(`${t.name}. ${t.fact}`); navigator.vibrate?.(12); this.near = null; },
+  doit(A) { const t = this.near; t.done = true; A.app.view.surf.place(t.kind, t.x, t.z, this.w.yaw); A.sound.quindar(); A.banner(`${t.name}. ${t.fact}`); buzz(12); this.near = null; },
   arm(A) {
     const c = A.c, v = A.app.view; if (!v.surf) { v.eva = true; return; } const yaw = v.surf.g.rotation.y, T = (x, z) => [x * cos(yaw) + z * sin(yaw), -x * sin(yaw) + z * cos(yaw)], [x, z] = T(1.2, 11.5); this.w = v.drive = new Walker(v.field(c), x, z, yaw); v.surf.clear(true); v.az = 0; v.el = 0.2; v.zoom = 1; v.mode = 'auto'; v.cy = undefined; this.home = T(0, 4.8);
     this.tasks = (SITES[c.flight || 11] || SITES[0]).map(([kind, a, b, name, verb, fact]) => { const [X, Z] = T(a, b); return { kind, x: X, z: Z, name, verb, fact, done: false }; }); this.next = this.tasks[0]; for (const t of this.tasks) if (t.kind === 'rock') v.surf.place('sample', t.x, t.z, 1, t);

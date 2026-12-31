@@ -26,7 +26,7 @@ export class Sound {
   hush() { this.motors = !this.motors; try { localStorage.setItem('motores', this.motors ? 'si' : 'no'); } catch { /* sin almacenamiento */ } }
   build() {
     const C = window.AudioContext || window.webkitAudioContext; const c = (this.ctx = new C());
-    const comp = c.createDynamicsCompressor(); comp.connect(c.destination);
+    const comp = c.createDynamicsCompressor(); this.bus = c.createGain(); this.bus.gain.value = this.vol ?? 1; this.bus.connect(c.destination); comp.connect(this.bus);
     this.out = c.createGain(); this.out.gain.value = 0.8; this.out.connect(comp);
     const n = c.sampleRate * 3, b = (this.noise = c.createBuffer(1, n, c.sampleRate)), d = b.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
@@ -50,24 +50,26 @@ export class Sound {
     g.gain.setValueAtTime(gain, t + len - 0.008); g.gain.linearRampToValueAtTime(0, t + len);
     o.connect(g).connect(this.out); o.start(t); o.stop(t + len);
   }
-  key() { if (this.ready) { this.burst('bandpass', 1900, 1.2, 0.5, 0.025); this.burst('lowpass', 320, 1, 0.5, 0.05, 0.012); } }
+  /** Volumen general, volumen de las voces y ruido de teclas. */
+  levels(vol, vox, clicks) { this.vol = vol; this.vox = vox; this.clicks = clicks; this.bus?.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.05); }
+  key() { if (this.ready && this.clicks !== false) { this.burst('bandpass', 1900, 1.2, 0.5, 0.025); this.burst('lowpass', 320, 1, 0.5, 0.05, 0.012); } }
   /** Los relés que mueven los segmentos del DSKY. */
   relay() {
-    const t = performance.now(); if (!this.ready || t - this.lastRelay < 70) return; this.lastRelay = t;
+    const t = performance.now(); if (!this.ready || this.clicks === false || t - this.lastRelay < 70) return; this.lastRelay = t;
     for (let i = 0; i < 3; i++) this.burst('bandpass', 2600 + Math.random() * 1500, 3, 0.09, 0.012, i * 0.013 + Math.random() * 0.006);
   }
   /** Tono Quindar: el pitido que abría cada transmisión de Houston. */
   quindar() { if (this.ready && !this.talking) this.tone(2525, 0.25, 0, 0.18); }
   /** Una grabación original. El motor baja un poco mientras alguien habla. */
   voice(buf) {
-    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = buf; g.gain.value = 1.1; s.connect(g).connect(this.ctx.destination); s.start(); this.talking = true;
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = buf; g.gain.value = 1.1 * (this.vox ?? 1); s.connect(g).connect(this.bus); s.start(); this.talking = true;
     this.out.gain.setTargetAtTime(0.22, this.ctx.currentTime, 0.1); s.onended = () => { this.talking = false; this.out.gain.setTargetAtTime(0.8, this.ctx.currentTime, 0.4); }; return s;
   }
   /** Alarma maestra. En la nave de mando, onda cuadrada de 750 y 2.000 Hz que cambia 2,5 veces por segundo; en el módulo lunar, 3.000 Hz fijos. Suena hasta que se pulsa la luz. */
   master(eagle, on) {
     if (this.ma) { try { this.ma.stop(); } catch { /* */ } this.ma = null; } if (!on || !this.ready) return;
     const c = this.ctx, o = (this.ma = c.createOscillator()), g = c.createGain(), t = c.currentTime; g.gain.value = eagle ? 0.13 : 0.05; o.type = eagle ? 'sine' : 'square'; o.frequency.value = eagle ? 3000 : 750; if (!eagle) for (let i = 1; i < 75; i++) o.frequency.setValueAtTime(i % 2 ? 2000 : 750, t + i * 0.4);
-    o.connect(g).connect(c.destination); o.start(); o.stop(t + 30);
+    o.connect(g).connect(this.bus); o.start(); o.stop(t + 30);
   }
   /** Impacto: el golpe llega por la estructura; después, nada. */
   crash() {
