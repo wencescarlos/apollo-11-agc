@@ -143,8 +143,15 @@ houston: ['Qué podía mandar Houston', 'Datos, correcciones y programas enteros
 <p>La nave de mando tenía más de veinte. Por ejemplo: seguir lugares de la Luna con la óptica averiada (500), volver a orientarse sin la plataforma (503), meter a mano la distancia si falla la radio (515) o encender la alarma si un propulsor se queda abierto (523).</p>
 <p>De la mayoría no consta que hicieran falta. P99 sí se usó, en los Apolos 14 y 15.</p>
 <h2>Los que corren aquí</h2>
-<p>Los listados son públicos, así que se pueden probar. En este simulador funcionan tres, con los octales del manual y sobre el Luminary 210 original: el 99, el 100 y el 102. Este último lo puedes teclear tú en cualquier misión del Apolo 15 al 17 con el módulo lunar: <kbd>V25 N26 ENTR</kbd>, <kbd>1 ENTR</kbd>, <kbd>2040 ENTR</kbd>, <kbd>16000 ENTR</kbd> y <kbd>V31 ENTR</kbd>. Salta la alarma 31211 y el ordenador sigue como si nada.</p>
+<p>Los listados son públicos, así que se pueden probar. En este simulador funcionan seis, con los octales de los manuales y sobre los ordenadores originales: el 99, el 100, el 102, el 103, el 108 y, en la nave de mando, el 523. El 102 lo puedes teclear tú en cualquier misión del Apolo 15 al 17 con el módulo lunar: <kbd>V25 N26 ENTR</kbd>, <kbd>1 ENTR</kbd>, <kbd>2040 ENTR</kbd>, <kbd>16000 ENTR</kbd> y <kbd>V31 ENTR</kbd>. Salta la alarma 31211 y el ordenador sigue como si nada.</p>
 <p data-go="t6">La tecla rota</p><p data-go="a15deorbit">El final del Falcon</p>
+<h2>Cuatro desafíos inventados con programas de verdad</h2>
+<p>Las historias no ocurrieron. Los programas sí existían, y hacen lo que se ve.</p>
+<ul><li><b>El 108</b> son 21 palabras. Escribe un cero cincuenta veces por segundo en el lector averiado, para que no llegue a los 85° y el ordenador no suelte la plataforma. El manual avisa de que hay que quitarle antes los propulsores: si no, persigue el ángulo falso.</li>
+<li><b>El 103A</b> son 78. Cada dos segundos mira hacia dónde empuja el motor, según los acelerómetros, y de ahí deduce cómo está la nave. Deja en el nombre 87 los ángulos que quiere el guiado, y el comandante los sigue con el AGS sujetando la nave. Se usó en los simuladores del Cabo y de Grumman.</li>
+<li><b>El 523</b> son 36. Una vez por segundo compara la postura de la nave con la que debería tener. Si se va un grado más de lo permitido, enciende la luz ISS, y con ella la alarma maestra.</li></ul>
+<p data-go="c8">La brújula loca</p><p data-go="c9">Alunizar a ciegas</p><p data-go="c10">A ciegas: el final</p><p data-go="c11">Guardia de noche</p>
+<p class="note">Lo que pone el simulador: la cruz de los mandos no existía, y los números se leían en el DSKY y en la bola. El manual del 103A no aclara quién lleva los gases con el AGS al mando; aquí los sigue llevando el ordenador. La velocidad a la que se desboca el lector también está elegida para que dé tiempo.</p>
 <h2>Y uno dictado de palabra</h2><p>En el Apolo 14, un botón de aborto averiado amenazaba con cancelar el alunizaje. Se arregló en unas dos horas con unas pocas pulsaciones, leídas por radio a la tripulación. Está contado en <a href="#wiki/aborto">Abortar el alunizaje</a>.</p>
 <p class="note">Fuentes: R-567 (módulo lunar) y R-577 (nave de mando), sección 7, MIT, 1972.</p>`],
 antenas: ['Las antenas que se movían', 'Cuatro antenas con motores para no perder el contacto.', `

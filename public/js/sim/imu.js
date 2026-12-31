@@ -6,6 +6,7 @@ const GYRO_PULSE = (2 * Math.PI) / 2097152;        // 0,618 segundos de arco
 
 /** Plataforma inercial: tres cardanes con sus CDU y tres acelerómetros de péndulo (PIPA). */
 export class IMU {
+  /** fault: averías de los lectores de ángulos (CDU), por eje: X, Y y Z. */
   constructor(agc, { pipa, bias = [0, 0, 0], scale = [1, 1, 1] }) {
     Object.assign(this, { agc, pipa, bias, scale });
     this.platform = I3();                           // ejes de la plataforma en coordenadas inerciales
@@ -33,9 +34,12 @@ export class IMU {
     } else this.angles = gimbalAngles(mm(body, transpose(this.platform)));
     if (c12 & 0o20) { agc.erasable[REG.CDUX] = agc.erasable[REG.CDUY] = agc.erasable[REG.CDUZ] = 0; }
     else {
-      agc.setCDU(REG.CDUX, Math.round(this.angles.outer * CDU_PER_RAD));
-      agc.setCDU(REG.CDUY, Math.round(this.angles.inner * CDU_PER_RAD));
-      agc.setCDU(REG.CDUZ, Math.round(this.angles.middle * CDU_PER_RAD));
+      const A = [this.angles.outer, this.angles.inner, this.angles.middle];
+      for (let i = 0; i < 3; i++) {
+        const f = this.fault?.[i]; // lector averiado: 0, mudo; otro número, cuentas por segundo que mete él solo
+        if (f == null) agc.setCDU(REG.CDUX + i, Math.round(A[i] * CDU_PER_RAD));
+        else if (f) { const x = (this.run = (this.run || 0) + f * dt), n = Math.trunc(x); this.run = x - n; if (n) agc.setCDU(REG.CDUX + i, agc.erasable[REG.CDUX + i] + n); }
+      }
     }
     const a = mv(this.platform, force);
     for (let i = 0; i < 3; i++) {

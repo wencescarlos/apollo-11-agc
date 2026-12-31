@@ -65,8 +65,9 @@ export class LunarModule {
     bit(0o30, 1, this.abort === 'descent'); bit(0o30, 4, this.abort === 'stage');
     bit(0o30, 2, !this.staged);
     bit(0o30, 3, this.armed);
-    bit(0o31, 13, this.mode === 'hold');
-    bit(0o31, 14, this.mode === 'auto');
+    const off = this.crisis?.kind === 'ciegas' && this.guid === 'ags';   // MODE CONTROL PGNS a OFF, como manda el EMP 103A: solo cuenta el del AGS
+    bit(0o31, 13, this.mode === 'hold' && !off);
+    bit(0o31, 14, this.mode === 'auto' && !off);
     bit(0o32, 9, false); bit(0o32, 10, false);
   }
   setMode(m) { this.mode = m; this.setSwitches(); }
@@ -78,7 +79,7 @@ export class LunarModule {
   /** Muere el ordenador principal: la pantalla se apaga, los propulsores callan y los relés del motor se quedan donde estaban. */
   killAGC() { if (this.fail.agc) return; this.clock0 = agcClock(this.agc) - this.t; this.fail.agc = true; this.jetMask = 0; this.dark = true; }
   /** Interruptor GUID CONT: PGNS o AGS. Con el AGS no hay mando de gases automático: el piloto lo toma donde estaba. */
-  setGuid(g) { if (!this.ags || g === this.guid) return; this.guid = g; if (g === 'ags') { this.ags.start = this.engineOn; if (!this.staged) { this.manualThrottle = Math.max(this.manualThrottle, Math.min(1, this.auto * 0.075)); this.auto = 0; } } else this.manualThrottle = 0; this.jetMask = 0; this.jetOn.fill(0); }
+  setGuid(g) { if (!this.ags || g === this.guid) return; if (this.crisis && g === 'ags') this.setMode('hold'); this.guid = g; if (this.crisis) this.setSwitches(); if (g === 'ags') { this.ags.start = this.engineOn; if (!this.staged && !this.crisis) { this.manualThrottle = Math.max(this.manualThrottle, Math.min(1, this.auto * 0.075)); this.auto = 0; } } else this.manualThrottle = 0; this.jetMask = 0; this.jetOn.fill(0); }
   /** Microcorte de alimentación: el ordenador rearranca por hardware y debe recuperar el vuelo. */
   powerGlitch() { this.agc.gojam(); }
   setRHC(p, y, r) {
@@ -103,7 +104,7 @@ export class LunarModule {
   /** Interruptor ENG GMBL: un momento en OFF y de vuelta a ENABLE. Es el bit 9 del canal 32. */
   gmbl() { this.agc.setInput(0o32, 0o400, 0); this.gmblT = this.t + 0.15; }
   /** Interruptor de velocidad de descenso: +1 frena la bajada 1 pie/s, -1 la acelera. */
-  rod(d) { if (this.guid === 'ags') { this.manualThrottle = Math.max(0, Math.min(0.9, this.manualThrottle + d * 0.012)); return; } this.agc.key2(d > 0 ? 0o40 : 0o100); this.rodUntil = this.t + 0.15; }
+  rod(d) { if (this.guid === 'ags' && !this.crisis) { this.manualThrottle = Math.max(0, Math.min(0.9, this.manualThrottle + d * 0.012)); return; } this.agc.key2(d > 0 ? 0o40 : 0o100); this.rodUntil = this.t + 0.15; }
 
   channel(ch, v) {
     if (ch === 5 || ch === 6) {
@@ -294,7 +295,7 @@ export class LunarModule {
     if (this.proUntil && this.t > this.proUntil) { a.pro(false); this.proUntil = 0; }
     if (this.fail.drift) this.imu.platform = rotateBasis(this.imu.platform, [0, this.fail.drift * RAD / 60 * dt, 0]);
     if (this.ags) this.ags.step(this, spin || this.w, mv(this.body, acc), dt);
-    if (!this.fail.agc) this.imu.step(this.body, acc, dt);
+    this.imu.fault = this.fail.cdu; if (!this.fail.agc) this.imu.step(this.body, acc, dt);
     this.t += dt;
   }
 
@@ -344,7 +345,7 @@ export class LunarModule {
   save() {
     const o = { agc: this.agc.save(), imu: { platform: this.imu.platform, rem: this.imu.rem, angles: this.imu.angles, bias: this.imu.bias, scale: this.imu.scale } };
     for (const k of ['t', 'r', 'v', 'body', 'w', 'moonRadius', 'mass', 'staged', 'landed', 'contact', 'touchdown', 'gimbal', 'auto', 'thrust', 'manualThrottle',
-      'antenna', 'mode', 'armed', 'jetMask', 'jetSince', 'tape', 'rrSteal', 'frac', 'stopped', 'scenario', 'orbit', 'ignited', 'what', 'noV57', 'fail', 'abort', 'destroyed', 'damaged', 'liftoff', 'sep', 'sepState', 'impactV', 'proUntil', 'rodUntil', 'omega', 'flight', 'land', 'docked', 'met0', 'burn', 'valve', 'guid', 'dark', 'clock0', 'solo', 'rdv', 'leap', 'leap0', 'gain', 'end', 'smooth', 'pits', 'settle', 'alone', 'tecla']) o[k] = this[k];
+      'antenna', 'mode', 'armed', 'jetMask', 'jetSince', 'tape', 'rrSteal', 'frac', 'stopped', 'scenario', 'orbit', 'ignited', 'what', 'noV57', 'fail', 'abort', 'destroyed', 'damaged', 'liftoff', 'sep', 'sepState', 'impactV', 'proUntil', 'rodUntil', 'omega', 'flight', 'land', 'docked', 'met0', 'burn', 'valve', 'guid', 'dark', 'clock0', 'solo', 'rdv', 'leap', 'leap0', 'gain', 'end', 'smooth', 'pits', 'settle', 'alone', 'tecla', 'crisis']) o[k] = this[k];
     o.csm = this.csm; o.rr = { ...this.rr }; o.thc = this.thc;
     if (this.ags) o.ags = this.ags.save();
     return JSON.parse(JSON.stringify(o));

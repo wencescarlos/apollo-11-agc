@@ -1,5 +1,6 @@
 import { SCENARIOS } from '../sim/scenarios.js';
 import { running } from '../sim/emp.js';
+import { advice, blindNote } from '../sim/crisis.js';
 import { Rover } from '../sim/rover.js';
 /*
  * Entrenamiento, desafíos y paseos en coche. Cada lección es una lista de pasos: qué hacer y cómo saber que está hecho.
@@ -58,6 +59,7 @@ export const DARES = {
   c4: { ring: (c) => { const p = spot(c); return [p[0] - 70, p[1] + 170, 10]; }, note: (c, T, g) => { const d = near(spot(c), g); return [fine(T) * 0.4 + 6 * Math.max(0, 1 - Math.max(0, d - 4) / 35), `Has tocado a ${Math.round(d)} m del centro, con ${Math.round(T.prop)} kg de sobra.`]; } },
   c5: { ring: () => [-780, -70, 35], note: (c, T, g) => { const d = near(spot(c), g); return [fine(T) * 0.3 + 7 * Math.max(0, 1 - Math.max(0, d - 25) / 300), `Has tocado a ${Math.round(d)} m del centro, sin salir de los programas de 1969.`]; } },
   c7: { note: (c, T) => { const s = Math.max(0, 1 - (T.slope || 0) / 10); return [fine(T) * 0.4 + 3 * s + 3 * Math.min(1, T.prop / 250), `Suelo ${T.why === 'fair' ? 'pasable' : 'llano'}, ${one(T.slope || 0)}° de cuesta y ${Math.round(T.prop)} kg en los depósitos. A Armstrong le quedaban unos 350.`]; } },
+  c8: { note: () => [0, ''] }, c11: { note: () => [0, ''] }, c9: { note: (c, T) => blindNote(c, T ? fine(T) : 0) }, c10: { note: (c, T) => blindNote(c, T ? fine(T) : 0) }, // el 8 y el 11 ponen su nota en sim/crisis.js
   c6: { dock: true, note: (c) => { const [v, off, ang] = c.dockV; return [Math.max(0, 10 - off * 14 - ang * 0.5 - Math.abs(v - 0.15) * 9), `${one(v)} m/s, ${Math.round(off * 100)} cm de desvío y ${one(ang)}° de ángulo.`]; } },
 };
 /** Destinos del coche: metros al norte y hacia delante (al oeste) desde el lugar previsto. */
@@ -72,7 +74,7 @@ export class Goals {
     const s = SCENARIOS[id]; Object.assign(this, { id, lesson: LESSONS[id] || null, dare: DARES[id] || null, step: 0, mem: {}, over: false, ring: null, drive: null, fly: null });
     if (this.dare) { this.dare.start?.(c); this.ring = this.dare.ring?.(c) || null; if (this.ring && c.ground && !c.smooth) { const [y, z, R] = this.ring, q = c.ground.find(y + c.land[0], z + c.land[1], 120); if (q && q.r) this.ring = [q.y - c.land[0], q.z - c.land[1], R]; } }
   }
-  text() { const L = this.lesson; return L && !this.over ? `${this.step + 1} de ${L.steps.length}. ${L.steps[this.step][0]}` : null; }
+  text(d) { const c = this.app.craft; if (c?.crisis && !c.crisis.over) return advice(c, d || this.app.dsky.read()); const L = this.lesson; return L && !this.over ? `${this.step + 1} de ${L.steps.length}. ${L.steps[this.step][0]}` : null; }
   /** Unas diez veces por segundo. Devuelve 'paso' al superar uno y 'fin' al acabar la lección. */
   update(c, d) {
     const L = this.lesson; if (!L || this.over) return null; if (c.destroyed || c.damaged) return null;

@@ -5,7 +5,7 @@ import { MU_MOON } from '../sim/lm.js';
  */
 const ALT = [12000, 9000, 6000, 3000, 1500, 1000, 700, 500, 300, 200, 150, 100, 75, 50, 30, 20, 10, 5];
 /** Misiones que nunca ocurrieron así. */
-export const invented = (id) => /^x/.test(id || '') || ['c3', 'm1', 'm8', 'm9', 'a13pdi', 'a13final', 'rte', 'rteentry', 'a15deorbit', 'c7'].includes(id);
+export const invented = (id) => /^x/.test(id || '') || ['c3', 'm1', 'm8', 'm9', 'a13pdi', 'a13final', 'rte', 'rteentry', 'a15deorbit', 'c7', 'c8', 'c9', 'c10', 'c11'].includes(id);
 /** Altura más baja y más alta de la órbita, en km. */
 export function orbit(c) { const mu = c.earth ? 3.986004418e14 : MU_MOON * (c.stage && c.fail?.gravity || 1), R = c.earth ? 6373338 : c.moonRadius, r = len(c.r), v = len(c.v), a = 1 / (2 / r - v * v / mu), h = len(cross(c.r, c.v)), e = Math.sqrt(Math.max(0, 1 - h * h / mu / a)); return [(a * (1 - e) - R) / 1000, a > 0 ? (a * (1 + e) - R) / 1000 : Infinity]; }
 /** Cuántas variantes hay de cada frase. */
@@ -44,15 +44,18 @@ const GRAVE = ['brace', 'over', 'dry', 'cut', 'sink', 'lean', 'spin', 'drift', '
 export const scary = (o) => GRAVE.some((k) => o[k]);
 /** Acoplarse demasiado deprisa. */
 export const rushed = (c) => { if (!/^(re)?dock$/.test(c.phase) || c.docked || !c.probe || !c.target || c.target.kind === 'saturn') return false; const q = c.probe(); return !!q && q.d < 14 && q.v[0] < -0.75; };
+/** En los desafíos con programas de emergencia hay guion propio: estas frases sobran. */
+const HUSH = /^(ign|thr|nothr|radar|noradar|v57|nav\w+|p64\w*|p65\w*|p66|down\w*|stay|abort|stage|gimbal|nogimbal|work_.|calm_.|recover_.|late|noign|restart2?)$/;
 export class Drama {
   constructor(c) { this.next = {}; this.last = {}; this.count = {}; this.spoke = performance.now(); this.since = {}; this.scare = 0; this.done = new Set(); this.tig = c?.ignited ? -1e9 : null; this.rst = c?.agc.restarts || 0; this.code = 0; this.alarms = 0; this.zaps = 0; this.pend = null; this.t = c?.t; }
   /** y: los símbolos del programa, para leer lo que cree el ordenador. say(id, urgente) solo se llama una vez por frase. reg: dirección de la última alarma. */
   step(c, d, reg, out, y) {
     this.y = y;
-    const send = (id, urgent) => { this.spoke = performance.now(); out(id, +urgent || 0, c); }, say = (id, urgent) => { if (this.done.has(id)) return; this.done.add(id); send(id, urgent); }, F = c.fail || {}, n = c.agc.restarts - this.rst; this.rst = c.agc.restarts;
+    const send = (id, urgent) => { if (c.crisis && HUSH.test(id)) return; this.spoke = performance.now(); out(id, +urgent || 0, c); }, say = (id, urgent) => { if (this.done.has(id)) return; this.done.add(id); send(id, urgent); }, F = c.fail || {}, n = c.agc.restarts - this.rst; this.rst = c.agc.restarts;
     /** Una frase con variantes: cada vez la siguiente, y no antes de «every» segundos. */
     const vary = (k, urgent, every) => { if (c.t - (this.last[k] ?? -1e9) < every * (1 + 0.5 * Math.min(4, this.count[k] || 0))) return false; this.last[k] = c.t; const i = this.next[k] ??= Math.floor(Math.random() * MANY[k]); this.next[k] = (i + 1) % MANY[k]; this.count[k] = (this.count[k] || 0) + 1; send(k + '_' + 'abcd'[i], urgent); return true; };
     if (c.destroyed) { this.gone ??= performance.now(); this.after(c, (performance.now() - this.gone) / 1000, say, vary); return; }
+    if (c.crisis && c.crisis.kind !== 'ciegas') return;
     if (c.end) { this.farewell(c, d, say); return; }
     if (late(c, y)) say(c.stage ? c.scenario === 'ascent' ? 'nolift' : 'noign' : dot(c.v, c.v) / 2 > 4.9028e12 / len(c.r) && !c.earth ? 'noburn' : 'noburn2', 1);
     if (F.agc) say(c.stage ? 'dead' : 'deadcm', true);

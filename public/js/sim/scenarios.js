@@ -8,6 +8,8 @@ import { AGS, columbia, agcClock, fpFor } from './ags.js';
 import { believed, uplink } from './rr.js';
 import { Terrain, unpack } from './terrain.js';
 import { Ground } from './ground.js';
+import { open } from './crisis.js';
+import { EMP103, poke } from './emp.js';
 import { CHAPTERS, FLIGHTS } from './flights.js';
 export { FLIGHTS, rename } from './flights.js';
 
@@ -97,6 +99,10 @@ export const SCENARIOS = {
   c5: { rom: 'luminary099', file: 'p64', craft: 'Eagle', dare: true, title: 'Solo con el ordenador', flat: true, when: 'A 2.300 m, objetivo a 350 m del punto fijado', text: 'Lleva la nave al círculo moviendo el punto de aterrizaje, sin tocar la palanca.' },
   c6: { ...C, file: 'redock', dare: true, manual: true, approach: true, title: 'Acoplamiento de precisión', when: 'A 45 m del Eagle', text: 'Suave, centrado y recto. Cada centímetro resta.' },
   c7: { rom: 'luminary099', file: 'p64', craft: 'Eagle', dare: true, title: 'El cráter West', when: 'A 2.300 m, con el ordenador apuntando mal', text: 'El 20 de julio el ordenador llevaba al Eagle a un cráter lleno de rocas. Aquí también, y nadie lo va a esquivar por ti.', pits: [[-985, -329, 90, 0.95]] },
+  c8: { rom: 'luminary210', file: 'falcon', craft: 'Falcon', flight: 15, dare: true, crisis: true, title: 'La brújula loca', when: 'Apolo 15, en órbita, una vuelta antes de bajar', text: 'Un ángulo que no existe enloquece al ordenador. Tienes tres minutos para cargar y lanzar un programa de emergencia de verdad, el EMP 108.' },
+  c9: { rom: 'luminary210', file: 'a15pdi', craft: 'Falcon', flight: 15, dare: true, crisis: true, manual: true, flat: true, title: 'Alunizar a ciegas', when: 'Apolo 15, los doce minutos enteros', text: 'Los tres lectores de ángulos mueren justo antes de encender. El EMP 103A deduce cómo está la nave, y tú la llevas a mano siguiendo sus números.' },
+  c10: { rom: 'luminary210', file: 'a15ciegas', craft: 'Falcon', flight: 15, dare: true, crisis: true, manual: true, flat: true, title: 'A ciegas: el final', when: 'A 3 km de altura, poco antes de P64', text: 'La última parte del desafío anterior, la más movida: la nave se endereza, y hay que posarla siguiendo la cruz.' },
+  c11: { rom: 'artemis072', file: 'guardia', craft: 'Endeavour', flight: 15, dare: true, crisis: true, title: 'Guardia de noche', when: 'Worden, solo en órbita lunar', text: 'Houston te carga un vigilante, el EMP 523, y te manda a dormir. Si suena la alarma, hay un propulsor abierto y tienes que encontrarlo a oscuras.' },
   // Maniobras a mano
   m1: { ...C, file: 'm1', stunt: true, title: 'Reentrada a mano', when: 'A 122 km de altura y 11 km por segundo', text: 'Gira la cápsula para dirigir su sustentación. Ni rebotar ni aplastarse, y caer junto al portaaviones.' },
   m2: { rom: 'lm131r1', file: 'a13pc2', craft: 'Aquarius', flight: 13, stunt: true, title: 'Apolo 13: catorce segundos', when: '105 horas de vuelo, con el ordenador apagado', text: 'Apunta con la Tierra en la ventanilla, enciende a la hora y corta con el reloj.' },
@@ -141,6 +147,7 @@ export function build(id, rope, snap, image) {
     if (s.lesson || s.flat) craft.smooth = true;
     if (s.dare) craft.alone = true;
     if (s.pits) craft.pits = s.pits;
+    if (s.crisis) { open(craft, id); if (id === 'c9') poke(agc.erasable, EMP103); }
   } else {
     craft = new CommandModule(agc, { scenario: 'bench', bench: true, r: [0, 0, 0], v: [0, 0, 0], body: I3(), pipa: s.rom === 'luminary099' ? 0.01 : 0.0585,
       pipaBias: [0, 0, 0], pipaScale: [1, 1, 1] });
@@ -175,5 +182,6 @@ export async function load(id) {
   const s = SCENARIOS[id];
   const [rope, snap] = await Promise.all([get(`roms/${s.rom}.bin`, 'bin'), s.file ? get(`data/${s.file}.json`) : null]);
   const c = build(id, rope, snap, snap?.lvs && await get(image(snap))); if (agsAt(id) !== null) mother(c, id, await get(`data/${s.rom.replace('nby71', '')}.sym.json`)); await alter(c, s.rom); if (agsAt(id) !== null) equip(c, id, await agsRom(fpFor(c.flight)));
+  if (snap?.ags && !c.ags) c.ags = new AGS(await agsRom(snap.ags.fp), snap.ags.fp).load(snap.ags);
   return ground(c);
 }

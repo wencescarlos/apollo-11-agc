@@ -28,7 +28,7 @@ export class CommandModule {
       moonRadius: init.moonRadius || 1737400, rcs: init.rcs ?? 500, dry: init.dry ?? 16200, accel: [0, 0, 0], thrust: 0, landed: false, mode: init.mode || 'auto' });
     this.imu = new IMU(agc, { pipa: init.pipa ?? 0.0585, bias: init.pipaBias, scale: init.pipaScale });
     this.fired = 0;
-    this.jetMask = 0; this.jetSince = 0; this.jetOn = new Float64Array(16); this.jetLevel = new Float64Array(16);
+    this.stuck = -1; this.shut = 0; this.jetMask = 0; this.jetSince = 0; this.jetOn = new Float64Array(16); this.jetLevel = new Float64Array(16);
     this.rhc = [0, 0, 0]; this.optics = new Optics(agc); agc.onOptics = (axis, v) => this.optics.drive(axis, v);
     agc.onChannel = (c, v) => this.channel(c, v);
     agc.onRadar = () => 0;
@@ -68,7 +68,7 @@ export class CommandModule {
       const cyc = dt * MCT_PER_SECOND;
       let F = [0, 0, 0], T = [0, 0, 0], used = 0;
       for (let i = 0; i < 16; i++) {
-        const k = this.rcs > 0 ? Math.min(1, this.jetOn[i] / cyc) : 0;
+        const k = !(this.rcs > 0) || this.shut & 1 << i ? 0 : i === this.stuck ? 1 : Math.min(1, this.jetOn[i] / cyc);   // shut: propulsores apagados con su interruptor; stuck: el que se ha quedado abierto
         this.jetLevel[i] = k; this.jetOn[i] = 0;
         if (k) { this.fired |= 1 << i; T = add(T, mulS(JETS[i][1], k)); F = add(F, mulS(JETS[i][2], k)); used += k; }
       }
@@ -98,7 +98,7 @@ export class CommandModule {
   }
   save() {
     const o = { kind: 'csm', agc: this.agc.save(), imu: { platform: this.imu.platform, rem: this.imu.rem, angles: this.imu.angles, bias: this.imu.bias, scale: this.imu.scale, pipa: this.imu.pipa } };
-    for (const k of ['scenario', 'bench', 't', 'r', 'v', 'body', 'w', 'moonRadius', 'rcs', 'dry', 'mode', 'jetMask', 'jetSince', 'frac', 'refT', 'optMode']) o[k] = this[k]; o.optMode = this.optics.mode;
+    for (const k of ['scenario', 'bench', 't', 'r', 'v', 'body', 'w', 'moonRadius', 'rcs', 'dry', 'mode', 'jetMask', 'jetSince', 'frac', 'refT', 'optMode', 'stuck', 'shut', 'crisis', 'flight']) o[k] = this[k]; o.optMode = this.optics.mode;
     return JSON.parse(JSON.stringify(o));
   }
   static restore(agc, s) {

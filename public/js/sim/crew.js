@@ -3,6 +3,7 @@ import { Encounter } from './encounter.js';
 import { nextDeorbit, watchEnd } from './p99.js';
 import { send } from './uplink.js';
 import { nextKey } from './emp.js';
+import { runCrisis, nextCrisis, follow } from './crisis.js';
 import { coast } from './rr.js';
 import { len } from './math.js';
 
@@ -19,6 +20,7 @@ export class Crew {
   get chasing() { const { lm } = this; return !!(lm.orbit && lm.staged && lm.csm && !lm.end && !lm.tecla && this.sym && lm.guid === 'pgns' && !lm.fail.agc && !lm.docked && !lm.pilot && !lm.destroyed); }
   /** Lo que se hace con las manos, aunque el piloto automático de los procedimientos esté apagado. */
   manual(dt) {
+    if (this.lm.crisis) runCrisis(this, dt);
     if (this.chasing) this.enc.fly(dt); const { lm } = this, a = this.sym?.CHANBKUP;
     // Apolo 16 llevaba grabado que el ordenador no hiciera caso a los botones de aborto: hay que pedir P70 o P71 por teclado
     if (a && lm.abort && !lm.landed && !lm.orbit && !this.asked && !lm.fail.agc && lm.guid === 'pgns' && lm.agc.erasable[a] & 9 && /^6[3-6]$/.test(this.dsky.read().prog)) { this.asked = true; this.queue = ['R', ...'V37E' + (lm.abort === 'stage' ? '71E' : '70E')]; this.wait = 0.5; lm.news = 'Este ordenador no escucha el botón: V37 para abortar'; }
@@ -32,6 +34,7 @@ export class Crew {
     const { lm, done } = this, d = this.look(), vn = d.verbRaw + d.nounRaw; let f = d.flashing;
     const act = (id, text, keys, extra) => ({ id, text, keys, ...extra });
     if (lm.destroyed) return null;
+    if (lm.crisis) return nextCrisis(this, d, act);
     if (lm.fail.agc || lm.guid === 'ags') return this.nextAGS(act);
     if (this.chasing) return this.enc.next(d, vn, act);
     if (lm.scenario === 'ascent') return this.nextAscent(d, vn, f, act);
@@ -165,11 +168,11 @@ export class Crew {
   }
   tick(dt) {
     if (this.lm.hand > this.lm.t + 3) this.lm.hand = this.lm.t + 3;
-    this.land(dt); this.manual(dt); if (this.lm.end) watchEnd(this.lm, dt);
+    this.land(dt); this.manual(dt); if (this.lm.crisis?.kind === 'ciegas') follow(this); if (this.lm.end) watchEnd(this.lm, dt);
     this.release -= dt;
     if (this.queue.length) {
       this.wait -= dt;
-      if (this.wait <= 0) { this.type(this.queue.shift()); this.wait = this.radio ? 0.14 : 0.35; this.sent = this.lm.t; }
+      if (this.wait <= 0) { this.type(this.queue.shift()); this.wait = this.radio ? this.lm.crisis ? 0.09 : 0.14 : 0.35; this.sent = this.lm.t; }
       return null;
     }
     const a = this.next();
@@ -195,6 +198,7 @@ export class Crew {
     else if (a.do === 'stage') lm.stage();
     else if (a.do === 'drop') { lm.sep = lm.t; lm.sepState = { r: lm.r, v: lm.v, body: lm.body }; lm.stage(); lm.abort = ''; lm.setSwitches(); }
     else if (a.do === 'guid') lm.setGuid('ags');
+    else if (a.do === 'start') lm.ags.start = true;
     else if (a.do === 'agsabort') lm.abortDescent();
     else if (a.do === 'stop') { lm.stopped = true; lm.arm(false); lm.ags?.enter('C413+10000E'); }
     else if (a.do === 'fall') { lm.leap = lm.leap0 = Math.max(0, fall(lm) - 45); }

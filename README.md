@@ -267,6 +267,10 @@ Con el ordenador muerto y SC CONT en SCS, un piloto automático que solo mira el
 
 Los paseos montan los instrumentos que llevó cada vuelo (`SITES`, en `acts.js`). Las formas y las distancias están simplificadas.
 
+## Desafíos con programas de emergencia
+
+`sim/crisis.js` lleva cuatro historias inventadas (`c8` a `c11`) sobre tres programas de memoria borrable reales: EMP 108 y 103A en Luminary 210 (R-567, sección 7) y EMP 523 en Artemis 72 (R-577, sección 7). Los listados están en `sim/emp.js`, los mandos en `ui/crisis.js` y los puntos de partida los crea `tools/make-crisis.mjs`. `test/crisis.js` los juega enteros, también cuando salen mal.
+
 ## Antenas
 
 `public/js/ui/antennas.js` mueve la parabólica de banda S del módulo lunar y la de alta ganancia de la nave de mando, que siguen a la Tierra; el radar de encuentro, según sus dos ejes; y el de aterrizaje, con sus dos posiciones. Los topes son aproximados y perder la señal no corta voces ni telemetría.
