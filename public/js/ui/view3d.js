@@ -4,6 +4,7 @@ import { rotateBasis, tmv, unit, dot, cross, mulS, add, sub, len } from '../sim/
 import { View } from './view.js';
 import { Surface } from './surface.js';
 import { EarthView, reticle } from './earthview.js';
+import { lmAntennas, landingRadar, csmAntenna, turn, inside, lmReach, csmReach, earthFrom } from './antennas.js';
 import { Ground, SITE } from '../sim/ground.js';
 
 /*
@@ -144,7 +145,8 @@ export function descentStage(M, legs = true) {
   for (const x of [-0.22, 0.22]) k.rod(M.alu, [x, -0.35, -2.45], [x, -2.05, -3.95], 0.02, 4); for (let i = 0; i < 8; i++) { const t = i / 8; k.rod(M.alu, [-0.22, -0.4 - t * 1.6, -2.5 - t * 1.42], [0.22, -0.4 - t * 1.6, -2.5 - t * 1.42], 0.016, 4); }
   return k.build();
 }
-export function ascentStage(M) {
+/** bare: sin las antenas que giran, que van aparte. */
+export function ascentStage(M, bare) {
   const k = new Kit();
   k.add(M.alu, cyl(1.17, 1.17, 1.15, 22), [0, 1.05, -0.62], [PI / 2, 0, 0]);                       // cabina cilíndrica
   const face = [[-1.12, 0.55], [-0.95, 1.5], [-0.35, 2.12], [0.35, 2.12], [0.95, 1.5], [1.12, 0.55], [0.72, 0.02], [-0.72, 0.02]];
@@ -160,8 +162,8 @@ export function ascentStage(M) {
   k.add(M.alu, cyl(0.42, 0.5, 0.32, 20), [0, 2.3, 0.1]).add(M.black, cyl(0.36, 0.36, 0.05, 20), [0, 2.47, 0.1]);
   k.add(M.bell, lathe([[0.1, 0], [0.16, -0.1], [0.3, -0.35], [0.4, -0.62]]), [0, 0.1, 0]);
   // radar de encuentro, antena de banda S y varillas VHF
-  k.rod(M.alu, [0, 2.1, -1.0], [0, 2.42, -1.25], 0.07).add(M.white, lathe([[0.001, 0], [0.18, 0.03], [0.32, 0.12], [0.33, 0.13], [0.18, 0.05], [0.001, 0.02]], 24), [0, 2.5, -1.3], [-PI / 2 + 0.2, 0, 0]).rod(M.alu, [0, 2.5, -1.3], [0, 2.56, -1.62], 0.012, 4);
-  k.rod(M.alu, [0.9, 2.0, -0.4], [1.55, 2.75, -0.35], 0.035).add(M.white, lathe([[0.001, 0], [0.2, 0.04], [0.34, 0.15], [0.35, 0.16], [0.2, 0.06], [0.001, 0.02]], 24), [1.6, 2.85, -0.3], [0.5, 0, -0.4]);
+  k.rod(M.alu, [0, 2.1, -1.0], [0, 2.5, -1.3], 0.07); if (!bare) k.add(M.white, lathe([[0.001, 0], [0.18, 0.03], [0.32, 0.12], [0.33, 0.13], [0.18, 0.05], [0.001, 0.02]], 24), [0, 2.5, -1.3], [-PI / 2 + 0.2, 0, 0]).rod(M.alu, [0, 2.5, -1.3], [0, 2.56, -1.62], 0.012, 4);
+  k.rod(M.alu, [0.9, 2.0, -0.4], [1.57, 2.8, -0.32], 0.035); if (!bare) k.add(M.white, lathe([[0.001, 0], [0.2, 0.04], [0.34, 0.15], [0.35, 0.16], [0.2, 0.06], [0.001, 0.02]], 24), [1.6, 2.85, -0.3], [0.5, 0, -0.4]);
   k.rod(M.alu, [-0.8, 1.9, 0.7], [-1.2, 3.1, 0.9], 0.02, 4).rod(M.alu, [0.8, 1.9, 0.9], [1.0, 2.9, 1.2], 0.02, 4);
   for (const x of [-1, 1]) for (const z of [-1, 1]) {
     k.rod(M.alu, [x * 0.95, 0.75, z * 0.95], [x * QZ, 0.95, z * QZ], 0.05).rod(M.alu, [x * 0.95, 1.4, z * 0.95], [x * QZ, 0.98, z * QZ], 0.035).add(M.alu, box(0.24, 0.26, 0.24), [x * QZ, 0.95, z * QZ]);
@@ -170,14 +172,14 @@ export function ascentStage(M) {
   }
   return k.build();
 }
-export function csmModel(M) {
+export function csmModel(M, bare) {
   const k = new Kit(); // morro hacia +Y
   k.add(M.chrome, cyl(1.95, 1.95, 7.4, 48), [0, 0, 0]).add(M.white, cyl(1.96, 1.96, 1.5, 48, true), [0, -2.4, 0]).add(M.dark, cyl(1.97, 1.97, 0.12, 48), [0, 3.66, 0]).add(M.dark, cyl(1.8, 1.95, 0.2, 48), [0, -3.78, 0]);
   k.add(M.chrome, lathe([[1.93, 3.75], [1.95, 3.9], [0.42, 6.75], [0.4, 7.1], [0.001, 7.12]], 48), [0, 0, 0]).add(M.alu, cyl(0.3, 0.38, 0.35, 20), [0, 7.25, 0]).rod(M.alu, [0, 7.3, 0], [0, 7.75, 0], 0.06);
   k.add(M.bell, lathe([[0.3, 0], [0.42, -0.3], [0.8, -1.2], [1.1, -2.2], [1.24, -3]], 36), [0, -3.8, 0]);
   for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.4; k.add(M.glass, box(0.34, 0.3, 0.05), [sin(a) * 1.33, 5.05, cos(a) * 1.33], [-0.49, a, 0, 'YXZ']); }
   for (let i = 0; i < 4; i++) { const a = i * PI / 2 + PI / 4, s = sin(a), c = cos(a); k.add(M.alu, box(0.5, 0.8, 0.12), [s * 2, 1.8, c * 2], [0, a, 0]); const n = cyl(0.05, 0.12, 0.25, 10, true); k.add(M.bell, n, [s * 2.13, 2.1, c * 2.13], [PI, 0, 0]).add(M.bell, n, [s * 2.13, 1.5, c * 2.13]).add(M.bell, n, [s * 2.13 + c * 0.3, 1.8, c * 2.13 - s * 0.3], [0, 0, 1.57]).add(M.bell, n, [s * 2.13 - c * 0.3, 1.8, c * 2.13 + s * 0.3], [0, 0, -1.57]); }
-  k.rod(M.alu, [0, -3.4, 1.9], [0, -3.9, 3.2], 0.05); for (const [x, y] of [[-0.42, 0.42], [0.42, 0.42], [-0.42, -0.42], [0.42, -0.42]]) k.add(M.white, lathe([[0.001, 0], [0.25, 0.06], [0.4, 0.18], [0.25, 0.08], [0.001, 0.02]], 20), [x, -3.9 + y, 3.3], [PI / 2, 0, 0]);
+  if (!bare) k.rod(M.alu, [0, -3.4, 1.9], [0, -3.9, 3.2], 0.05); if (!bare) for (const [x, y] of [[-0.42, 0.42], [0.42, 0.42], [-0.42, -0.42], [0.42, -0.42]]) k.add(M.white, lathe([[0.001, 0], [0.25, 0.06], [0.4, 0.18], [0.25, 0.08], [0.001, 0.02]], 20), [x, -3.9 + y, 3.3], [PI / 2, 0, 0]);
   return k.build();
 }
 
@@ -241,10 +243,12 @@ export class View3D {
     this.gu = { uAlt: { value: 0 }, uR: { value: 1737400 }, uMin: { value: 0.5 }, uMax: { value: 1e5 }, uOff: { value: Array.from({ length: OCT }, () => new T.Vector4()) }, uSun: { value: L3 }, uHit: { value: new T.Vector2() }, uPit: { value: new T.Vector4() }, uCrash: { value: 0 }, uGlow: { value: 0 }, uYaw: { value: 0 }, uSpan: { value: PI }, uCam: { value: new T.Vector2() }, uTer: { value: 0 }, uHg: { value: 0 }, uPos: { value: new T.Vector2() } }; for (let i = 0; i < 3; i++) Object.assign(this.gu, { ['uT' + i]: { value: null }, ['uL' + i]: { value: new T.Vector4(0, 0, 1, 0) }, ['uS' + i]: { value: new T.Vector2(1, 1) } });
     this.ground = new T.Mesh(groundGeo(FAN), new T.ShaderMaterial({ uniforms: this.gu, vertexShader: GROUND_V, fragmentShader: GROUND_F, depthTest: false, depthWrite: false, side: T.DoubleSide })); this.ground.frustumCulled = false; this.ground.renderOrder = -5; S.add(this.ground);
     // naves
-    const M = this.M; this.lm = new T.Group(); this.desc = descentStage(M); this.asc = ascentStage(M); this.lm.add(this.desc, this.asc); this.csm = csmModel(M); this.base = this.desc.clone(); S.add(this.lm, this.csm, this.base);
+    const M = this.M; this.lm = new T.Group(); this.desc = descentStage(M); this.asc = ascentStage(M, true); this.lm.add(this.desc, this.asc); this.csm = csmModel(M, true); this.hga = csmAntenna(M, { Kit, lathe, box, cyl }); this.csm.add(this.hga, new Kit().rod(M.alu, [0, -3.4, 1.9], [0, -3.95, 3.2], 0.05).build()); this.base = this.desc.clone(); S.add(this.lm, this.csm, this.base);
     const black = new T.MeshBasicMaterial({ color: 0x090807, depthTest: false, depthWrite: false, toneMapped: false });
     const shade = this.shade = (g) => { const h = new T.Group(); g.children.forEach((m) => { const q = new T.Mesh(m.geometry, black); q.matrixAutoUpdate = false; q.frustumCulled = false; q.renderOrder = -4; h.add(q); }); S.add(h); return h; };
     this.shD = shade(this.desc); this.shA = shade(this.asc); this.shB = shade(this.desc);
+    // antenas que giran
+    const kit = this.kit = { Kit, lathe, box, cyl }; this.ant = lmAntennas(M, kit); this.ant.lr = landingRadar(M, kit); this.lm.add(this.ant.sband, this.ant.rr, this.ant.lr); this.antSh = Object.values(this.ant).map((g) => shade(g));
     // toberas
     this.main = plume(0.7, 3.4, 11, 0xffc890); this.main.position.y = -2.85; this.core = plume(0.55, 0.9, 5, 0xfff0d8); this.core.position.y = -2.8; this.up = plume(0.38, 2.2, 8, 0xffd0a0); this.up.position.y = -0.5; this.lm.add(this.main, this.core, this.up);
     this.jets = ['4U','4D','3U','3D','2U','2D','1U','1D','3A','4F','1F','2A','2L','3R','4R','1L'].map((n) => {
@@ -285,7 +289,7 @@ export class View3D {
   sunDir() { return [L3.x, L3.y, L3.z]; }
   /** Punto de la escena en la pantalla, o nada si queda detrás. */
   toScreen(x, y, z) { const q = (this.tmp ??= new T.Vector3()).set(x, y, z), d = this.cam.getWorldDirection(new T.Vector3()); if (q.clone().sub(this.cam.position).dot(d) < 0.2) return null; q.project(this.cam); return [(q.x + 1) / 2 * this.w, (1 - q.y) / 2 * this.h]; }
-  reset() { this.last = null; this.eva = false; this.shot = null; this.spots = null; this.surf?.clear?.(); this.drive = null; this.cy = undefined; this.goal = null; this.aimAt = null; if (this.far) this.far.visible = false; this.hitT = null; this.baseS = null; this.gcam = null; this.foil.m.visible = this.ejecta.m.visible = false; this.glow = null; this.zoom = 1; this.earth?.reset(); }
+  reset() { this.last = null; for (const g of [...Object.values(this.ant || {}), this.hga]) if (g) g.set0 = false; this.eva = false; this.shot = null; this.spots = null; this.surf?.clear?.(); this.drive = null; this.cy = undefined; this.goal = null; this.aimAt = null; if (this.far) this.far.visible = false; this.hitT = null; this.baseS = null; this.gcam = null; this.foil.m.visible = this.ejecta.m.visible = false; this.glow = null; this.zoom = 1; this.earth?.reset(); }
 
   draw(craft) {
     this.fit(); const o = this.o, bench = !!craft.bench; this.c.style.visibility = bench ? 'hidden' : 'visible';
@@ -299,8 +303,8 @@ export class View3D {
     this.sky.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(V(loc([0, 1, 0])), V(loc([1, 0, 0])), V(loc([0, 0, 1])).negate()));
 
     { // la Tierra enseña siempre la misma cara de aquel momento: el Atlántico, con el norte hacia el norte de la Luna
-      const E = this.earthM, e = this.earthAt, qi = this.sky.quaternion.clone().invert(), d = e ? new T.Vector3(...e.dir).normalize() : this.earth0.clone().normalize().applyQuaternion(this.sky.quaternion), N = V(loc([0, 1, 0])), y = N.addScaledVector(d, -N.dot(d)).normalize(), f = d.clone().negate(), x = f.clone().multiplyScalar(cos(LON)).addScaledVector(y.clone().cross(f), sin(LON) * -1);
-      E.position.copy(d).multiplyScalar(7000).applyQuaternion(qi); E.scale.setScalar(e ? 7000 * Math.tan(e.size * PI / 360) : 118); E.quaternion.copy(qi).multiply(new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, x.clone().cross(y)))); }
+      const E = this.earthM, e = this.earthAt, qi = this.sky.quaternion.clone().invert(), d = e ? new T.Vector3(...e.dir).normalize() : (craft.stage && craft.flight && craft.flight !== 11 ? V(earthFrom(craft.flight)) : this.earth0.clone()).normalize().applyQuaternion(this.sky.quaternion), N = V(loc([0, 1, 0])), y = N.addScaledVector(d, -N.dot(d)).normalize(), f = d.clone().negate(), x = f.clone().multiplyScalar(cos(LON)).addScaledVector(y.clone().cross(f), sin(LON) * -1);
+      E.position.copy(d).multiplyScalar(7000).applyQuaternion(qi); E.scale.setScalar(e ? 7000 * Math.tan(e.size * PI / 360) : 118); this.toEarth = d.clone(); E.quaternion.copy(qi).multiply(new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, x.clone().cross(y)))); }
     // nave
     const ship = csm ? this.csm : this.lm, tq = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(V(B[1]), V(B[0]), V(B[2]).negate()));
     this.csm.visible = csm && !craft.destroyed; this.lm.visible = !csm; this.extras(craft, csm, loc, r); ship.quaternion.copy(tq); ship.position.set(0, 0, 0);
@@ -321,6 +325,7 @@ export class View3D {
     for (let i = 0; i < OCT; i++) { const c = 0.8 * 2 ** i, m = 256; U.uOff.value[i].set(((gy / c) % m + m) % m, ((gz / c) % m + m) % m, c, 0); }
     const low = alt - 3; U.uGlow.value = th && low < 90 ? min(1, k * 2.4 + (craft.staged ? 0.8 : 0)) * exp(-low / 28) : 0;
     const dv0 = this.drive; if (dv0) this.rockField(gy + dv0.x, gz - dv0.z, gnd, 1, alt, dv0); else this.rockField(gy, gz, gnd, camInfo.window ? 0 : 1, alt);
+    this.antennas(craft, csm, tq, dt, u); const antOn = !csm && alt < 900 && !dead; Object.values(this.ant).forEach((g, i) => this.project(this.antSh[i], g, gnd, antOn && (g !== this.ant.lr || !craft.staged)));
     // sombras planas sobre el terreno
     const show = !csm && alt < 900; this.project(this.shD, this.desc, gnd, show && !craft.staged && !dead); this.project(this.shA, this.asc, gnd, show && !dead); this.project(this.shB, this.base, gnd, this.base.visible && this.base.position.y - gnd < 900);
     this.lm.visible = !csm && !dead && !camInfo.window; if (csm) this.csm.visible = !camInfo.window && !dead;
@@ -342,6 +347,13 @@ export class View3D {
     if (dead && crashT > 0.25) this.noise(crashT);
   }
 
+  /** Mueve las antenas. La parabólica solo sigue a la Tierra si la ve: ni la Luna ni la propia nave en medio. */
+  antennas(c, csm, tq, dt, u) {
+    const E = this.toEarth; if (!E || c.destroyed) return; const R = c.moonRadius, h = len(c.r), seen = !(c.landed ? E.y < 0 : E.y < -sqrt(max(0, 1 - (R / h) ** 2))), A = this.ant;
+    if (!csm) { const d = inside(E, tq), off = c.dark && !c.solo, ok = seen && lmReach(d) && !off; turn(A.sband, d, dt, ok); c.link = off ? 'apagada' : !seen ? 'la Luna tapa la Tierra' : ok ? A.sband.aim.angleTo(d) < 0.09 ? 'sigue a la Tierra' : 'buscando la Tierra' : 'la tapa la nave';
+      const r = c.rr, on = r?.on, D = on ? new T.Vector3(-sin(r.t), sin(r.s) * cos(r.t), -cos(r.s) * cos(r.t)) : new T.Vector3(0, 0.35, -1); turn(A.rr, D, dt, true, on ? 60 : 10); A.lr.visible = !c.staged; A.lr.quaternion.setFromAxisAngle(new T.Vector3(1, 0, 0), (c.antenna ?? 24) * PI / 180); return; }
+    const d = inside(E, tq), ok = seen && csmReach(d); turn(this.hga, d, dt, ok); c.link = !seen ? 'la Luna tapa la Tierra' : ok ? this.hga.aim.angleTo(d) < 0.09 ? 'sigue a la Tierra' : 'buscando la Tierra' : 'la tapa la nave'; return;
+  }
   /** Lo que acompaña al Columbia: motor principal, módulo lunar acoplado y el Eagle como blanco. */
   extras(c, csm, loc, r) {
     if (!csm) { if (this.xt) this.xt.visible = this.xl.visible = this.sps.visible = false; return; } this.craftCSM = csm;

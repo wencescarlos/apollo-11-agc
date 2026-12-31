@@ -1,6 +1,7 @@
 import * as T from '../../vendor/three.module.min.js';
 import { rotateBasis, unit, dot, cross, mulS, add, sub, len } from '../sim/math.js';
 import { geo, surface, gravity, OMEGA_EARTH } from '../sim/earth.js';
+import { csmAntenna, turn, inside, csmReach } from './antennas.js';
 import { Kit, box, cyl, ball, lathe, canvasTex, plume, descentStage, ascentStage, csmModel, brokenBay, moonBall } from './view3d.js';
 
 /*
@@ -123,9 +124,9 @@ export class EarthView {
     const quad = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ uniforms: this.u, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 q; void main(){ q=position.xy; gl_Position=vec4(position.xy,1.,1.); }', fragmentShader: SKY_F })); quad.frustumCulled = false; this.q.add(quad); this.quad = quad; quad.visible = false;
     this.stars = host.stars.clone(); this.stars.material = host.stars.material.clone(); this.stars.material.transparent = true; this.stars.renderOrder = 2; this.stars.frustumCulled = false; this.sg = new T.Scene(); this.sg.add(this.stars); this.moon = new T.Mesh(ball(1, 32, 20), new T.MeshBasicMaterial({ color: 0xd8d4c8, depthTest: false })); this.sg.add(this.moon);
     this.sun = new T.DirectionalLight(0xfff4e2, 3.6); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; this.hemi = new T.HemisphereLight(0x9cc0e8, 0x6b6a55, 1); S.add(this.sun, this.sun.target, this.hemi); this.glow = new T.PointLight(0xffa050, 0, 900, 1.4); S.add(this.glow);
-    this.G = rocketParts(M); this.rk = new T.Group(); this.rk.add(...Object.values(this.G)); this.cs = csmModel(M); this.cs.position.y = CSM_REF; this.rk.add(this.cs); this.lmIn = new T.Group(); this.lmIn.add(descentStage(M, false), ascentStage(M)); this.lmIn.position.y = 91.45 - 2.5; this.rk.add(this.lmIn); S.add(this.rk);
+    this.G = rocketParts(M); this.rk = new T.Group(); this.rk.add(...Object.values(this.G)); this.cs = csmModel(M, true); this.cs.position.y = CSM_REF; this.rk.add(this.cs); this.lmIn = new T.Group(); this.lmIn.add(descentStage(M, false), ascentStage(M)); this.lmIn.position.y = 91.45 - 2.5; this.rk.add(this.lmIn); S.add(this.rk);
     this.cm = capsule(M); this.cl = this.G.les.clone(); this.cl.position.y = -REF - 1.6; this.cmg = new T.Group(); this.cmg.add(this.cm, this.cl); S.add(this.cmg);
-    this.csm = new T.Group(); this.csm.add(csmModel(M)); this.lm2 = this.lmIn.clone(); this.lm2.rotation.set(PI, 0, 0); this.lm2.position.y = 7.75 + 2.5; this.csm.add(this.lm2); this.sps = plume(1.2, 8, 34, 0xffd2a8); this.sps.position.y = -6.7; this.csm.add(this.sps); S.add(this.csm);
+    this.csm = new T.Group(); this.hga = csmAntenna(M, { Kit, lathe, box, cyl }); this.csm.add(csmModel(M, true), this.hga, new Kit().rod(M.alu, [0, -3.4, 1.9], [0, -3.95, 3.2], 0.05).build()); this.lm2 = this.lmIn.clone(); this.lm2.rotation.set(PI, 0, 0); this.lm2.position.y = 7.75 + 2.5; this.csm.add(this.lm2); this.sps = plume(1.2, 8, 34, 0xffd2a8); this.sps.position.y = -6.7; this.csm.add(this.sps); S.add(this.csm);
     this.s4b = new T.Group(); this.s4m = this.G.S4.clone(); this.s4l = this.lmIn.clone(); this.s4b.add(this.s4m, this.s4l); S.add(this.s4b);
     this.panels = Array.from({ length: 4 }, (_, i) => { const g = new T.CylinderGeometry(1.98, 3.32, 7.1, 14, 1, true, i * PI / 2, PI / 2), m = new T.Mesh(g, new T.MeshStandardMaterial({ color: 0xe4e4df, side: T.DoubleSide, roughness: 0.6 })); S.add(m); return m; });
     this.drops = {}; for (const n of ['S1', 'ring', 'S2', 'les']) { const g = new T.Group(); g.add(this.G[n].clone()); if (n === 'S2') g.add(this.G.cone.clone()); this.drops[n] = g; S.add(g); }
@@ -141,7 +142,7 @@ export class EarthView {
     this.puffs = new Puffs(S, host.tex); this.reset();
     fetch('data/earth.json').then((x) => x.json()).then((d) => { this.u.uW.value = flip(paint(2048, 1024, [-180, -90, 180, 90], unpack(d.world, d.k))); this.u.uN.value = flip(paint(2048, 2048, d.box, unpack(d.near, d.nk), true)); this.u.uB.value.set(...d.box); quad.visible = true; });
   }
-  reset() { this.last = null; this.puffs.clear(); this.lp = null; this.foc = null; this.boom = null; this.panT = null; this.cut = null; }
+  reset() { this.last = null; if (this.hga) { this.hga.aim.set(0, -1, -0.02).normalize(); this.hga.set0 = true; } this.puffs.clear(); this.lp = null; this.foc = null; this.boom = null; this.panT = null; this.cut = null; }
 
   draw(c, H) {
     const t = c.t, dt = this.last === null ? 0 : max(0, min(3, t - this.last)); if (this.last !== null && t < this.last) this.puffs.clear(); this.last = t; const wall = performance.now() / 1000, r = c.r, u = unit(r), ph = c.phase;
@@ -160,7 +161,7 @@ export class EarthView {
     // cápsula y torre de escape
     this.cmg.visible = cap && !c.destroyed; this.cmg.quaternion.copy(tq); this.cl.visible = !!c.les; const ls = c.les && c.thrust ? min(1, c.thrust / 500000) : 0; for (const f of this.lf) set(f, ls * fl); if (ph === 'entry') { const v = clamp01((c.peakG || 0) / 3); this.cm.children.forEach((m) => { if (m.material.name !== 'q') { m.material = m.material.clone(); m.material.name = 'q'; m.userData.c = m.material.color.clone(); } m.material.color.copy(m.userData.c).multiplyScalar(1 - 0.55 * v); }); }
     // nave suelta y tercera etapa con el módulo lunar
-    this.csm.visible = dock && S === 'CSM' && !c.destroyed; this.csm.quaternion.copy(tq); this.lm2.visible = !!c.extracted; set(this.sps, S === 'CSM' && c.thrust ? (c.throttle || 0) * 0.5 * fl : 0); this.sj.forEach((p, i) => { const q = max(c.jetLevel[i], (c.fired >> i) & 1 ? 0.8 : 0, this.jg[i] * 0.8); this.jg[i] = q; set(p, q > 0.06 ? min(1, q) * 0.7 : 0); });
+    this.csm.visible = dock && S === 'CSM' && !c.destroyed; this.csm.quaternion.copy(tq); if (this.csm.visible) { const d = inside(new T.Vector3(0, -1, 0), tq), ok = csmReach(d); turn(this.hga, d, dt, ok, 9); c.link = ok ? this.hga.aim.angleTo(d) < 0.09 ? 'sigue a la Tierra' : 'desplegándose' : 'la tapa la nave'; } else c.link = null; this.lm2.visible = !!c.extracted; set(this.sps, S === 'CSM' && c.thrust ? (c.throttle || 0) * 0.5 * fl : 0); this.sj.forEach((p, i) => { const q = max(c.jetLevel[i], (c.fired >> i) & 1 ? 0.8 : 0, this.jg[i] * 0.8); this.jg[i] = q; set(p, q > 0.06 ? min(1, q) * 0.7 : 0); });
     const tg = c.target; this.s4b.visible = dock && tg?.kind === 'sivb'; if (this.s4b.visible) { const q = quat(tg.body), ax = P3(tg.body[0]), o = rel(tg.r).addScaledVector(ax, -(CSM_REF - 16.85)); this.s4b.quaternion.copy(q); this.s4b.position.copy(o); this.s4l.visible = !c.extracted; }
     const pt = dock && c.marks.sepT != null ? t - c.marks.sepT : -1; this.panels.forEach((m, i) => { m.visible = pt >= 0 && pt < 90 && !!tg; if (!m.visible) return; const ang = i * PI / 2 + PI / 4, q = quat(tg.body), out = new T.Vector3(sin(ang), 0.35, cos(ang)).applyQuaternion(q), ax = P3(tg.body[0]); m.position.copy(this.s4b.position).addScaledVector(ax, 93).addScaledVector(out, pt * 1.9); m.quaternion.copy(q).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(cos(ang), 0, -sin(ang)), pt * 0.35)); });
     // Apolo 13: el estallido, el panel que falta y el oxígeno que se escapa

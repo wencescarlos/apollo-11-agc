@@ -267,6 +267,10 @@ Con el ordenador muerto y SC CONT en SCS, un piloto automático que solo mira el
 
 Los paseos montan los instrumentos que llevó cada vuelo (`SITES`, en `acts.js`). Las formas y las distancias están simplificadas.
 
+## Antenas
+
+`public/js/ui/antennas.js` mueve la parabólica de banda S del módulo lunar y la de alta ganancia de la nave de mando, que siguen a la Tierra; el radar de encuentro, según sus dos ejes; y el de aterrizaje, con sus dos posiciones. Los topes son aproximados y perder la señal no corta voces ni telemetría.
+
 ## Estructura
 
 ```

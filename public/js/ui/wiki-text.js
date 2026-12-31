@@ -6,7 +6,7 @@ export const GROUPS = [
   ['Aterrizar en la Luna', ['encendido', 'bajada', 'radar', 'mando', 'suelo', 'posarse']],
   ['Abortar', ['aborto', 'encuentro', 'abortosaturn', 'ags']],
   ['Motores, subida y vuelta', ['motor', 'subida', 'final', 'reentrada']],
-  ['Desde la Tierra y sobre la Luna', ['houston', 'experimentos']],
+  ['Desde la Tierra y sobre la Luna', ['houston', 'antenas', 'experimentos']],
   ['Cómo funciona el software', ['numeros', 'memoria', 'executive', 'reinicio', 'dsky', 'banderas', 'plataforma', 'piloto', 'saturn']],
 ];
 export const ARTICLES = {
@@ -147,6 +147,11 @@ houston: ['Qué podía mandar Houston', 'Datos, correcciones y programas enteros
 <p data-go="t6">La tecla rota</p><p data-go="a15deorbit">El final del Falcon</p>
 <h2>Y uno dictado de palabra</h2><p>En el Apolo 14, un botón de aborto averiado amenazaba con cancelar el alunizaje. Se arregló en unas dos horas con unas pocas pulsaciones, leídas por radio a la tripulación. Está contado en <a href="#wiki/aborto">Abortar el alunizaje</a>.</p>
 <p class="note">Fuentes: R-567 (módulo lunar) y R-577 (nave de mando), sección 7, MIT, 1972.</p>`],
+antenas: ['Las antenas que se movían', 'Cuatro antenas con motores para no perder el contacto.', `
+<p>Con antenas fijas se podía hablar con la Tierra, pero poco más. Para mandar televisión y muchos datos desde 380.000 km hacía falta un haz estrecho, y un haz estrecho hay que apuntarlo.</p>
+<table><tr><th>Antena</th><th>Cómo se movía</th></tr><tr><td>Banda S orientable, módulo lunar</td><td>Una parabólica de 66 cm sobre el techo, a un lado. El piloto la apuntaba a mano hacia la Tierra, y al notar la señal la seguía sola.</td></tr><tr><td>Alta ganancia, nave de mando</td><td>Cuatro parabólicas de 79 cm juntas, en un brazo del módulo de servicio. Viajaba plegada dentro del cohete y se abría al separarse. Tenía tres anchos de haz: ancho cerca de la Tierra, estrecho en la Luna.</td></tr><tr><td>Radar de encuentro</td><td>De 61 cm, delante de la cabina, sobre dos ejes. La movía el ordenador con P20.</td></tr><tr><td>Radar de aterrizaje</td><td>Debajo de la nave, con dos posiciones. Al enderezarse la nave en P64, gira 24° para seguir mirando al suelo.</td></tr></table>
+<h2>Cuándo perdían a la Tierra</h2><p>Detrás de la Luna no hay antena que valga. Y si la nave giraba, su propio cuerpo podía tapar la parabólica: había que cambiar a las antenas fijas, con menos datos. Durante el descenso del Apolo 11 la señal iba y venía por eso, y la tripulación tuvo que girar un poco la nave.</p>
+<h2>En el simulador</h2><p>Las cuatro se mueven, con la dirección real de la Tierra desde cada lugar. En Datos, «Antena» dice si siguen a la Tierra o qué las tapa. No cortan las voces ni los datos, y los topes de giro son aproximados.</p><p data-go="dock">Ver desplegarse la de la nave de mando</p><p data-go="pdi">Volar el descenso</p>`],
 experimentos: ['Los experimentos que dejaron allí', 'Una central nuclear, sismómetros y un espejo que sigue en uso.', `
 <p>El Apolo 11 llevó dos aparatos, con paneles solares, que duraron 71 días. Desde el 12, cada misión montó una estación completa, el ALSEP: un generador de plutonio de unos 70 vatios, una caja central con antena y varios instrumentos unidos por cables. Se ponía a entre 90 y 185 metros de la nave, para que el despegue no la dañara.</p>
 <h2>Quién llevó qué</h2>

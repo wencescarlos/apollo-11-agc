@@ -339,6 +339,7 @@ function extras(c, f, d) {
   if (c.stage && !c.landed) { add('Inclinación', num(Math.acos(Math.max(-1, Math.min(1, dot(c.body[0], up)))) * 57.29578, 1) + '°'); if (!c.staged && c.scenario === 'descent') { const s = c.mass.descProp / Math.max(3, t / 2980) - 20; add('Hasta bingo', t > 1000 ? s > 0 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : 'pasado' : '–'); } }
   if (c.stage || c.apollo) add('Empuje', t > 1e6 ? num(t / 9806.65) + ' t' : num(t / 9806.65, 1) + ' t');
   const r = c.stage ? c.mass.rcs : c.apollo ? (c.stack === 'CM' ? c.cmrcs : c.smrcs) : c.rcs; if (Number.isFinite(r)) add('Propulsores', num(r) + ' kg');
+  if (c.link) add('Antena', c.link);
   add('Giro', num(len(c.w) * 57.29578, 1) + '°/s'); add('Programa', 'P' + (d.prog.trim() || '–'));
   if (app.samples > 60) add('Ordenador', num((1 - (app.prof.get(-2) || 0) / app.samples) * 100) + ' %');
   return x;
