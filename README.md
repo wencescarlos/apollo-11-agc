@@ -217,6 +217,12 @@ Para repetir la comparación, compila `test/reference-ags.c` con `yaAGS` y usa `
 
 Con el ordenador muerto y SC CONT en SCS, un piloto automático que solo mira el EMS cae a entre 15 y 200 km del blanco. El [ensayo de la NASA](https://ntrs.nasa.gov/citations/19700025399) con pilotos da una media de unas 50 millas náuticas.
 
+## Menú de inicio, wiki y laboratorio
+
+- **Menú de inicio** (`ui/home.js`): elegir misión, entrenamiento, desafíos, maniobras, wiki y laboratorio. Un enlace directo como `#pdi` lo salta. También valen `#misiones`, `#wiki`, `#wiki/aborto`, `#wiki/variables` y `#lab`.
+- **Wiki** (`ui/wiki.js`, `ui/wiki-text.js`, `ui/listing.js`): veinte artículos sobre las condiciones del vuelo, escritos a partir del código, y todas las variables y banderas de los doce programas. El listado se lee en el navegador: dirección, comentario original, dónde se usa y valor en vivo. Unas cien están explicadas en español; el resto conserva el comentario en inglés.
+- **Laboratorio** (`sim/lab.js`, `ui/lab.js`): cambia datos cargados en tierra, constantes de la memoria fija, instrucciones sueltas (con un ensamblador de una línea) y los objetivos del LVDC. `test/lab.js` comprueba el ensamblador contra más de 31.000 instrucciones de las cuerdas originales, y vuela cada experimento para confirmar lo que promete su texto.
+
 ## Simplificaciones
 
 - El EMS solo funciona en la reentrada: no están el contador de ΔV de los encendidos ni sus cinco autopruebas. La cartilla con la velocidad y las millas la calcula la simulación, y el fallo lateral no se ve en ningún instrumento, como entonces.

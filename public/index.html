@@ -54,7 +54,7 @@
 <body>
 <header>
   <div class="id"><h1>Apollo 11</h1><p id="mission">Cargando…</p></div>
-  <button id="pick" class="btn"><span class="lg">Elegir misión</span><span class="sm">Misiones</span></button>
+  <button id="pick" class="btn"><span class="lg">Menú de inicio</span><span class="sm">Menú</span></button>
 </header>
 <main>
   <section class="left">
@@ -65,6 +65,7 @@
       <div id="read" class="read"></div>
       <button id="snd" class="btn small"></button>
       <button id="cam" class="btn small">Vista: automática</button>
+      <button id="lab-on" class="btn small" hidden>Programa modificado</button>
       <div id="flash" hidden></div>
       <button id="upd" class="btn small" hidden>Versión nueva lista. Actualizar</button>
       <button id="foot" class="btn small" hidden>Caminar</button>
@@ -142,7 +143,10 @@
 </main>
 <button id="grab"><span id="grabt"></span></button>
 <nav id="bar" aria-label="Hojas"></nav>
-<dialog id="missions"><form method="dialog"><div class="dh"><h2>Elige misión</h2><button class="btn small">Cerrar</button></div><div id="mlist"></div></form></dialog>
+<section id="home" hidden aria-label="Menú de inicio">
+  <div class="hbar"><button id="hback" class="btn small">‹ Inicio</button><h2 id="htitle"></h2><button id="hclose" class="btn small">Volver a la nave</button></div>
+  <div id="hview" tabindex="-1"></div>
+</section>
 <noscript>El simulador necesita JavaScript.</noscript>
 <script type="module" src="js/app.js"></script>
 </body>

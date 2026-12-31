@@ -35,6 +35,12 @@ with sync_playwright() as p:
     shot(f'''<div style="position:relative;width:1200px;height:630px;background:#000;color:#fff"><img src="data:image/png;base64,{sc}" style="position:absolute;left:270px;top:0;width:1200px"><div style="position:absolute;inset:0;background:linear-gradient(90deg,#000 24%,#000c 38%,#0000 58%)"></div>
 <div style="position:absolute;left:64px;top:50px;font-size:104px;font-weight:600;line-height:1;letter-spacing:-.01em">Apollo 11</div><div style="position:absolute;left:68px;top:166px;font-size:33px;line-height:1.25;width:480px">Pilota la misión con el software original de 1969</div>
 <img src="data:image/png;base64,{ds}" style="position:absolute;left:68px;bottom:52px;height:276px;border-radius:9px;box-shadow:0 0 0 7px #8f9693,0 14px 40px #000"></div>''', 1200, 630, 'portada.jpg')
+    # imágenes del menú de inicio: apaisada, con la nave a la derecha, y vertical
+    for n, w, h, z, box in [('inicio.jpg', 2700, 1080, .78, (60, 0, 1980, 1080)), ('inicio-v.jpg', 1100, 1000, .8, (0, 0, 1100, 1000))]:
+        g = b.new_page(viewport={'width': w, 'height': h + 600}); g.goto(URL + '/#p64'); g.wait_for_function("window.__app&&__app.craft&&__app.view&&__app.view.r", timeout=90000)
+        g.add_style_tag(content='.viewbox{position:fixed!important;inset:0 0 auto 0;width:%dpx!important;height:%dpx!important;max-height:none!important;aspect-ratio:auto!important;z-index:99}.viewbox>:not(#gl){opacity:0!important}' % (w, h))
+        g.wait_for_timeout(2500); g.evaluate("z=>{const v=__app.view;v.mode='outside';v.az=.72;v.el=.1;v.zoom=z;v.touched=true}", z); g.evaluate(RUN, [118, .05]); g.evaluate("__app.setSpeed(1)"); g.wait_for_timeout(7000); g.evaluate("__app.setSpeed(0)"); g.wait_for_timeout(1500)
+        Image.open(io.BytesIO(g.screenshot(clip={'x': 0, 'y': 0, 'width': w, 'height': h}))).convert('RGB').crop(box).save(OUT + n, quality=84, optimize=True, progressive=True); g.close()
     b.close()
 # escribe las pantallas de arranque en la página
 import re

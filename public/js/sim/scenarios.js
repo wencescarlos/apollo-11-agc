@@ -1,3 +1,4 @@
+import { LAB, apply } from './lab.js';
 import { AGC } from '../agc/cpu.js';
 import { LunarModule } from './lm.js';
 import { CommandModule } from './csm.js';
@@ -147,12 +148,20 @@ const agsRom = async (fp) => new Uint8Array(await get(`roms/fp${fp}.bin`, 'bin')
 /** Pone en marcha el AGS de una nave recién cargada. */
 export function equip(c, id, rom) { const fp = fpFor(c.flight); c.ags = new AGS(rom, fp).prime(c, agcClock(c.agc), columbia(c, agsAt(id))); return c; }
 /** Reconstruye la nave a partir de una instantánea propia (retroceder en el tiempo). */
-export async function rewind(id, snap) { return ground((snap.kind === 'apollo' ? Apollo : snap.kind === 'csm' ? CommandModule : LunarModule).restore(new AGC(new Uint8Array(await get(`roms/${SCENARIOS[id].rom}.bin`, 'bin'))), snap, snap.lvs ? await get(image(snap)) : snap.ags && await agsRom(snap.ags.fp))); }
+export async function rewind(id, snap) { return ground(await alter((snap.kind === 'apollo' ? Apollo : snap.kind === 'csm' ? CommandModule : LunarModule).restore(new AGC(new Uint8Array(await get(`roms/${SCENARIOS[id].rom}.bin`, 'bin'))), snap, snap.lvs ? await get(image(snap)) : snap.ags && await agsRom(snap.ags.fp)), SCENARIOS[id].rom, true)); }
 /** El relieve del lugar de alunizaje de este vuelo. */
 const ground = async (c) => { if (c.stage && c.land) { const u = `data/luna${c.flight || 11}.bin`; c.terrain = await (cache['T' + u] ??= get(u, 'bin').then(unpack).then((b) => new Terrain(b)).catch(() => null)); } return c; };
+/** Los cambios del laboratorio. Al retroceder en el tiempo solo hace falta rehacer los de la memoria fija: el resto va en el punto guardado. */
+async function alter(c, rom, fixedOnly) {
+  if (!fixedOnly) LAB.flying = LAB.active ? JSON.parse(JSON.stringify(LAB.edits)) : null;
+  if (!LAB.flying) return c; const f = rom.replace('nby71', ''), [sym, map] = await Promise.all([get(`data/${f}.sym.json`), get(`data/${f}.map.json`)]);
+  const n = apply(c, rom, LAB.flying, sym, map.labels, fixedOnly); if (!fixedOnly) LAB.touched = n; return c;
+}
+/** Escribe los cambios en la nave que ya está volando. */
+export async function alterNow(c, rom) { await alter(c, rom); return LAB.flying ? LAB.touched : 0; }
 export async function load(id) {
   const s = SCENARIOS[id];
   const [rope, snap] = await Promise.all([get(`roms/${s.rom}.bin`, 'bin'), s.file ? get(`data/${s.file}.json`) : null]);
-  const c = build(id, rope, snap, snap?.lvs && await get(image(snap))); if (agsAt(id) !== null) equip(c, id, await agsRom(fpFor(c.flight)));
+  const c = build(id, rope, snap, snap?.lvs && await get(image(snap))); await alter(c, s.rom); if (agsAt(id) !== null) equip(c, id, await agsRom(fpFor(c.flight)));
   return ground(c);
 }

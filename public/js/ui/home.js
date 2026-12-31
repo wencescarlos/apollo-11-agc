@@ -1,0 +1,38 @@
+import { makeWiki } from './wiki.js';
+import { makeLab } from './lab.js';
+import { LAB } from '../sim/lab.js';
+/* El menú de inicio: misiones, wiki y laboratorio, por encima de la nave. */
+export function makeHome({ app, $, el, num, titles, start, setSpeed, sound, banner, missions, last }) {
+  const root = $('#home'), view = $('#hview'), title = $('#htitle'), backB = $('#hback'), shut = $('#hclose'); let where = null, was = 1, y = {};
+  const api = { get open() { return !root.hidden; } };
+  const fly = (id, tour) => { app.tour = !!tour; api.close(true); scrollTo(0, 0); start(id); };
+  const mark = () => { const on = !!app.altered; $('#lab-on').hidden = !on; };
+  const goto = (sec, path = '') => { const h = '#' + (sec || 'inicio') + (path && sec !== 'lab' ? '/' + path : ''); history.pushState({ sec, path }, '', h); show(sec, path); };
+  const ctx = { app, el, num, titles, fly, goto, banner, onChange: mark, close: () => api.close() }, wiki = makeWiki(ctx), lab = makeLab(ctx);
+  const entry = (t, s, f, cls) => el('button', { type: 'button', class: 'pt ' + (cls || ''), onclick: f }, el('strong', {}, t), el('span', {}, s));
+
+  function cover() {
+    const l = last(), n = LAB.active ? LAB.size : 0;
+    return el('div', { class: 'cover' }, el('div', { class: 'cv' }, el('h1', {}, 'Apollo 11'), el('p', {}, 'Pilota la misión con el software original de 1969'),
+      el('div', { class: 'puertas' },
+        app.craft ? entry('Volver a la nave', titles(app.id), () => api.close(), 'uno') : l ? entry('Continuar', titles(l), () => fly(l), 'uno') : entry('Empezar', 'La misión completa, desde Cabo Kennedy', () => fly('launch', true), 'uno'),
+        entry('Misiones', 'Diez Apolos, del 8 al 17, y lo que nunca ocurrió', () => goto('misiones')), entry('Entrenamiento', 'Cinco lecciones cortas para empezar', () => goto('misiones', 'entrenamiento')), entry('Desafíos', 'Pruebas con nota', () => goto('misiones', 'desafios')), entry('Maniobras', 'Nueve momentos a mano', () => goto('misiones', 'maniobras')),
+        entry('Wiki del software', 'Qué miraba el ordenador para alunizar o abortar, y todas sus variables', () => goto('wiki')), entry('Laboratorio', n ? `${n} ${n === 1 ? 'cambio activo' : 'cambios activos'} en el programa` : 'Cambia el programa y mira qué habría pasado', () => goto('lab')))));
+  }
+  function show(sec, path) {
+    if (where) y[where] = view.scrollTop; where = sec + '/' + path; root.dataset.sec = sec || 'inicio'; let p;
+    if (sec === 'misiones') { missions.pick(path); p = missions.root; } else if (sec === 'wiki') p = wiki.page(path); else if (sec === 'lab') p = lab.page(path); else p = cover();
+    title.textContent = sec === 'misiones' ? 'Elige misión' : sec === 'wiki' ? 'Wiki' : sec === 'lab' ? 'Laboratorio' : ''; const up = sec === 'wiki' ? wiki.up(path) : null;
+    backB.textContent = up === null ? '‹ Inicio' : up ? '‹ Variables' : '‹ Wiki'; backB.onclick = () => (up === null ? goto('') : goto('wiki', up)); shut.hidden = !app.craft;
+    const box = el('div', { class: 'hin' }, p); view.replaceChildren(box); root.hidden = false; document.documentElement.classList.add('menu'); view.scrollTop = 0;
+    if (!api.paused) { was = app.speed || 0; api.paused = true; if (app.craft) { setSpeed(0); sound.update(app.craft, true); app.voices?.stop?.(); } } backB.hidden = !sec; $('.hbar').hidden = !sec;
+  }
+  const FROM = { misiones: 'misiones', wiki: 'wiki', lab: 'lab', inicio: '' };
+  /** Abre lo que diga la dirección. Devuelve falso si no es una página del menú. */
+  const route = () => { const [s, ...r] = location.hash.slice(1).split('/'); if (!(s in FROM)) return false; show(FROM[s], history.state?.sec === 'lab' ? history.state.path : r.join('/')); return true; };
+  addEventListener('popstate', () => { if (!route() && !root.hidden) api.close(); });
+  shut.onclick = () => api.close(); addEventListener('keydown', (e) => { if (e.key === 'Escape' && api.open && app.craft) api.close(); });
+  Object.assign(api, { show: goto, route, mark, fly,
+    close(starting) { if (root.hidden) return; root.hidden = true; document.documentElement.classList.remove('menu'); view.replaceChildren(); where = null; api.paused = false; if (starting) return; if (app.craft) { history.replaceState(null, '', '#' + app.id); setSpeed(was); } } });
+  return api;
+}

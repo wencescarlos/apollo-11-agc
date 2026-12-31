@@ -18,6 +18,8 @@ import { Goals } from './ui/goals.js';
 import { Acts, walk } from './ui/acts.js';
 import { agsPanel } from './ui/ags.js';
 import { emsPanel } from './ui/ems.js';
+import { makeHome } from './ui/home.js';
+import { LAB } from './sim/lab.js';
 import { drawTelescope } from './ui/telescope.js';
 import { flightPanel, commandsPanel, codePanel, cpuPanel, telemetryPanel, guidePanel, makeStick, makeThc, makeEye, rod } from './ui/panels.js';
 
@@ -112,7 +114,7 @@ export function press(k) {
 }
 export function type(s) { if (!app.speed) setSpeed(1); queue.push(...s); hojas.keys(); }
 addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || $('#missions').open) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || home.open) return;
   const k = e.key === 'Enter' ? (e.target.closest?.('button') ? null : 'E') : { p: 'P', r: 'R', k: 'K', c: 'C', v: 'V', n: 'N', e: 'E', Backspace: 'C', '−': '-' }[e.key.length === 1 ? e.key.toLowerCase() : e.key] ?? (/^[0-9+-]$/.test(e.key) ? e.key : null);
   if (k) { e.preventDefault(); if (!e.repeat) press(k); }
 });
@@ -176,14 +178,14 @@ const banner = (t, bad) => { const b = $('#banner'); b.textContent = nom(t); b.c
 export { banner };
 
 // ---- Misiones --------------------------------------------------------------------------------
-const item = ([id, s]) => el('button', { class: 'mi', 'data-id': id, type: 'button', onclick: () => { $('#missions').close(); scrollTo(0, 0); app.tour = false; start(id); } }, el('strong', {}, s.title), el('small', {}, s.when), el('span', {}, s.text));
+const item = ([id, s]) => el('button', { class: 'mi', 'data-id': id, type: 'button', onclick: () => home.fly(id) }, el('strong', {}, s.title), el('small', {}, s.when), el('span', {}, s.text));
 const all = Object.entries(SCENARIOS).filter(([, s]) => !s.flight && !s.lesson && !s.dare && !s.stunt); const order = VOYAGE.map(([k]) => k), chap = order.map((k) => [k, SCENARIOS[k]]);
 const eleven = el('div'), other = el('div'), school = el('div', { hidden: true }), dares = el('div', { hidden: true }), stunts = el('div', { hidden: true }), modes = el('div', { class: 'modos' }), chips = el('div', { class: 'vuelos', role: 'group', 'aria-label': 'Elige el vuelo' });
-$('#mlist').append(modes, chips, eleven, other, school, dares, stunts);
+const mlist = el('div', { id: 'mlist' }); mlist.append(modes, chips, eleven, other, school, dares, stunts);
 const pickMode = (w) => { school.hidden = w !== school; dares.hidden = w !== dares; stunts.hidden = w !== stunts; eleven.hidden = other.hidden = true; for (const b of modes.children) b.setAttribute('aria-pressed', b.dataset.m === (w === school ? 't' : w === dares ? 'c' : 'm')); for (const b of chips.children) b.setAttribute('aria-pressed', false); badges(); };
 modes.append(el('button', { type: 'button', 'data-m': 't', onclick: () => pickMode(school) }, 'Entrenamiento'), el('button', { type: 'button', 'data-m': 'c', onclick: () => pickMode(dares) }, 'Desafíos'), el('button', { type: 'button', 'data-m': 'm', onclick: () => pickMode(stunts) }, 'Maniobras'));
 for (const [box, k, t] of [[school, 'lesson', 'Cinco lecciones cortas. Las instrucciones salen bajo la nave.'], [dares, 'dare', 'Cada uno tiene nota sobre 10, y se guarda la mejor.'], [stunts, 'stunt', 'Nueve momentos de los Apolos que dependieron de unas manos. Todos duran pocos minutos.']]) box.append(el('div', { class: 'ficha' }, el('p', {}, t)), ...Object.entries(SCENARIOS).filter(([, s]) => s[k]).map(item));
-eleven.append(el('button', { class: 'mi tour', type: 'button', onclick: () => { $('#missions').close(); scrollTo(0, 0); app.tour = true; start('launch'); } }, el('strong', {}, 'La misión completa'), el('small', {}, 'Nueve capítulos seguidos, de Cabo Kennedy al Pacífico'), el('span', {}, 'Cada fase enlaza con la siguiente. Los días de viaje entre medias se saltan.')),
+eleven.append(el('button', { class: 'mi tour', type: 'button', onclick: () => home.fly('launch', true) }, el('strong', {}, 'La misión completa'), el('small', {}, 'Nueve capítulos seguidos, de Cabo Kennedy al Pacífico'), el('span', {}, 'Cada fase enlaza con la siguiente. Los días de viaje entre medias se saltan.')),
   el('h3', {}, 'Capítulo a capítulo'), ...chap.map(([k, s], i) => item([k, { ...s, title: `${i + 1}. ${s.title}` }])), el('h3', {}, 'Más escenas de 1969'), ...all.filter(([k]) => !/^(x|bench|tli2|rte)/.test(k) && !order.includes(k)).map(item), el('h3', {}, 'Lo que nunca ocurrió'), ...all.filter(([k]) => /^(x|tli2|rte)/.test(k)).map(item), el('h3', {}, 'Banco de pruebas'), ...all.filter(([k]) => k.startsWith('bench')).map(item));
 /** Selector de vuelo: los demás Apolos, con su nave, su tripulación y su software. */
 function pickFlight(n) {
@@ -191,10 +193,11 @@ function pickFlight(n) {
   for (const b of chips.children) b.setAttribute('aria-pressed', +b.dataset.n === n); eleven.hidden = n !== 11; other.hidden = n === 11; if (n === 11) return;
   const F = FLIGHTS[n], list = Object.entries(SCENARIOS).filter(([, s]) => s.flight === n && !s.dare && !s.stunt), legs = list.filter(([k]) => !k.endsWith('final')), soft = (r) => ({ colossus237: 'Colossus 237', colossus249: 'Colossus 249', manche45r2: 'Manche 45', comanche067: 'Comanche 67', manche72r3: 'Manche 72', artemis072: 'Artemis 72', artemis072nby71: 'Artemis 72', luminary116: 'Luminary 116', lm131r1: 'Luminary 131', luminary178: 'Luminary 178', luminary210: 'Luminary 210' })[r];
   const lands = list.some(([k]) => k.endsWith('pdi')); other.replaceChildren(el('div', { class: 'ficha' }, el('h3', {}, `Apolo ${n}, ${F.date}`), el('p', {}, F.crew.slice(0, 2).join(', ') + ' y ' + F.crew[2] + (F.lm ? `, con el ${F.csm} y el ${F.lm}.` : '.')), el('p', {}, `Vuela con ${soft(F.cmc)}${lands ? ' y ' + soft(F.lgc) : ''}, y con los datos de su propio Saturn V.`)),
-    ...(legs.length > 2 ? [el('button', { class: 'mi tour', type: 'button', onclick: () => { $('#missions').close(); app.tour = true; start(legs[0][0]); } }, el('strong', {}, 'Todos sus capítulos seguidos'), el('span', {}, 'Cada fase enlaza con la siguiente.'))] : []), ...list.map(([k, s]) => item([k, { ...s, title: s.title.replace(/^Apolo \d+: ./, (x) => x.slice(-1).toUpperCase()) }])));
+    ...(legs.length > 2 ? [el('button', { class: 'mi tour', type: 'button', onclick: () => home.fly(legs[0][0], true) }, el('strong', {}, 'Todos sus capítulos seguidos'), el('span', {}, 'Cada fase enlaza con la siguiente.'))] : []), ...list.map(([k, s]) => item([k, { ...s, title: s.title.replace(/^Apolo \d+: ./, (x) => x.slice(-1).toUpperCase()) }])));
 }
 chips.append(...Object.keys(FLIGHTS).map((n) => el('button', { type: 'button', 'data-n': n, 'aria-label': 'Apolo ' + n, onclick: () => { pickFlight(+n); badges(); } }, n))); pickFlight(11);
-$('#pick').onclick = () => { const s = SCENARIOS[app.id]; if (s?.lesson) pickMode(school); else if (s?.dare) pickMode(dares); else if (s?.stunt) pickMode(stunts); else pickFlight(s?.flight || 11); badges(); $('#missions').showModal(); };
+const pickFor = (path) => { const s = SCENARIOS[app.id]; if (path === 'entrenamiento' || (!path && s?.lesson)) pickMode(school); else if (path === 'desafios' || (!path && s?.dare)) pickMode(dares); else if (path === 'maniobras' || (!path && s?.stunt)) pickMode(stunts); else pickFlight(s?.flight || 11); badges(); };
+$('#pick').onclick = () => home.show('');
 /** Conecta una nave (nueva o recuperada) con el DSKY, la telemetría y el perfilador. */
 function attach(craft) {
   const { sym, map } = app;
@@ -232,7 +235,7 @@ export async function start(id) {
     const own = new Int16Array(40 * 1024).fill(-1); // dirección -> módulo
     map.runs.forEach(([a, m], i) => own.fill(m, a, map.runs[i + 1]?.[0] ?? own.length));
     Object.assign(app, { id, rom, sym, map, own, labels: Object.fromEntries(map.labels.map(([a, n]) => [n, a])), tm: new Downlink(tm), trail: [], said: {} });
-    points.length = 0; attach(craft); $('#back').hidden = !app.crew || !!SCENARIOS[id].rover; app.t0 = craft.t;
+    points.length = 0; app.altered = LAB.active && LAB.touched > 0; home.mark(); attach(craft); $('#back').hidden = !app.crew || !!SCENARIOS[id].rover; app.t0 = craft.t;
     clearTimeout(app.nextT); if (SCENARIOS[id].manual) { app.auto = false; $('#auto').checked = false; } else if (!app.keepManual || SCENARIOS[id].lesson || SCENARIOS[id].dare) { app.auto = true; $('#auto').checked = true; }
     $('#mission').textContent = SCENARIOS[id].title; $('#banner').hidden = true;
     $('.crewrow').hidden = !app.crew; $('#cam').hidden = !!craft.bench || id === 'csm'; view.mode = 'auto'; $('#cam').textContent = 'Vista: automática'; view.az = id === 'a13problem' ? 0.5 : id === 'a13pc2' ? 2.6 : id === 'launch' || /launch$/.test(SCENARIOS[id].file) ? 0.4 : 1.02; view.el = SCENARIOS[id].file === 'dock' ? 1.18 : id === 'a13pc2' ? 1.36 : id === 'a13problem' ? 0.42 : 0.2; view.touched = false;
@@ -271,7 +274,7 @@ function crewStep(dt) {
 function tick(now) {
   requestAnimationFrame(tick);
   const gap = now - last, real = Math.min(0.1, gap / 1000); last = now;
-  const { craft } = app; if (!craft) return;
+  const { craft } = app; if (!craft || home.open) return;
   if (app.speed) {
     let left = real * app.speed; const t0 = performance.now();
     if (view.drive) view.drive.step(Math.min(left, 0.5)); const adv = left;
@@ -428,8 +431,9 @@ function events(d) {
 }
 // Mejores notas y misiones acabadas, en este dispositivo
 let best = {}; try { best = JSON.parse(localStorage.getItem('marcas') || '{}') || {}; } catch { /* sin almacenamiento */ }
-const mark = (id, n) => { const old = best[id]; if (old === undefined || n > old) { best[id] = n; try { localStorage.setItem('marcas', JSON.stringify(best)); } catch { /* sin almacenamiento */ } } return old; };
-const badges = () => { for (const b of document.querySelectorAll('#mlist .mi[data-id]')) { const v = best[b.dataset.id]; let s = b.querySelector('.hecho'); if (v === undefined) { s?.remove(); continue; } if (!s) b.prepend(s = el('i', { class: 'hecho' })); s.textContent = v ? 'Tu mejor nota: ' + num(v, 1) : 'Completada'; } };
+const mark = (id, n) => { const old = best[id]; if (app.altered) return old; // con el programa modificado no hay récord
+  if (old === undefined || n > old) { best[id] = n; try { localStorage.setItem('marcas', JSON.stringify(best)); } catch { /* sin almacenamiento */ } } return old; };
+const badges = () => { for (const b of mlist.querySelectorAll('.mi[data-id]')) { const v = best[b.dataset.id]; let s = b.querySelector('.hecho'); if (v === undefined) { s?.remove(); continue; } if (!s) b.prepend(s = el('i', { class: 'hecho' })); s.textContent = v ? 'Tu mejor nota: ' + num(v, 1) : 'Completada'; } };
 /** Final de una lección: qué se ha aprendido y la siguiente. */
 function lessonCard(c) {
   const id = app.id, L = goals.lesson, r = $('#result'), nx = 't' + (+id[1] + 1), go = (t, f, k) => el('button', { class: 'btn small' + (k ? ' go' : ''), onclick: () => { r.hidden = true; f(); } }, t); if (!L || r.dataset.for === id + c.t) return; app.said.card = 1; mark(id, 0);
@@ -456,7 +460,7 @@ function result(c) {
   if (!bad) { const old = mark(app.id, pts); if (pts && old !== undefined) p += old && pts > old ? ` Mejoras tu ${num(old, 1)}.` : ` Tu mejor nota: ${num(Math.max(old, pts), 1)}.`; }
   const out = c.stage && c.landed && !bad && c.scenario === 'descent';
   const go = (t, f) => el('button', { class: 'btn small', onclick: () => { r.hidden = true; f(); } }, t);
-  $('#banner').hidden = true; r.classList.toggle('bad', bad); const nx = !bad && !(c.orbit && c.scenario === 'descent') && !goals.dare && !goals.lesson && nextOf(app.id); r.replaceChildren(el('h2', { id: 'rt' }, nom(h)), el('p', {}, nom(p)), ...(nx ? [el('p', { class: 'nx' }, nx[1])] : []), el('div', {}, ...(nx ? [el('button', { class: 'btn small go', onclick: () => { r.hidden = true; start(nx[0]); } }, 'Sigue: ' + SCENARIOS[nx[0]].title)] : []), ...(out ? [el('button', { class: 'btn small go', onclick: () => goOut(c) }, 'Salir a la superficie')] : []), ...(app.id === 'ascent' && c.orbit ? [go('Persigue tú al Columbia', () => start('m3'))] : []), ...(app.id === 'entry' && !bad ? [go('Hazla a mano', () => start('m1'))] : []), ...(c.orbit || (c.apollo && !bad) ? [] : [go('Retroceder 30 s', () => back())]), go('Repetir', () => start(app.id)), go('Otra misión', () => $('#pick').onclick()), go('Cerrar', () => { clearTimeout(app.nextT); }))); hojas.clear(); r.hidden = false; clearTimeout(app.nextT);
+  $('#banner').hidden = true; r.classList.toggle('bad', bad); const nx = !bad && !(c.orbit && c.scenario === 'descent') && !goals.dare && !goals.lesson && nextOf(app.id); r.replaceChildren(el('h2', { id: 'rt' }, nom(h)), el('p', {}, nom(p)), ...(nx ? [el('p', { class: 'nx' }, nx[1])] : []), el('div', {}, ...(nx ? [el('button', { class: 'btn small go', onclick: () => { r.hidden = true; start(nx[0]); } }, 'Sigue: ' + SCENARIOS[nx[0]].title)] : []), ...(out ? [el('button', { class: 'btn small go', onclick: () => goOut(c) }, 'Salir a la superficie')] : []), ...(app.id === 'ascent' && c.orbit ? [go('Persigue tú al Columbia', () => start('m3'))] : []), ...(app.id === 'entry' && !bad ? [go('Hazla a mano', () => start('m1'))] : []), ...(c.orbit || (c.apollo && !bad) ? [] : [go('Retroceder 30 s', () => back())]), go('Repetir', () => start(app.id)), go('Otra misión', () => home.show('misiones')), go('Cerrar', () => { clearTimeout(app.nextT); }))); hojas.clear(); r.hidden = false; clearTimeout(app.nextT);
   if (nx && app.tour && app.auto) app.nextT = setTimeout(() => { if (!r.hidden) { r.hidden = true; start(nx[0]); } }, 12000);
 }
 function apolloResult(c, T, sp) {
@@ -474,9 +478,11 @@ function apolloResult(c, T, sp) {
 }
 setInterval(() => { app.prof = new Map(); app.samples = 0; }, 6000);
 requestAnimationFrame((t) => { last = t; tick(t); });
-// Como app, vuelve a la última misión: iOS cierra las apps en segundo plano y la página empieza de cero
-const asApp = navigator.standalone || matchMedia('(display-mode: standalone)').matches, saved = () => { try { return asApp && localStorage.getItem('mision'); } catch { return null; } };
-start([location.hash.slice(1), saved()].find((k) => SCENARIOS[k]) || 'launch');
+// Menú de inicio. Un enlace directo a una misión lo salta
+LAB.load();
+const home = makeHome({ app, $, el, num, titles: (id) => SCENARIOS[id]?.title || '', start, setSpeed, sound, banner, missions: { root: mlist, pick: pickFor }, last: () => { try { const id = localStorage.getItem('mision'); return SCENARIOS[id] ? id : null; } catch { return null; } } });
+$('#lab-on').onclick = () => home.show('lab'); app.home = home;
+if (SCENARIOS[location.hash.slice(1)]) start(location.hash.slice(1)); else if (!home.route()) { history.replaceState(null, '', '#inicio'); home.route(); }
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) (async () => {
   const sw = navigator.serviceWorker, had = !!sw.controller; let used = false, going = false; addEventListener('pointerdown', () => { used = true; }, { once: true, capture: true });
   sw.addEventListener('controllerchange', () => { if (had && !going) { going = true; location.reload(); } });
