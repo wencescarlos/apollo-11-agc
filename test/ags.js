@@ -21,7 +21,7 @@ const read = (c, a) => { c.ags.enter(`C${a}R`); c.advance(4); return c.ags.shown
   c.advance(5); m[0o340] += 300; m[0o360] += 300; c.advance(4); const e0 = Math.abs(c.ags.nav.h - c.altitude()); c.ags.enter('C414+10000E'); c.advance(6); K('V47E'); c.advance(3); const k = d.read().r1; K('P'); c.advance(30); const e1 = Math.abs(c.ags.nav.h - c.altitude());
   say('R47: el AGC dicta al AGS', e0 > 1500 && e1 < 300 && k === '+00090', `error de altura de ${e0.toFixed(0)} a ${e1.toFixed(0)} m; factor K de ${+k} horas`);
 }
-{ const c = make('pdi'), w = new Crew(c, new Dsky(c.agc)); while (!c.landed && c.t < 1000) { c.advance(0.1); w.tick(0.1); } const e = Math.abs(c.ags.nav.h - c.altitude()); say('descenso normal, AGS a la escucha', c.touchdown?.ok && e < 300, `al posarse se equivoca en ${e.toFixed(0)} m`); c.advance(1); for (let i = 0; i < 120; i++) { c.advance(0.1); w.tick(0.1); } say('413 dentro', !!(c.ags.cpu.m[0o604] & 0o400000), 'sabe que está en el suelo'); }
+{ const c = make('pdi'), w = new Crew(c, new Dsky(c.agc)); c.smooth = true; while (!c.landed && c.t < 1000) { c.advance(0.1); w.tick(0.1); } const e = Math.abs(c.ags.nav.h - c.altitude()); say('descenso normal, AGS a la escucha', c.touchdown?.ok && e < 300, `al posarse se equivoca en ${e.toFixed(0)} m`); c.advance(1); for (let i = 0; i < 120; i++) { c.advance(0.1); w.tick(0.1); } say('413 dentro', !!(c.ags.cpu.m[0o604] & 0o400000), 'sabe que está en el suelo'); }
 /** Vuela con tripulación hasta que toca, mata el AGC y deja que ella aborte. */
 const abort = (name, id, when, lo, hi, save) => {
   let c = make(id), w = new Crew(c, new Dsky(c.agc)); while (!when(c) && c.t < 1500) { c.advance(0.1); w.tick(0.1); } const h = c.altitude(); c.killAGC(); let i = 0;

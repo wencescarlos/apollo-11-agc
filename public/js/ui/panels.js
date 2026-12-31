@@ -22,6 +22,7 @@ export function makeStick(csm, out) {
     if (out) { out(x, y); return; } const c = app.craft, q = (v) => (Math.abs(v) < 0.12 ? 0 : csm ? Math.sign(v) : v * Math.abs(v) * 0.7); if (prefs.invert) y = -y;
     if (c.destroyed) return;
     if (!csm && (x || y) && c.mode === 'auto' && (!c.staged || c.orbit)) c.setMode('hold');
+    app.still = false; if (!csm && app.assisted?.()) { app.lean = [x, y]; return; } app.lean = null;
     if (c.orbit) byHand(c, x || y); c.setRHC(q(y), 0, q(x));
   };
   const mv = (e) => { const r = stick.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } set(x, y); };
@@ -235,7 +236,7 @@ export function guidePanel(root) {
 <h2>Volar a mano</h2>
 <p>A mano, la cámara se pone detrás: palanca arriba es adelante. El círculo del suelo marca dónde vas a tocar si no cambias nada. En verde, la deriva cabe en el tren de aterrizaje. «Bajada pedida» es la velocidad que has encargado al ordenador, y mantener pulsado «Frenar» repite el toque. Con Auto, la tripulación se posa sola. Después, «Salir a la superficie» os deja dar un paseo. Tus mejores notas se guardan en este dispositivo.</p>
 <p>En P66, inclina la nave con la palanca para moverte de lado y vuelve a enderezarla para dejar de acelerar: en la Luna nada te frena. «Bajar más» y «Frenar» cambian la velocidad de caída un pie por segundo cada vez. El tren aguanta 3 m/s de caída y 1,2 de lado. Por encima de 7, la nave no sobrevive.</p>
-<p>Frena primero el movimiento lateral y baja después: tienes combustible para unos dos minutos y medio.</p>
+<p>El suelo también cuenta: un cráter o una roca rompen la nave. El círculo dice qué hay donde vas a tocar, y la marca azul señala un claro. «Quitar deriva» la deja quieta. En Ajustes puedes poner la palanca asistida, que elige el rumbo en vez de girar la nave.</p><p>Frena primero el movimiento lateral y baja después: tienes combustible para unos dos minutos y medio.</p>
 <p>Arrastra la vista para girar la cámara y pellizca para acercarte. El botón −30 s te devuelve atrás en el tiempo.</p>
 <h2>Las alarmas 1201 y 1202</h2>
 <p>Con el radar de encuentro mal configurado, sus acopladores pedían 12.800 incrementos de contador por segundo. Cada uno roba un ciclo de memoria: el 15 % del ordenador. Al añadir V16 N68, el Executive se queda sin sitio para trabajos nuevos, da la alarma, borra lo prescindible y retoma la guía donde estaba. En esta simulación ocurre por la misma causa, sin guion.</p>
@@ -246,9 +247,9 @@ export function guidePanel(root) {
   const e = el('div', { class: 'prose' });
   e.innerHTML = `<p class="note">Las marcadas con * necesitan EXTEND delante.</p>
 <h2>Qué está simplificado</h2>
-<p>La Luna es una esfera sin relieve ni achatamiento. El programa del Saturn que voló en 1969 no se conserva: el que corre aquí es una reconstrucción. En el viaje de vuelta solo cuenta la gravedad de la Tierra. El motor del Eagle empuja sin desalineación y el combustible no chapotea. El radar de encuentro solo existe como fuente de la avería. Los daños de un choque son una estimación sencilla, no un cálculo estructural. El Columbia tiene órbita, plataforma y propulsores, pero no óptica.</p>
+<p>La Luna solo tiene relieve en los siete lugares de alunizaje. El programa del Saturn que voló en 1969 no se conserva: el que corre aquí es una reconstrucción. En el viaje de vuelta solo cuenta la gravedad de la Tierra. El motor del Eagle empuja sin desalineación y el combustible no chapotea. Los daños de un choque son una estimación sencilla, no un cálculo estructural. El Columbia tiene órbita, plataforma y propulsores, pero no óptica.</p>
 <h2>Créditos</h2>
-<p>Software de vuelo del MIT Instrumentation Laboratory, cuyo equipo de programación dirigía Margaret Hamilton, transcrito y ensamblado por <a href="https://www.ibiblio.org/apollo/" rel="noopener">Virtual AGC</a>. La memoria borrable inicial y la orientación de la nave proceden de los escenarios de <a href="https://github.com/orbiternassp/NASSP" rel="noopener">NASSP</a>, igual que la reconstrucción de las ecuaciones del LVDC y los datos de AS-506. Gráficos 3D con <a href="https://threejs.org" rel="noopener">three.js</a>. El simulador se publica con licencia GPL.</p>`;
+<p>Software de vuelo del MIT Instrumentation Laboratory, cuyo equipo de programación dirigía Margaret Hamilton, transcrito y ensamblado por <a href="https://www.ibiblio.org/apollo/" rel="noopener">Virtual AGC</a>. La memoria borrable inicial y la orientación de la nave proceden de los escenarios de <a href="https://github.com/orbiternassp/NASSP" rel="noopener">NASSP</a>, igual que la reconstrucción de las ecuaciones del LVDC y los datos de AS-506. Gráficos 3D con <a href="https://threejs.org" rel="noopener">three.js</a>. El simulador es código abierto, de <a href="https://github.com/wencescarlos/apollo-11-agc" rel="noopener">wencescarlos en GitHub</a>, con licencia GPL-2.0 o posterior.</p>`;
   root.append(d, el('div', { class: 'scroll' }, t), e);
   return {};
 }

@@ -3,9 +3,9 @@
  * o en la memoria que se cargó antes del vuelo. Marcas: data-vars, tabla de variables; data-go, botón a una misión; data-exp, experimento.
  */
 export const GROUPS = [
-  ['Aterrizar en la Luna', ['encendido', 'bajada', 'radar', 'mando', 'posarse']],
+  ['Aterrizar en la Luna', ['encendido', 'bajada', 'radar', 'mando', 'suelo', 'posarse']],
   ['Abortar', ['aborto', 'encuentro', 'abortosaturn', 'ags']],
-  ['Motores, subida y vuelta', ['motor', 'subida', 'reentrada']],
+  ['Motores, subida y vuelta', ['motor', 'subida', 'final', 'reentrada']],
   ['Cómo funciona el software', ['numeros', 'memoria', 'executive', 'reinicio', 'dsky', 'banderas', 'plataforma', 'piloto', 'saturn']],
 ];
 export const ARTICLES = {
@@ -53,9 +53,15 @@ mando: ['Cómo toma el mando el piloto', 'Mover el blanco en P64, bajar a toques
 <p>Es como voló Armstrong. El piloto inclina la nave con la palanca y el ordenador lleva el motor. Cada toque del interruptor cambia la velocidad de caída un pie por segundo, 0,30 m/s. El programa lo revisa una vez por segundo.</p>
 <div data-vars="RODSCALE,RODCOUNT,VDGVERT"></div>
 <p>De P66 no se vuelve a P64. El piloto que lo pide se queda con la nave hasta el suelo.</p><p data-go="final">Aterriza tú</p>`],
+suelo: ['Dónde se puede posar', 'Cráteres, rocas y un ordenador que no los ve.', `
+<p>El ordenador no sabía qué había en el suelo. Llevaba grabado un punto y bajaba hacia él, hubiera lo que hubiera. El radar medía la altura, no el terreno. Los ojos los ponía el comandante.</p>
+<h2>Lo que le pasó a Armstrong</h2><p>El Eagle venía unos kilómetros largo y el ordenador apuntaba al borde de un cráter grande, el West, rodeado de rocas. Armstrong tomó el mando, dejó casi de bajar y siguió hacia delante hasta encontrar un claro. Por eso llegó con tan poco combustible.</p>
+<h2>En el simulador</h2><p>Los cráteres y las rocas que ves cuentan. Al tocar se mira la cuesta entre las cuatro patas y lo que hay debajo de la tobera. Hasta 6° es suelo llano; de 6 a 10°, pasable; con más, la nave queda dañada. A partir de 24° vuelca. Los cráteres pequeños no son los reales de cada sitio, pero sí son siempre los mismos.</p>
+<ul><li>En P64, la marca del punto se pone roja si cae en mal sitio. Muévela con las flechas.</li><li>A mano, el círculo dice qué hay donde vas a tocar, y una marca azul señala un claro. Se puede quitar en Ajustes.</li><li>«Quitar deriva» deja la nave quieta sobre el suelo. Con la palanca asistida, empujas hacia donde quieres ir.</li><li>La tripulación automática también mira: si hay peligro, toma el mando y esquiva.</li></ul>
+<h2>El reloj de verdad</h2><p>Junto al combustible sale el tiempo que queda a ese empuje. Seguir buscando cuesta unos cuatro kilos por segundo.</p><p data-go="c7">El cráter West</p>`],
 posarse: ['Cuándo está posada', 'Contacto, apagado y P68.', `
 <p>El ordenador no detecta el suelo. Tres de las patas llevaban varillas de 1,7 metros; al tocar, se encendía la luz CONTACT, y el piloto apagaba el motor a mano.</p>
-<h2>Lo que aguanta el tren</h2><table><tr><th>Al tocar</th><th>Límite en este simulador</th></tr><tr><td>Velocidad de caída</td><td>3 m/s</td></tr><tr><td>Velocidad de lado</td><td>1,2 m/s</td></tr><tr><td>Inclinación</td><td>12°</td></tr></table>
+<h2>Lo que aguanta el tren</h2><table><tr><th>Al tocar</th><th>Límite en este simulador</th></tr><tr><td>Velocidad de caída</td><td>3 m/s</td></tr><tr><td>Velocidad de lado</td><td>1,2 m/s</td></tr><tr><td>Inclinación</td><td>12°</td></tr><tr><td>Cuesta del suelo</td><td>10°</td></tr><tr><td>Roca bajo la nave</td><td>55 cm</td></tr></table>
 <p>Los dos primeros son los de diseño del tren, 10 y 4 pies por segundo.</p>
 <h2>Qué hace P68</h2><p>Con el motor parado, la tripulación llama a P68. El programa:</p>
 <ul><li>marca <a data-v="SURFFLAG">SURFFLAG</a>: estamos en la superficie;</li><li>borra <a data-v="LETABORT">LETABORT</a>: los botones de aborto dejan de funcionar;</li><li>avisa al piloto automático de que lo siguiente será la etapa de subida;</li><li>guarda dónde está y lo enseña con N43: latitud, longitud y altura.</li></ul>
@@ -110,6 +116,14 @@ subida: ['Despegar de la Luna', 'P12: arriba, inclinarse y cortar a una velocida
 <ol><li>Sube recto hasta que va a 12 m/s.</li><li>Se inclina y empieza a ganar velocidad horizontal.</li><li>Cada dos segundos calcula cuánto falta para el corte.</li><li>Apaga el motor al llegar a 1.679 m/s de lado y 5,9 m/s hacia arriba, a 18,3 km.</li></ol>
 <p>Esas cifras están en la memoria fija, así que son iguales en todos los vuelos con Luminary 099. La tripulación podía cambiarlas en la pantalla de N76 antes de despegar.</p>
 <div data-vars="TGO,RDOTD,ZDOTD,RCO"></div><p>No había motor de reserva. Si fallaba la vigilancia de empuje, quedaba encenderlo a mano.</p><p data-go="ascent">Despegar de la Luna</p>`],
+final: ['El final del módulo lunar', 'Qué fue de cada uno, y el programa que los estrelló.', `
+<p>De vuelta en la nave de mando, el módulo lunar ya no servía para nada: sin escudo térmico no podía volver a la Tierra. La tripulación pasaba las rocas, cerraba la escotilla y lo soltaba.</p>
+<table><tr><th>Vuelo</th><th>Qué pasó con la etapa de subida</th></tr><tr><td>9, Spider</td><td>Se quemó en la atmósfera de la Tierra, años después.</td></tr><tr><td>10, Snoopy</td><td>Mandada a dar vueltas al Sol.</td></tr><tr><td>11, Eagle</td><td>Abandonada en órbita lunar. No se sabe dónde ni cuándo cayó.</td></tr><tr><td>12, Intrepid</td><td>Estrellada a unos 72 km de los instrumentos. El sismómetro tembló casi una hora.</td></tr><tr><td>13, Aquarius</td><td>Hizo de bote salvavidas y se quemó sobre el Pacífico.</td></tr><tr><td>14, Antares</td><td>Estrellada a unos 67 km.</td></tr><tr><td>15, Falcon</td><td>Estrellada a 93 km, a 1.700 m/s.</td></tr><tr><td>16, Orion</td><td>Perdió el control al soltarla y no se pudo apuntar. Cayó sola, cerca de un año después.</td></tr><tr><td>17, Challenger</td><td>Estrellada cerca del lugar de alunizaje.</td></tr></table>
+<h2>Por qué estrellarlo</h2><p>Los sismómetros que dejaban en la superficie necesitaban un golpe conocido: masa, velocidad, hora y lugar. Con eso se sabe por dónde viajan las ondas, y qué hay dentro de la Luna.</p>
+<h2>P99, un programa que no estaba a bordo</h2><p>El ordenador no traía ninguno para esto. En el Apolo 14 y el 15, Houston lo escribió por radio en la memoria borrable, palabra a palabra, encima de datos que ya no harían falta: los del radar de aterrizaje y los del telescopio. Son unas cuarenta palabras. Casi todo el trabajo lo hacen P40 y P42, que ya estaban; P99 solo los engaña para que empujen con cuatro propulsores pequeños en vez de con el motor.</p>
+<ol><li>P30 recibe la hora y el impulso: 200 pies por segundo hacia atrás.</li><li>V96 deja el ordenador en reposo, sin cálculos de fondo.</li><li>Cinco cargas con V71 y V72. Llegan por P27.</li><li>V05 N26 comprueba la dirección, y V30 arranca P99.</li><li>V50 N18: la nave gira. En N40, la cuenta atrás.</li><li>Unos 83 segundos de empuje, corte automático y veintitantos minutos de caída.</li></ol>
+<p>El listado que usa el simulador es el del Apolo 15, copiado del memorando «Luminary Memo 211» del MIT, de 1971. Funciona sin tocar nada en el Luminary 210 que voló.</p>
+<p>La órbita de partida está ajustada para caer a la distancia real. La inclinación sale algo mayor que la de entonces, 4° en vez de 3,2.</p><p data-go="a15deorbit">El final del Falcon</p>`],
 reentrada: ['Volver a la Tierra', 'La cápsula no solo cae: se dirige girando.', `
 <p>El Columbia llega a 11 km/s. No puede frenar más ni menos, pero sí girar sobre sí mismo. Con la fuerza hacia arriba llega más lejos; hacia abajo, más cerca; de lado, tuerce.</p>
 <h2>Las fases y sus condiciones</h2>
@@ -140,7 +154,7 @@ reinicio: ['Rearrancar sin perder la nave', 'Por qué la 1202 no abortó la misi
 <p>Un rearranque borra todo lo que se estaba haciendo. En casi cualquier ordenador eso sería el final. En este, dura menos de un parpadeo.</p>
 <h2>Las fases</h2><p>El trabajo importante se divide en seis grupos. Cada uno apunta por dónde va cada vez que termina un paso. Después de un rearranque, el programa lee esas notas y retoma cada grupo en su último paso. Lo que no apunta nada, desaparece, y con ello la sobrecarga.</p><div data-vars="PHASE1,PHASE2,PHASE3,PHASE4,PHASE5,PHASE6,REDOCTR"></div>
 <h2>Dos respuestas a un error</h2><table><tr><th>Rutina</th><th>Qué hace</th><th>Quién la usa</th></tr><tr><td>BAILOUT</td><td>Rearranca y sigue con el mismo programa.</td><td>1201, 1202, 1203</td></tr><tr><td>POODOO</td><td>Abandona el programa y vuelve a P00.</td><td>Errores sin arreglo, como la raíz de un número negativo</td></tr></table>
-<p>Quien escribió BAILOUT detrás de la 1202 salvó el alunizaje. Puedes cambiar esa palabra y verlo.</p><p data-exp="poodoo"></p><p data-go="xreset">Cortes de corriente</p>`],
+<h2>Un hueco en la red</h2><p>Entre el encendido y el pleno gas hay 26 segundos sin protección. Si cortas la corriente justo ahí, el Luminary 099 rearranca, pero al retomar esa tarea la da por hecha: el motor se queda al 10 %. El listado lo explica en una línea, <code>ZOOM = P40ZOOMA</code>. Se arregla subiendo los gases a mano.</p><p>Quien escribió BAILOUT detrás de la 1202 salvó el alunizaje. Puedes cambiar esa palabra y verlo.</p><p data-exp="poodoo"></p><p data-go="xreset">Cortes de corriente</p>`],
 dsky: ['Hablar con el ordenador', 'Un verbo, un nombre y a veces un programa.', `
 <p>El verbo dice qué hacer y el nombre, con qué. V16 N68 es «enseña sin parar» y «los datos del aterrizaje». V37 cambia de programa.</p>
 <ul><li>Si verbo y nombre parpadean, espera respuesta: PRO para aceptar, V34 ENTR para dejarlo.</li><li>El número de la derecha arriba es el programa en marcha.</li><li>Si pone los verbos del 50 al 59, es al revés: te pide que hagas tú algo.</li></ul>
@@ -161,6 +175,7 @@ saturn: ['El ordenador del Saturn V', 'Siete relojes y un guiado que se corrige 
 <p>El cohete tenía su propio ordenador, el LVDC, fabricado por IBM. Su secuencia no cuenta desde el despegue, sino desde varios sucesos. Si un motor falla y una etapa dura más, todo lo que viene detrás se retrasa con ella.</p>
 <table><tr><th>Reloj</th><th>Arranca con…</th></tr><tr><td>1</td><td>el despegue</td></tr><tr><td>2</td><td>el apagado del motor central de la primera etapa</td></tr><tr><td>3</td><td>el apagado de los otros cuatro</td></tr><tr><td>4</td><td>el apagado de la segunda etapa</td></tr><tr><td>5</td><td>el primer apagado de la tercera, ya en órbita</td></tr><tr><td>6</td><td>los preparativos para ir a la Luna</td></tr><tr><td>7</td><td>el segundo apagado</td></tr></table>
 <h2>El guiado</h2><p>La primera etapa sigue una inclinación grabada, sin corregir. Soltada la torre de escape, el LVDC calcula sin parar el camino que menos combustible gasta hasta una altura y una velocidad fijadas, y apaga la tercera etapa al alcanzar esa velocidad.</p>
+<h2>Por qué el anillo tarda en soltarse</h2><p>Entre la primera etapa y la segunda hay un anillo de unos cinco metros de alto. La primera etapa se suelta a los 2 minutos y 42 segundos, pero el anillo se queda medio minuto más, y es a propósito. Rodea los cinco motores J-2 con poco más de un metro de margen. Justo después de separarse, el cohete todavía cabecea; si se soltara entonces, podría golpear una tobera. Se espera a que los motores den todo el empuje y la etapa vuele derecha. En el Apolo 11 cayó a los 3 minutos y 12 segundos, y en el simulador también.</p><p>En el Skylab, en 1973, el anillo no llegó a soltarse, y la etapa cargó con él hasta la órbita.</p>
 <p>El programa original no se conserva. El de este simulador es una reconstrucción de NASSP a partir de los documentos.</p><p data-exp="corto"></p><p data-exp="largo"></p><p data-go="launch">Despegar</p>`],
 };
 /** Tabla de condiciones para la portada de la wiki: qué ocurre, cuándo, variable o etiqueta, artículo. */

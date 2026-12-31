@@ -1,4 +1,5 @@
 import { inflateSync } from 'node:zlib';
+import { soil } from '../public/js/sim/scenarios.js';
 import { Terrain } from '../public/js/sim/terrain.js';
 import { readFileSync } from 'node:fs';
 import { AGC } from '../public/js/agc/cpu.js';
@@ -38,4 +39,4 @@ export const keys = (lm, s) => { for (const k of s) press(lm, k); };
 
 /** Pone bajo la nave el relieve real de su lugar de alunizaje. */
 const grounds = {};
-export function ground(c) { if (c.stage && c.land) { const n = c.flight || 11; const b = grounds[n] ??= new Terrain(inflateSync(readFileSync(`${root}public/data/luna${n}.bin`))); c.terrain = b; } return c; }
+export function ground(c) { if (c.stage && c.land) { const n = c.flight || 11; const b = grounds[n] ??= new Terrain(inflateSync(readFileSync(`${root}public/data/luna${n}.bin`))); c.terrain = b; soil(c); } return c; }

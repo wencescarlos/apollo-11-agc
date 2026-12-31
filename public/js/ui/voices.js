@@ -2,7 +2,7 @@ import { VOICES } from './voices-data.js';
 import { SAID } from './voices-num.js';
 import { DUBS } from './voices-dub-data.js';
 import { FICTION } from './voices-fic-data.js';
-import { Drama, invented, danger, scary, shipOf, motherOf, rushed } from './drama.js';
+import { Drama, invented, danger, scary, navigation, lost, late, below, shipOf, motherOf, rushed } from './drama.js';
 import { BANG } from '../sim/apollo.js';
 /*
  * Las voces de cada vuelo. Las originales suenan en el momento equivalente del vuelo simulado. Solo suenan si lo que dicen está pasando:
@@ -41,7 +41,7 @@ export class Voices {
   update(c, d, speed) {
     const F = c.flight || 11; if (!this.fic && this.strays(c, d)) { this.fic = true; this.queue = []; if (this.playing) this.stop(); }
     if (c.destroyed && this.fic && !this.wreck) { this.wreck = true; this.queue = []; if (this.playing) this.stop(); }
-    this.drama?.step(c, d, this.reg, (id, urgent) => { if (!this.fic || this.fresh || speed !== 1) return; this.talk(id, urgent, c); });
+    this.drama?.step(c, d, this.reg, (id, urgent) => { if (!this.fic || this.fresh || speed !== 1) return; this.talk(id, urgent, c); }, this.sym);
     if (this.fic) { this.fresh = speed !== 1; if (speed > 1 && this.playing) this.stop(); this.next(); return; }
     if (speed !== 1 || c.destroyed) { if (this.playing && (speed > 1 || c.destroyed)) this.stop(); this.fresh = true; if (speed !== 1) return; }
     if (c.destroyed) return; const say = (id, keep) => { if (!this.fresh) this.say(id, keep); else this.said.add(id); };
@@ -59,10 +59,15 @@ export class Voices {
   cut() { clearTimeout(this.timer); try { this.playing?.src?.stop(); } catch { /* ya parado */ } this.playing = null; this.caption(null); }
   /** El vuelo ya no es el que fue: avería, aborto, golpe o una manera de volar que no tiene nada que ver con aquella. */
   strays(c, d) {
-    if (c.tank || c.scenario === 'ascent') return false; const f = c.fail || {};
+    if (c.tank) return false; const f = c.fail || {}, y = this.sym, bolt = c.agc.restarts > (this.drama?.rst ?? 0); if (c.scenario === 'ascent') return !!(f.agc || c.abort || bolt || late(c, y));
+    if (c.end || late(c, y)) return true;
+    if (c.stage && lost(c, navigation(c, y))) { this.wrong ??= c.t; if (c.t - this.wrong > (c.altitude() < 9000 && c.radar.good ? 40 : 6) || (navigation(c, y).own < -20 && c.t - this.wrong > 2)) return true; } else this.wrong = undefined;
+    if (c.stage && c.altitude?.() < 28 && !c.landed && c.t > (this.lookT || 0)) { this.lookT = c.t + 0.5; const q = below(c); this.pits = q && !q.ok ? (this.pits || 0) + 1 : 0; if (this.pits > 8) return true; }
+    // con los motores callados cuando tendrían que empujar, aquello tampoco pasó
+    if (c.stage && c.scenario === 'descent' && c.ignited && !c.landed && !c.contact && c.thrust < 100) { this.mute ??= c.t; if (c.t - this.mute > 2) return true; } else this.mute = undefined;
     if (c.stage && scary(danger(c))) { this.odd ??= c.t; if (c.t - this.odd > 0.4) return true; } else this.odd = undefined;
-    if (c.stage) return !!(c.abort || c.staged || f.agc || f.engine || f.power < 1 || f.leak || f.jet >= 0 || f.radar || f.gravity !== 1 || c.noV57 || c.destroyed || c.agc.restarts > (this.drama?.rst ?? 0) || (c.touchdown && !c.touchdown.ok));
-    return !!(c.out > (c.flight === 13 ? 1 : 0) /* el Apolo 13 perdió uno de verdad */ || c.abortT != null || c.lv?.lvfail || c.lv?.cmcGuid || c.held || c.dead || f.sps || f.roll || f.chute || f.chutes || f.agc || c.destroyed || rushed(c));
+    if (c.stage) return !!(c.abort || c.staged || f.agc || f.engine || f.power < 1 || f.leak || f.jet >= 0 || f.radar || f.gravity !== 1 || (f.drift > 0 && c.ignited) || c.noV57 || c.destroyed || bolt || (c.touchdown && !c.touchdown.ok));
+    return !!(c.out > (c.flight === 13 ? 1 : 0) /* el Apolo 13 perdió uno de verdad */ || c.abortT != null || c.lv?.lvfail || c.lv?.cmcGuid || c.held || c.dead || f.sps || f.jet >= 0 || (bolt && !(c.flight === 12 && c.phase === 'launch')) || f.roll || f.chute || f.chutes || f.agc || c.destroyed || rushed(c));
   }
   /** Los demás vuelos: menos grabaciones, con las mismas reglas. */
   others(c, F, say, upto) {

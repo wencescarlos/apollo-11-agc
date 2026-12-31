@@ -7,6 +7,7 @@ import { I3 } from './math.js';
 import { AGS, columbia, agcClock, fpFor } from './ags.js';
 import { believed, uplink } from './rr.js';
 import { Terrain, unpack } from './terrain.js';
+import { Ground } from './ground.js';
 import { CHAPTERS, FLIGHTS } from './flights.js';
 export { FLIGHTS, rename } from './flights.js';
 
@@ -92,8 +93,9 @@ export const SCENARIOS = {
   c2: { rom: 'luminary099', file: 'final', craft: 'Eagle', dare: true, manual: true, title: 'En el círculo', when: 'Objetivo a 270 m', text: 'Pósate a mano dentro del círculo amarillo. Cuentan los metros y la suavidad.' },
   c3: { rom: 'luminary099', file: 'p64', craft: 'Eagle', dare: true, title: 'Avería sorpresa', when: 'A 2.300 m, con todo bien por ahora', text: 'Algo va a fallar y no sabes qué. Decide si sigues, si tomas el mando o si abortas.' },
   c4: { rom: 'luminary210', file: 'a15final', craft: 'Falcon', flight: 15, dare: true, manual: true, title: 'Puntería en Hadley', when: 'Apolo 15, objetivo a 185 m', text: 'Menos distancia para frenar y un círculo más pequeño, entre montañas.' },
-  c5: { rom: 'luminary099', file: 'p64', craft: 'Eagle', dare: true, title: 'Solo con el ordenador', when: 'A 2.300 m, objetivo a 350 m del punto fijado', text: 'Lleva la nave al círculo moviendo el punto de aterrizaje, sin tocar la palanca.' },
+  c5: { rom: 'luminary099', file: 'p64', craft: 'Eagle', dare: true, title: 'Solo con el ordenador', flat: true, when: 'A 2.300 m, objetivo a 350 m del punto fijado', text: 'Lleva la nave al círculo moviendo el punto de aterrizaje, sin tocar la palanca.' },
   c6: { ...C, file: 'redock', dare: true, manual: true, approach: true, title: 'Acoplamiento de precisión', when: 'A 45 m del Eagle', text: 'Suave, centrado y recto. Cada centímetro resta.' },
+  c7: { rom: 'luminary099', file: 'p64', craft: 'Eagle', dare: true, title: 'El cráter West', when: 'A 2.300 m, con el ordenador apuntando mal', text: 'El 20 de julio el ordenador llevaba al Eagle a un cráter lleno de rocas. Aquí también, y nadie lo va a esquivar por ti.', pits: [[-985, -329, 90, 0.95]] },
   // Maniobras a mano
   m1: { ...C, file: 'm1', stunt: true, title: 'Reentrada a mano', when: 'A 122 km de altura y 11 km por segundo', text: 'Gira la cápsula para dirigir su sustentación. Ni rebotar ni aplastarse, y caer junto al portaaviones.' },
   m2: { rom: 'lm131r1', file: 'a13pc2', craft: 'Aquarius', flight: 13, stunt: true, title: 'Apolo 13: catorce segundos', when: '105 horas de vuelo, con el ordenador apagado', text: 'Apunta con la Tierra en la ventanilla, enciende a la hora y corta con el reloj.' },
@@ -134,6 +136,9 @@ export function build(id, rope, snap, image) {
     if (s.at) craft.at = s.at.map((x) => x.slice());
     if (s.prop) craft.mass.descProp = s.prop;
     if (s.noV57) craft.noV57 = true;
+    if (s.lesson || s.flat) craft.smooth = true;
+    if (s.dare) craft.alone = true;
+    if (s.pits) craft.pits = s.pits;
   } else {
     craft = new CommandModule(agc, { scenario: 'bench', bench: true, r: [0, 0, 0], v: [0, 0, 0], body: I3(), pipa: s.rom === 'luminary099' ? 0.01 : 0.0585,
       pipaBias: [0, 0, 0], pipaScale: [1, 1, 1] });
@@ -152,8 +157,10 @@ export function mother(c, id, y) { const k = SCENARIOS[id].file.replace(/^a\d+/,
 export function equip(c, id, rom) { const fp = fpFor(c.flight); c.ags = new AGS(rom, fp).prime(c, agcClock(c.agc), c.csm || columbia(c, agsAt(id))); return c; }
 /** Reconstruye la nave a partir de una instantánea propia (retroceder en el tiempo). */
 export async function rewind(id, snap) { return ground(await alter((snap.kind === 'apollo' ? Apollo : snap.kind === 'csm' ? CommandModule : LunarModule).restore(new AGC(new Uint8Array(await get(`roms/${SCENARIOS[id].rom}.bin`, 'bin'))), snap, snap.lvs ? await get(image(snap)) : snap.ags && await agsRom(snap.ags.fp)), SCENARIOS[id].rom, true)); }
+/** Cráteres y rocas del suelo, con lo que añada la misión. */
+export function soil(c) { c.ground = new Ground(c.terrain, c.land); if (c.pits) c.ground.extra = c.pits.map(([y, z, R, f]) => [y + c.land[0], z + c.land[1], R, f]); return c; }
 /** El relieve del lugar de alunizaje de este vuelo. */
-const ground = async (c) => { if (c.stage && c.land) { const u = `data/luna${c.flight || 11}.bin`; c.terrain = await (cache['T' + u] ??= get(u, 'bin').then(unpack).then((b) => new Terrain(b)).catch(() => null)); } return c; };
+const ground = async (c) => { if (c.stage && c.land) { const u = `data/luna${c.flight || 11}.bin`; c.terrain = await (cache['T' + u] ??= get(u, 'bin').then(unpack).then((b) => new Terrain(b)).catch(() => null)); soil(c); } return c; };
 /** Los cambios del laboratorio. Al retroceder en el tiempo solo hace falta rehacer los de la memoria fija: el resto va en el punto guardado. */
 async function alter(c, rom, fixedOnly) {
   if (!fixedOnly) LAB.flying = LAB.active ? JSON.parse(JSON.stringify(LAB.edits)) : null;

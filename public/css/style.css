@@ -406,3 +406,6 @@ html.menu,html.menu body{overflow:hidden}
 .viewbox:has(#rrp:not([hidden])) :is(.banner){bottom:4.4rem}.viewbox:has(#rrp:not([hidden])) .vox{bottom:7rem}
 .phone .rrp{left:.8rem;right:.8rem;bottom:3.75rem;width:auto;max-width:26rem}.phone .viewbox:has(#rrp:not([hidden])) .banner{bottom:7.6rem}.phone.land .rrp{left:calc(var(--sl) + .8rem)}
 .phone.land .viewbox.mapa .rrp{display:none}
+
+.viewbox .result canvas.sismo{position:static;display:block;width:100%;max-width:34rem;height:auto;aspect-ratio:16/5;margin:.5rem 0;border-radius:3px}.phone.land .viewbox .result canvas.sismo{max-width:17rem;float:right;margin:0 0 .4rem 1rem}
+.enlaces{display:flex;flex-wrap:wrap;gap:.7rem}.enlaces .btn{display:inline-flex;align-items:center;text-decoration:none}

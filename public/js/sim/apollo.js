@@ -213,7 +213,9 @@ export class Apollo extends CommandModule {
       const f = [-CA * q * S_CM, -CN * q * S_CM * air[1] / s, -CN * q * S_CM * air[2] / s]; F = add(F, tmv(b, f));
       const k = min(6.5, q * S_CM * 3.9 * 0.075 / 6800), uz = this.uzTrim ?? 0.33, d = min(1.6, q / 9000), back = ca > -0.6 ? 0.5 : 1; // momento restaurador hacia el ángulo de equilibrio
       al[1] += -k * back * (air[2] - uz) * -1 * (ca < 0 ? 1 : -1) - d * this.w[1] * 0.35; al[2] += -k * back * air[1] * (ca < 0 ? 1 : -1) - d * this.w[2] * 0.35;
-      if (this.abortT != null && ca > -0.5) { const c = cross(b[0], mulS(va, -1 / (V || 1))), e = mv(b, c); al[1] += e[1] * 1.2 - this.w[1]; al[2] += e[2] * 1.2 - this.w[2]; }
+      if (this.abortT != null && (ca > -0.5 || (!this.les && !this.chute && h > 25000))) {
+        // sin torre y muy alto, la cápsula entra con la sustentación hacia arriba, como en los abortos de modo II y III: menos g
+        const w0 = mulS(va, -1 / (V || 1)), hi = !this.les && h > 25000, side = sub(up, mulS(w0, dot(up, w0))), aim = hi && len(side) > 0.05 ? unit(add(w0, mulS(unit(side), 0.36))) : w0, c = cross(b[0], aim), e = mv(b, c); al[1] += e[1] * 1.2 - this.w[1]; al[2] += e[2] * 1.2 - this.w[2]; }
     }
     if (this.scs && this.cmrcs > 0 && !this.chute && !this.fail.roll) { // SC CONT en SCS: la palanca pide hasta 20 grados por segundo de alabeo y la electrónica amortigua lo demás
       const want = [-this.scs.stick * 20 * RAD, 0, 0]; for (let n = 0; n < 3; n++) { const e = want[n] - this.w[n]; if (abs(e) > (n ? 3 : 1) * RAD) { al[n] += Math.sign(e) * 9.1 * RAD * min(1, abs(e) / (2 * RAD)); this.cmrcs = max(0, this.cmrcs - 0.32 * dt * min(1, abs(e) / (2 * RAD))); this.fired |= 1 << (n ? 2 * n - 2 : 8) + (e < 0 ? 1 : 0); } }

@@ -18,7 +18,19 @@ export function makeHome({ app, $, el, num, titles, start, setSpeed, sound, bann
       el('div', { class: 'puertas' },
         app.craft ? entry('Volver a la nave', titles(app.id), () => api.close(), 'uno') : l ? entry('Continuar', titles(l), () => fly(l), 'uno') : entry('Empezar', 'La misión completa, desde Cabo Kennedy', () => fly('launch', true), 'uno'),
         entry('Misiones', 'Diez Apolos, del 8 al 17, y lo que nunca ocurrió', () => goto('misiones')), entry('Entrenamiento', 'Cinco lecciones cortas para empezar', () => goto('misiones', 'entrenamiento')), entry('Desafíos', 'Pruebas con nota', () => goto('misiones', 'desafios')), entry('Maniobras', 'Nueve momentos a mano', () => goto('misiones', 'maniobras')),
-        entry('Wiki del software', 'Cómo decidía el ordenador, variable a variable', () => goto('wiki')), entry('Laboratorio', n ? `${n} ${n === 1 ? 'cambio activo' : 'cambios activos'} en el programa` : 'Cambia el programa y mira qué habría pasado', () => goto('lab')), entry('Ajustes', 'Unidades, voces, sonido, vuelo y pantalla', () => goto('ajustes')))));
+        entry('Wiki del software', 'Cómo decidía el ordenador, variable a variable', () => goto('wiki')), entry('Laboratorio', n ? `${n} ${n === 1 ? 'cambio activo' : 'cambios activos'} en el programa` : 'Cambia el programa y mira qué habría pasado', () => goto('lab')), entry('Ajustes', 'Unidades, voces, sonido, vuelo y pantalla', () => goto('ajustes')), entry('Acerca de', 'Código abierto en GitHub, autor y licencia', () => goto('acerca')))));
+  }
+  const REPO = 'https://github.com/wencescarlos/apollo-11-agc';
+  function about() {
+    const a = (h, t, cls) => el('a', { href: h, target: '_blank', rel: 'noopener', class: cls }, t), row = (t, ...x) => el('tr', {}, el('td', {}, t), el('td', {}, ...x));
+    return el('article', { class: 'prose wk' }, el('h2', {}, 'Código abierto'), el('p', {}, 'Todo el simulador está publicado en GitHub. Puedes leerlo, copiarlo, cambiarlo y publicar tu versión.'),
+      el('table', {}, row('Creador', a('https://github.com/wencescarlos', 'wencescarlos')), row('Repositorio', a(REPO, 'wencescarlos/apollo-11-agc')), row('Licencia', a(REPO + '/blob/main/LICENSE', 'GPL-2.0 o posterior'))),
+      el('p', { class: 'enlaces' }, a(REPO, 'Abrir en GitHub', 'btn go'), a(REPO + '/issues/new', 'Avisar de un fallo', 'btn')),
+      el('h2', {}, 'Qué pide la licencia'), el('p', {}, 'Puedes usarlo para lo que quieras, también cobrar por él. Si publicas una versión tuya, tiene que ir con la misma licencia y con su código. Es la que llevan Virtual AGC y NASSP, de los que derivan partes de este proyecto.'),
+      el('h2', {}, 'Con el trabajo de'), el('ul', {}, ...[
+        ['MIT Instrumentation Laboratory y NASA', 'el software de vuelo original, de dominio público'], [a('https://www.ibiblio.org/apollo/', 'Virtual AGC'), 'la transcripción de los programas y el emulador de referencia'], [a('https://github.com/orbiternassp/NASSP', 'NASSP'), 'el ordenador del Saturn V, las memorias de cada misión y la electrónica de las naves'],
+        [a('https://threejs.org', 'three.js'), 'los gráficos en 3D, con licencia MIT'], ['Archivos de sonido de la NASA', 'las voces de los vuelos'], ['LOLA y LRO, de la NASA', 'el relieve de los lugares de alunizaje']].map(([x, t]) => el('li', {}, x, ': ' + t + '.'))),
+      el('p', { class: 'note' }, 'No tiene relación con la NASA ni con el MIT. Las voces en español son sintéticas y no imitan a nadie.'));
   }
   function settings() {
     const s = settingsList(), hear = el('button', { class: 'btn', onclick: () => { if (!sound.on) $('#snd').click(); app.voices.solo('aguila'); } }, 'Escuchar una muestra');
@@ -27,13 +39,13 @@ export function makeHome({ app, $, el, num, titles, start, setSpeed, sound, bann
   }
   function show(sec, path) {
     if (where) y[where] = view.scrollTop; where = sec + '/' + path; root.dataset.sec = sec || 'inicio'; let p;
-    if (sec === 'misiones') { missions.pick(path); p = missions.root; } else if (sec === 'wiki') p = wiki.page(path); else if (sec === 'lab') p = lab.page(path); else if (sec === 'ajustes') p = settings(); else p = cover();
-    title.textContent = sec === 'misiones' ? 'Elige misión' : sec === 'wiki' ? 'Wiki' : sec === 'lab' ? 'Laboratorio' : sec === 'ajustes' ? 'Ajustes' : ''; const up = sec === 'wiki' ? wiki.up(path) : null;
+    if (sec === 'misiones') { missions.pick(path); p = missions.root; } else if (sec === 'wiki') p = wiki.page(path); else if (sec === 'lab') p = lab.page(path); else if (sec === 'ajustes') p = settings(); else if (sec === 'acerca') p = about(); else p = cover();
+    title.textContent = sec === 'misiones' ? 'Elige misión' : sec === 'wiki' ? 'Wiki' : sec === 'lab' ? 'Laboratorio' : sec === 'ajustes' ? 'Ajustes' : sec === 'acerca' ? 'Acerca de' : ''; const up = sec === 'wiki' ? wiki.up(path) : null;
     backB.textContent = up === null ? '‹ Inicio' : up ? '‹ Variables' : '‹ Wiki'; backB.onclick = () => (up === null ? goto('') : goto('wiki', up)); shut.hidden = !app.craft;
     const box = el('div', { class: 'hin' }, p); view.replaceChildren(box); root.hidden = false; document.documentElement.classList.add('menu'); view.scrollTop = 0;
     if (!api.paused) { was = app.speed || 0; api.paused = true; if (app.craft) { setSpeed(0); sound.update(app.craft, true); app.voices?.stop?.(); } } backB.hidden = !sec; $('.hbar').hidden = !sec;
   }
-  const FROM = { misiones: 'misiones', wiki: 'wiki', lab: 'lab', ajustes: 'ajustes', inicio: '' };
+  const FROM = { misiones: 'misiones', wiki: 'wiki', lab: 'lab', ajustes: 'ajustes', acerca: 'acerca', inicio: '' };
   /** Abre lo que diga la dirección. Devuelve falso si no es una página del menú. */
   const route = () => { const [s, ...r] = location.hash.slice(1).split('/'); if (!(s in FROM)) return false; show(FROM[s], history.state?.sec === 'lab' ? history.state.path : r.join('/')); return true; };
   addEventListener('popstate', () => { if (!route() && !root.hidden) api.close(); });

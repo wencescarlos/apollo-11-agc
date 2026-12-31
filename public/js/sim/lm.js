@@ -259,6 +259,7 @@ export class LunarModule {
       else {
         this.v = cross(this.omega, this.r); this.r = add(this.r, mulS(this.v, dt));
         this.body = orthonormalize(rotateBasis(this.body, mulS(mv(this.body, this.omega), dt)));
+        if (this.settle) { const q = this.settle, k = Math.min(q.left, 0.35 * dt); q.left -= k; this.body = rotateBasis(this.body, mulS(mv(this.body, q.axis), k)); if (q.left <= 0) this.settle = null; }
         this.w = [0, 0, 0]; acc = mulS(up, g); spin = mv(this.body, this.omega);
       }
     }
@@ -298,12 +299,19 @@ export class LunarModule {
     const gv = this.groundVelocity(), vs = dot(gv, up), hs = len(sub(gv, mulS(up, vs)));
     const tilt = Math.acos(Math.min(1, dot(this.body[0], up))) / RAD;
     // Límites del tren: 3 m/s en vertical y 1,2 en horizontal. Bastante más allá, la nave no sobrevive.
-    const ok = !this.staged && vs > -3.05 && hs < 1.22 && tilt < 12;
-    const lethal = this.staged || vs < -7 || hs > 5 || tilt > 35;
-    this.touchdown = { t: this.t, vs, hs, tilt, prop: this.mass.descProp, ok, grade: ok ? 'ok' : lethal ? 'destroyed' : 'damaged' };
+    const q = this.soil(up), ok = !this.staged && vs > -3.05 && hs < 1.22 && tilt < 12 && (!q || q.ok);
+    const lethal = this.staged || vs < -7 || hs > 5 || tilt > 35 || !!q && q.slope > 24;
+    this.touchdown = { t: this.t, vs, hs, tilt, prop: this.mass.descProp, ok, grade: ok ? 'ok' : lethal ? 'destroyed' : 'damaged' }; if (q) Object.assign(this.touchdown, { why: q.why, slope: q.slope, rock: q.rock });
     this.damaged = !ok; this.destroyed = lethal; this.impactV = this.groundVelocity();
     if (lethal) { this.v = cross(this.omega, this.r); this.thrust = 0; this.jetLevel.fill(0); this.radar.good = false; }
     this.landed = true; this.r = mulS(up, this.moonRadius + PAD + this.relief()); this.w = [0, 0, 0];
+  }
+  /** Hacia dónde mira la nave sobre el suelo, en los ejes de place(). */
+  heading() { const u = unit(this.r), a = mulS(unit(cross([0, 1, 0], u)), -1), n = cross(a, u); return { n, a, yaw: Math.atan2(dot(this.body[2], n), dot(this.body[2], a)) }; }
+  /** Lo que hay bajo las patas al tocar. Si es una cuesta, la nave se asienta inclinada. */
+  soil(up) {
+    if (!this.ground || this.smooth || this.staged || !this.land) return null; const [y, z] = this.place(), { n, a, yaw } = this.heading(), q = this.ground.site(y, z, yaw), g = this.ground, s = 4.6;
+    const dy = (g.height(y + s, z) - g.height(y - s, z)) / (2 * s), dz = (g.height(y, z + s) - g.height(y, z - s)) / (2 * s), N = unit(sub(up, add(mulS(n, dy), mulS(a, dz)))), ax = cross(up, N); if (len(ax) > 0.02) this.settle = { axis: unit(ax), left: Math.asin(Math.min(1, len(ax))) }; return q;
   }
   /** Separa la etapa de descenso: solo queda el motor de ascenso. */
   stage() { this.staged = true; this.thrust = 0; this.setSwitches(); }
@@ -333,7 +341,7 @@ export class LunarModule {
   save() {
     const o = { agc: this.agc.save(), imu: { platform: this.imu.platform, rem: this.imu.rem, angles: this.imu.angles, bias: this.imu.bias, scale: this.imu.scale } };
     for (const k of ['t', 'r', 'v', 'body', 'w', 'moonRadius', 'mass', 'staged', 'landed', 'contact', 'touchdown', 'gimbal', 'auto', 'thrust', 'manualThrottle',
-      'antenna', 'mode', 'armed', 'jetMask', 'jetSince', 'tape', 'rrSteal', 'frac', 'stopped', 'scenario', 'orbit', 'ignited', 'what', 'noV57', 'fail', 'abort', 'destroyed', 'damaged', 'liftoff', 'sep', 'sepState', 'impactV', 'proUntil', 'rodUntil', 'omega', 'flight', 'land', 'docked', 'met0', 'burn', 'valve', 'guid', 'dark', 'clock0', 'solo', 'rdv', 'leap', 'leap0', 'gain']) o[k] = this[k];
+      'antenna', 'mode', 'armed', 'jetMask', 'jetSince', 'tape', 'rrSteal', 'frac', 'stopped', 'scenario', 'orbit', 'ignited', 'what', 'noV57', 'fail', 'abort', 'destroyed', 'damaged', 'liftoff', 'sep', 'sepState', 'impactV', 'proUntil', 'rodUntil', 'omega', 'flight', 'land', 'docked', 'met0', 'burn', 'valve', 'guid', 'dark', 'clock0', 'solo', 'rdv', 'leap', 'leap0', 'gain', 'end', 'smooth', 'pits', 'settle', 'alone']) o[k] = this[k];
     o.csm = this.csm; o.rr = { ...this.rr }; o.thc = this.thc;
     if (this.ags) o.ags = this.ags.save();
     return JSON.parse(JSON.stringify(o));

@@ -8,9 +8,9 @@ import { LESSONS, DARES, DRIVES, spot } from '../public/js/ui/goals.js';
 import { ground } from '../tools/lib.js';
 const root = new URL('../', import.meta.url), J = (f) => JSON.parse(readFileSync(new URL(`public/data/${f}.json`, root)));
 let bad = 0; const say = (n, ok, t) => { if (!ok) bad++; console.log(ok ? 'bien ' : 'MAL  ', n.padEnd(34), t); };
-const make = (id) => { const s = SCENARIOS[id]; return ground(build(id, readFileSync(new URL(`public/roms/${s.rom}.bin`, root)), J(s.file))); };
+const make = (id) => { const s = SCENARIOS[id], c = ground(build(id, readFileSync(new URL(`public/roms/${s.rom}.bin`, root)), J(s.file))); if (!s.manual) c.smooth = true; return c; }; // el suelo tiene su propia prueba
 function fly(id, taps = []) {
-  const c = make(id), Y = J(SCENARIOS[id].rom + '.sym'), d = new Dsky(c.agc), w = new Crew(c, d); let k = 0, next = 0, t0, seen;
+  const c = make(id), Y = J(SCENARIOS[id].rom + '.sym'), d = new Dsky(c.agc), w = new Crew(c, d); w.sym = Y; w.vdg = Y.VDGVERT; let k = 0, next = 0, t0, seen;
   while (!c.landed && c.t < 900) { c.advance(0.05); w.tick(0.05); if (d.read().prog === '64' && c.agc.erasable[Y.FLAGWRD6] & 0o40) { t0 ??= c.t; if (k < taps.length && c.t > t0 + 5 && c.t > next) { c.nudge(taps[k++]); next = c.t + 2; } if (c.t > t0 + 40 && !seen) { const q = c.place(c.where(Y)); if (c.t > t0 + 45) seen = q; } } }
   const f = c.place(); return { c, p: spot(c), k, miss: seen ? Math.hypot(seen[0] - f[0], seen[1] - f[1]) : 1e9 };
 }

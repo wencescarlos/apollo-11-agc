@@ -68,6 +68,7 @@ export const CHAPTERS = {
   a15pdi: down(15, 'Llega por encima de los montes Apeninos. Luminary 210 vuela con un módulo lunar más pesado y más combustible.'),
   a15final: hand(15, 'Los últimos metros, junto a la grieta Hadley.'),
   a15rover: ride(15, 'Hasta el borde de la grieta Hadley, un cañón de 250 metros de hondo, sobre el relieve medido desde la órbita.'),
+  a15deorbit: { rom: 'luminary210', file: 'a15deorbit', craft: 'Falcon', flight: 15, title: 'Apolo 15: el final del Falcon', when: '181 horas de vuelo, 6 min antes del encendido', text: 'Ya no hay nadie dentro. Houston le escribe por radio un programa nuevo, P99, y lo estrella contra la Luna para que lo oigan los sismómetros.' },
   a16launch: up(16, 'Rumbo a las tierras altas de Descartes, con Duke a bordo: la voz de Houston durante el alunizaje del Apolo 11.'),
   a16pdi: down(16, 'El primer alunizaje en las tierras altas del centro de la Luna.'),
   a16final: hand(16, 'Los últimos metros sobre Descartes.'),

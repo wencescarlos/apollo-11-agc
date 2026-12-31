@@ -4,6 +4,7 @@ import { rotateBasis, tmv, unit, dot, cross, mulS, add, sub, len } from '../sim/
 import { View } from './view.js';
 import { Surface } from './surface.js';
 import { EarthView, reticle } from './earthview.js';
+import { Ground, SITE } from '../sim/ground.js';
 
 /*
  * Escena en 3D. El origen es el centro de masas de la nave; el eje Y apunta hacia arriba,
@@ -30,7 +31,7 @@ void main(){ float t=position.y; float r=t<=0.?0.:uMin*pow(uMax/uMin,t); float a
   float hh=uTer>0.?mix(uHg,relief(vP).x,smoothstep(20.,110.,ds)):0.; vec3 w=vec3(vP.x,-uAlt-ds*ds/(2.*uR)+hh,-vP.y); vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); gl_Position.z=0.; }`;
 const GROUND_F = `
 precision highp float; varying vec2 vP; varying vec3 vW;
-uniform vec4 uOff[${OCT}]; uniform vec3 uSun; uniform vec2 uHit; uniform float uCrash, uGlow, uAlt;
+uniform vec4 uOff[${OCT}]; uniform vec3 uSun; uniform vec2 uHit; uniform vec4 uPit; uniform float uCrash, uGlow, uAlt;
 ${RELIEF}
 vec4 h4(vec2 p,float s){ vec4 q=fract(vec4(p.xyxy)*vec4(.1031,.1030,.0973,.1099)+s*.317); q+=dot(q,q.wzxy+33.33); return fract((q.xxyz+q.yzzw)*q.zywx); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); 
@@ -49,6 +50,7 @@ void main(){
       float r=.05+.21*h.z*h.z*h.z; vec2 ct=(h.xy-.5)*(1.-3.5*r); vec2 d=fract(q)-.5-ct; float fresh=h.w/.5; fresh*=fresh; g+=bowl(d,r,(.22+.78*fresh))*w;
       float t=length(d)/r; alb+=w*.22*smoothstep(.6,.9,fresh)*smoothstep(1.8,.8,t); } }
     g+=w*.034*vg(p*2.7); }
+  if(uPit.z>0.){ vec2 d=vP-uPit.xy; float t=length(d)/uPit.z; g+=bowl(d,uPit.z,.22+.78*uPit.w); alb+=.16*smoothstep(1.8,.8,t); }
   if(uCrash>0.){ vec2 d=vP-uHit; float r=uCrash; g+=bowl(d,r,1.1); float l=length(d); float a=atan(d.x,d.y); float ray=vn(vec2(a*9.+40.,3.))*vn(vec2(a*23.+90.,1.)); alb*=mix(1.,.42+.9*ray,exp(-l/(r*4.))); }
   alb*=.86+.28*vn(vP/uOff[10].z+uOff[10].xy)+.1*vn(vP/uOff[6].z+uOff[6].xy);
   vec3 n=normalize(vec3(-g.x,1.,g.y)); vec3 v=normalize(cameraPosition-vW); float nl=max(dot(n,uSun),0.);
@@ -236,7 +238,7 @@ export class View3D {
       void main(){ vec3 N=normalize(n); float d=max(dot(N,s),0.); vec3 c=mix(vec3(.02,.09,.2),texture2D(m,u).rgb,k); float w=fb(p*vec3(3.,5.,3.)+fb(p*4.)*1.6); float cl=smoothstep(.46,.68,w*.7+fb(p*11.)*.4+.07*cos(p.y*9.)); c=mix(c*1.25,vec3(.93,.95,.97),cl*.9); c*=pow(d,.7)*1.25; float r=pow(1.-max(-dot(N,normalize(e)),0.),2.6); c+=vec3(.16,.36,.75)*r*smoothstep(0.,.35,d+.08); gl_FragColor=vec4(pow(c,vec3(.72)),1.); }` })); import('./earthview.js').then((x) => x.worldMap()).then((t) => { earth.material.uniforms.m.value = t; earth.material.uniforms.k.value = 1; }).catch(() => {}); earth.scale.setScalar(118); earth.position.copy(V([cos(0.414), -0.01, sin(0.414)])).multiplyScalar(7000); earth.material.depthTest = false; earth.renderOrder = -9; this.sky.add(earth); this.earthM = earth; this.earth0 = earth.position.clone();
     this.glare = new T.Sprite(new T.SpriteMaterial({ map: sunTex(), color: 0xfff6e0, blending: T.AdditiveBlending, depthTest: true, depthWrite: false, toneMapped: false })); this.glare.scale.setScalar(2600); this.glare.position.copy(L3).multiplyScalar(6500); this.glare.renderOrder = -8; S.add(this.glare);
     // suelo
-    this.gu = { uAlt: { value: 0 }, uR: { value: 1737400 }, uMin: { value: 0.5 }, uMax: { value: 1e5 }, uOff: { value: Array.from({ length: OCT }, () => new T.Vector4()) }, uSun: { value: L3 }, uHit: { value: new T.Vector2() }, uCrash: { value: 0 }, uGlow: { value: 0 }, uYaw: { value: 0 }, uSpan: { value: PI }, uCam: { value: new T.Vector2() }, uTer: { value: 0 }, uHg: { value: 0 }, uPos: { value: new T.Vector2() } }; for (let i = 0; i < 3; i++) Object.assign(this.gu, { ['uT' + i]: { value: null }, ['uL' + i]: { value: new T.Vector4(0, 0, 1, 0) }, ['uS' + i]: { value: new T.Vector2(1, 1) } });
+    this.gu = { uAlt: { value: 0 }, uR: { value: 1737400 }, uMin: { value: 0.5 }, uMax: { value: 1e5 }, uOff: { value: Array.from({ length: OCT }, () => new T.Vector4()) }, uSun: { value: L3 }, uHit: { value: new T.Vector2() }, uPit: { value: new T.Vector4() }, uCrash: { value: 0 }, uGlow: { value: 0 }, uYaw: { value: 0 }, uSpan: { value: PI }, uCam: { value: new T.Vector2() }, uTer: { value: 0 }, uHg: { value: 0 }, uPos: { value: new T.Vector2() } }; for (let i = 0; i < 3; i++) Object.assign(this.gu, { ['uT' + i]: { value: null }, ['uL' + i]: { value: new T.Vector4(0, 0, 1, 0) }, ['uS' + i]: { value: new T.Vector2(1, 1) } });
     this.ground = new T.Mesh(groundGeo(FAN), new T.ShaderMaterial({ uniforms: this.gu, vertexShader: GROUND_V, fragmentShader: GROUND_F, depthTest: false, depthWrite: false, side: T.DoubleSide })); this.ground.frustumCulled = false; this.ground.renderOrder = -5; S.add(this.ground);
     // naves
     const M = this.M; this.lm = new T.Group(); this.desc = descentStage(M); this.asc = ascentStage(M); this.lm.add(this.desc, this.asc); this.csm = csmModel(M); this.base = this.desc.clone(); S.add(this.lm, this.csm, this.base);
@@ -256,8 +258,8 @@ export class View3D {
     this.flash = new T.Sprite(new T.SpriteMaterial({ map: this.tex, color: 0xffe2b0, blending: T.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false })); this.flash.renderOrder = 8; S.add(this.flash);
     this.chunks = Array.from({ length: 54 }, (_, i) => { const q = 0.15 + rnd() ** 2 * 0.8, g = [box(q, q * 0.15, q * 0.8), new T.IcosahedronGeometry(q * 0.6, 0), cyl(0.05, 0.05, q * 3, 6), new T.TetrahedronGeometry(q * 0.8)][i % 4], m = new T.Mesh(g, [M.gold, M.alu, M.amber, M.dark, M.black][i % 5]); m.castShadow = true; m.visible = false; S.add(m); return m; });
     const rk = new T.DodecahedronGeometry(1, 0), rp = rk.attributes.position; for (let i = 0; i < rp.count; i++) { const h = 0.8 + 0.35 * Math.abs(sin(rp.getX(i) * 12.9 + rp.getY(i) * 78.2 + rp.getZ(i) * 37.7)); rp.setXYZ(i, rp.getX(i) * h, rp.getY(i) * h * 0.72, rp.getZ(i) * h); } rk.computeVertexNormals();
-    this.rocks = new T.InstancedMesh(rk, new T.MeshStandardMaterial({ color: 0x8b867b, roughness: 1, flatShading: true }), 260); this.rocks.frustumCulled = false; this.rocks.renderOrder = -2; S.add(this.rocks);
-    this.rockSh = new T.InstancedMesh(rk, black, 260); this.rockSh.frustumCulled = false; this.rockSh.renderOrder = -4; S.add(this.rockSh);
+    this.rocks = new T.InstancedMesh(rk, new T.MeshStandardMaterial({ color: 0x8b867b, roughness: 1, flatShading: true }), 700); this.rocks.frustumCulled = false; this.rocks.renderOrder = -2; S.add(this.rocks);
+    this.rockSh = new T.InstancedMesh(rk, black, 700); this.rockSh.frustumCulled = false; this.rockSh.renderOrder = -4; S.add(this.rockSh);
     this.controls();
   }
   /** Entorno para los reflejos: cielo negro, suelo gris y un Sol. */
@@ -315,7 +317,7 @@ export class View3D {
     this.stageBase(craft, dt, R, G, u, n, a, gy, gz, alt);
     // suelo
     const gnd = -alt, camInfo = this.camera(craft, B, alt, dt, gy, gz, R, crashT), h = max(1, this.cam.position.y - gnd - (this.drive ? this.drive.height(this.cam.position.x, this.cam.position.z) : 0));
-    const U = this.gu; this.relief(craft, gy, gz); U.uHg.value = rel; U.uAlt.value = hs; U.uR.value = R; U.uMin.value = max(0.4, h * 0.015); U.uMax.value = sqrt(2 * R * h) * 1.25 + (craft.terrain ? 7e4 : 200); this.fan(U);
+    const U = this.gu; this.relief(craft, gy, gz); U.uHg.value = rel; { const p = craft.ground?.extra?.[0]; p ? U.uPit.value.set(p[0] - gy, p[1] - gz, p[2], p[3]) : U.uPit.value.set(0, 0, 0, 0); } this.soil = craft.ground || (this.soil0 ??= new Ground(null)); U.uAlt.value = hs; U.uR.value = R; U.uMin.value = max(0.4, h * 0.015); U.uMax.value = sqrt(2 * R * h) * 1.25 + (craft.terrain ? 7e4 : 200); this.fan(U);
     for (let i = 0; i < OCT; i++) { const c = 0.8 * 2 ** i, m = 256; U.uOff.value[i].set(((gy / c) % m + m) % m, ((gz / c) % m + m) % m, c, 0); }
     const low = alt - 3; U.uGlow.value = th && low < 90 ? min(1, k * 2.4 + (craft.staged ? 0.8 : 0)) * exp(-low / 28) : 0;
     const dv0 = this.drive; if (dv0) this.rockField(gy + dv0.x, gz - dv0.z, gnd, 1, alt, dv0); else this.rockField(gy, gz, gnd, camInfo.window ? 0 : 1, alt);
@@ -390,9 +392,9 @@ export class View3D {
     let D = (csm ? (pr && !c.docked ? 25 + pr.range * 1.05 : c.lem ? 34 : 25) : c.docked ? 36 : 15.5) * this.zoom * max(W / H < 1.2 ? 1.12 : 1, 1.12 * H / W) * (1 + (this.inset || 0) / H); if (c.destroyed) D *= 1 + 1.5 * min(1, crashT / 5); if (c.staged && c.sep && c.t - c.sep < 6) D *= 1.5;
     if (!this.touched && c.destroyed) this.az += dt * 0.03;
     // a mano, la cámara se pone detrás: palanca arriba, la nave se va hacia el fondo de la imagen
-    if (!this.touched && this.manual && auto && !csm && !c.landed && !c.staged && c.scenario === 'descent') { const f = V([0, B[2][1], B[2][2]]), w = Math.atan2(-f.x, -f.z) + 0.16, d = Math.atan2(sin(w - this.az), cos(w - this.az)), k = 1 - exp(-min(0.1, dt) * 2.2); this.az += d * k; this.el += (0.36 - this.el) * k; }
+    if (!this.touched && this.manual && auto && !csm && !c.landed && !c.staged && c.scenario === 'descent') { const f = V([0, B[2][1], B[2][2]]), w = Math.atan2(-f.x, -f.z) + 0.16, d = Math.atan2(sin(w - this.az), cos(w - this.az)), k = 1 - exp(-min(0.1, dt) * 2.2); this.az += d * k; const q = max(0, min(1, (alt - 9) / 45)) * max(0, min(1, (420 - alt) / 200)); this.el += (0.36 + 0.5 * q - this.el) * k; const vg = c.groundVelocity(), dq = q * (1 - min(0.75, hypot(dot(vg, c.body[1]), dot(vg, c.body[2])) / 9)); this.dip = (this.dip || 0) + (dq - (this.dip || 0)) * k; }
     const e = new T.Vector3(sin(this.az) * cos(this.el), sin(this.el), cos(this.az) * cos(this.el)).multiplyScalar(D);
-    e.y = max(e.y, -alt + 0.9); const foc = c.docked && !csm ? V(B[0]).multiplyScalar(5.2) : pr && !c.docked ? V(B[0]).multiplyScalar(pr.range * 0.5 + 6) : this.eva && c.landed ? V([0, B[2][1], B[2][2]]).normalize().multiplyScalar(4.6).setY(-1) : new T.Vector3(0, c.destroyed ? -1.5 : 0, 0); cam.position.copy(e).add(pr || (c.docked && !csm) || (this.eva && c.landed) ? foc : new T.Vector3()); cam.fov = 42; cam.lookAt(foc);
+    e.y = max(e.y, -alt + 0.9); const foc = c.docked && !csm ? V(B[0]).multiplyScalar(5.2) : pr && !c.docked ? V(B[0]).multiplyScalar(pr.range * 0.5 + 6) : this.eva && c.landed ? V([0, B[2][1], B[2][2]]).normalize().multiplyScalar(4.6).setY(-1) : new T.Vector3(0, c.destroyed ? -1.5 : 0, 0); cam.position.copy(e).add(pr || (c.docked && !csm) || (this.eva && c.landed) ? foc : new T.Vector3()); cam.fov = 42; if (this.dip > 0.01 && this.manual && !c.landed && !c.staged && !this.touched && !csm && auto) { cam.fov = 42 + 8 * this.dip; foc.y -= D * 0.42 * this.dip; } cam.lookAt(foc);
     const sh = crashT >= 0 ? 0.9 * exp(-crashT * 2.2) : (c.thrust > 0 ? 0.012 * min(1, c.thrust / 43904) : 0) + (c.landed && c.touchdown ? 0.25 * exp(-(c.t - c.touchdown.t) * 5) : 0);
     if (sh > 0.002) { const w = performance.now() / 1000; cam.position.x += sin(w * 61) * sh; cam.position.y += sin(w * 73) * sh; cam.rotateZ(sin(w * 47) * sh * 0.02); }
     const cx = W < 600 ? (W < H * 0.8 ? 0.03 : 0.12) : 0.07; cam.setViewOffset(W, H, -cx * W, -0.45 * (this.inset || 0), W, H); cam.updateProjectionMatrix(); return {};
@@ -410,7 +412,7 @@ export class View3D {
     const ht = (x, z) => gnd + (c.terrain ? this.rh(gy + x, gz - z) * min(1, hypot(x, z) / 110) : 0) - (x * x + z * z) / (2 * c.moonRadius), label = (p, t, col, up = 14) => { g.font = '600 15px Jost, sans-serif'; g.textAlign = 'center'; const w = g.measureText(t).width + 14, X = max(w / 2 + 4, min(W - w / 2 - 4, p[0])), Y = max(this.hud && X - w / 2 < this.hud[0] && p[1] - up < this.hud[1] + 22 ? this.hud[1] + 22 : 24, p[1] - up); g.fillStyle = 'rgba(12,14,14,.72)'; g.fillRect(X - w / 2, Y - 17, w, 23); g.fillStyle = col; g.fillText(t, X, Y); };
     const ring = (x, z, R, col, lw) => { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); let on = false; for (let i = 0; i <= 40; i++) { const X = x + sin(i * PI / 20) * R, Z = z + cos(i * PI / 20) * R, p = P(X, ht(X, Z), Z); if (!p) { on = false; continue; } on ? g.lineTo(...p) : g.moveTo(...p); on = true; } g.stroke(); }, m = (d) => (d < 950 ? Math.round(d / 5) * 5 + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km');
     g.save();
-    if (this.aimAt && !c.landed && !c.staged) { const d = sub(this.aimAt, r), x = dot(d, n), z = -dot(d, a), y = ht(x, z), p = P(x, y, z); if (p) { const R = max(6, hypot(x, y, z) * 0.012); ring(x, z, R, '#8dff7a', 2.5); g.beginPath(); for (const [i, j] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { g.moveTo(p[0] + i * 4, p[1] + j * 4); g.lineTo(p[0] + i * 13, p[1] + j * 13); } g.stroke(); label([p[0], p[1] - 12], m(hypot(x, z)), '#8dff7a'); } }
+    if (this.aimAt && !c.landed && !c.staged) { const d = sub(this.aimAt, r), x = dot(d, n), z = -dot(d, a), y = ht(x, z), p = P(x, y, z); if (p) { const R = max(6, hypot(x, y, z) * 0.012); const j = alt < 1500 ? this.judge(c, gy + x, gz - z) : null, col = j && !j.ok ? '#ff6b57' : '#8dff7a'; ring(x, z, R, col, 2.5); g.beginPath(); for (const [i, j] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { g.moveTo(p[0] + i * 4, p[1] + j * 4); g.lineTo(p[0] + i * 13, p[1] + j * 13); } g.stroke(); label([p[0], p[1] - 12], m(hypot(x, z)) + (j ? j.ok ? ', ' + SITE[j.why] : ', ' + SITE[j.why] : ''), col); } }
     if (this.goal) { const x = this.goal[0] - (gy - c.land[0]), z = -(this.goal[1] - (gz - c.land[1])), p = P(x, ht(x, z), z); ring(x, z, this.goal[2], '#ffd166', 3); if (p && !c.landed) label(p, 'Objetivo, a ' + m(hypot(x, z)), '#ffd166', this.aimAt ? 58 : 14); }
     if (this.spots) for (const [x, z] of this.spots) ring(x, z, 0.7, '#ffd16699', 2);
     if (this.drive && this.dest) { const [x, z, t] = this.dest, y = gnd + this.drive.height(x, z), p = P(x, y + 3, z); if (p) { g.strokeStyle = '#ffd166'; g.lineWidth = 2; const b = P(x, y, z); if (b) { g.beginPath(); g.moveTo(...b); g.lineTo(...p); g.stroke(); } label(p, `${t}, a ${m(hypot(x - this.drive.x, z - this.drive.z))}`, '#ffd166'); } }
@@ -421,9 +423,20 @@ export class View3D {
   /** A mano: dónde vas a tocar si no cambias nada. Verde si la deriva cabe en el tren de aterrizaje. */
   guide(c, u, n, a, alt, gnd) {
     const v = c.groundVelocity(), y = dot(v, n), z = dot(v, a), vv = dot(v, u), h = alt - 3, hs = hypot(y, z); if (h > 350 || h < 0.3) return; const T0 = min(14, h / max(0.6, -vv)), g = this.o.g, W = this.w, H = this.h, q = new T.Vector3();
-    const P = (x, zz) => { q.set(x, gnd + this.rh(this.gyz[0] + x, this.gyz[1] - zz) * min(1, hypot(x, zz) / 60), zz).project(this.cam); return q.z < 1 ? [(q.x + 1) / 2 * W, (1 - q.y) / 2 * H] : null; }, X = y * T0, Z = -z * T0, col = hs < 1.22 ? '#8dff7a' : hs < 3 || h > 60 ? '#f2b134' : '#ff6b57';
+    const P = (x, zz) => { q.set(x, gnd + this.rh(this.gyz[0] + x, this.gyz[1] - zz) * min(1, hypot(x, zz) / 60), zz).project(this.cam); return q.z < 1 ? [(q.x + 1) / 2 * W, (1 - q.y) / 2 * H] : null; }, X = y * T0, Z = -z * T0, q0 = this.judge(c, this.gyz[0] + X, this.gyz[1] - Z), col = q0 && !q0.ok ? '#ff6b57' : hs < 1.22 ? '#8dff7a' : hs < 3 || h > 60 ? '#f2b134' : '#ff6b57';
     const ring = (cx, cz, r, dash) => { g.beginPath(); let on = false; for (let i = 0; i <= 36; i++) { const p = P(cx + sin(i * PI / 18) * r, cz + cos(i * PI / 18) * r); if (!p) { on = false; continue; } on ? g.lineTo(...p) : g.moveTo(...p); on = true; } g.setLineDash(dash); g.stroke(); g.setLineDash([]); };
-    g.save(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.55)'; ring(0, 0, 4.6, [3, 5]); g.strokeStyle = col; g.lineWidth = 3; ring(X, Z, 4.6, []); const A = P(0, 0), B = P(X, Z); if (A && B && hs > 0.4) { g.beginPath(); g.moveTo(...A); g.lineTo(...B); g.stroke(); g.beginPath(); g.arc(...B, 4, 0, 7); g.fillStyle = col; g.fill(); } g.restore();
+    g.save(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.55)'; ring(0, 0, 4.6, [3, 5]); g.strokeStyle = col; g.lineWidth = 3; ring(X, Z, 4.6, []); const A = P(0, 0), B = P(X, Z); if (A && B && hs > 0.4) { g.beginPath(); g.moveTo(...A); g.lineTo(...B); g.stroke(); g.beginPath(); g.arc(...B, 4, 0, 7); g.fillStyle = col; g.fill(); }
+    if (q0 && B) { this.tag(B, q0.ok ? (h < 120 ? 'Suelo ' + SITE[q0.why] : '') : this.fault(q0), q0.ok ? '#8dff7a' : '#ff6b57', 26); if (!q0.ok || this.good && hypot(this.good.y - this.gyz[0] - X, this.good.z - this.gyz[1] + Z) > 12) this.show(c, g, ring, P); }
+    g.restore();
+  }
+  /** Qué tal es el suelo en un punto, sin repetir la cuenta en cada fotograma. */
+  judge(c, y, z) { if (!c.ground || c.smooth || !c.land) return null; const j = this.jd; if (j && j.g === c.ground && hypot(j.y - y, j.z - z) < 0.6) return j.q; const q = c.ground.site(y, z, c.heading().yaw); this.jd = { g: c.ground, y, z, q }; return q; }
+  fault(q) { return q.why === 'crater' ? `Cráter, ${Math.round(q.slope)}° de cuesta` : q.why === 'rock' ? `Roca de ${q.rock.toFixed(1).replace('.', ',')} m` : 'Bulto bajo la nave'; }
+  tag(p, t, col, up) { if (!t) return; const g = this.o.g; g.font = '600 15px Jost, sans-serif'; g.textAlign = 'center'; const w = g.measureText(t).width + 14, X = max(w / 2 + 4, min(this.w - w / 2 - 4, p[0])), Y = p[1] + up; g.fillStyle = 'rgba(12,14,14,.72)'; g.fillRect(X - w / 2, Y - 17, w, 23); g.fillStyle = col; g.fillText(t, X, Y); }
+  /** Si lo de abajo no vale, señala el sitio llano más cercano a donde vas. */
+  show(c, g, ring, P) {
+    if (this.hints === false) return; const now = performance.now(), [gy, gz] = this.gyz; if (!this.good || now > this.goodT || this.goodG !== c.ground) { const v = c.groundVelocity(), { n, a } = c.heading(), k = hypot(...v) / 0.9 + 2; this.good = c.ground.find(gy + dot(v, n) * k, gz + dot(v, a) * k, 200); this.goodT = now + 1500; this.goodG = c.ground; }
+    const s = this.good; if (!s) return; const X = s.y - gy, Z = gz - s.z, p = P(X, Z); g.strokeStyle = '#7fd4ff'; g.lineWidth = 2; ring(X, Z, 6, [6, 4]); if (p && p[0] > 0 && p[0] < this.w) this.tag(p, `Llano, a ${Math.round(hypot(X, Z) / 5) * 5} m`, '#7fd4ff', -14);
   }
   /** Pasa el relieve del vuelo a la tarjeta gráfica, una vez, y dice dónde está la nave. */
   relief(c, gy, gz) {
@@ -436,8 +449,9 @@ export class View3D {
   }
   rockField(gy, gz, y, on, alt, dv) {
     const near = on !== undefined && alt < 420; this.rocks.visible = this.rockSh.visible = near; if (!near) return;
-    const C = 9, N = 11, key = `${Math.floor(gy / C)},${Math.floor(gz / C)}`; if (this.rk !== key) { this.rk = key; this.rl = []; const h = (i, j, k) => { let x = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1274126177) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
-      const ci = Math.floor(gy / C), cj = Math.floor(gz / C); for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) { const I = ci + i, J = cj + j; if (h(I, J, 1) > 0.42 || this.rl.length >= 260) continue; this.rl.push([(I + h(I, J, 2)) * C, (J + h(I, J, 3)) * C, 0.07 + 0.75 * h(I, J, 4) ** 5, h(I, J, 5) * 6.3]); } }
+    // cerca, todas; lejos, solo las grandes, que son las que hay que esquivar
+    const C = 9, N = 11, F = 26, ci = Math.floor(gy / C), cj = Math.floor(gz / C), key = ci + ',' + cj; if (this.rk !== key || this.rg !== this.soil) { this.rk = key; if (this.rg !== this.soil) this.rm = new Map(); this.rg = this.soil; this.rl = []; if (this.rm.size > 9000) this.rm.clear(); const far = alt > 12 && !dv ? F : N;
+      for (let i = -far; i <= far; i++) for (let j = -far; j <= far; j++) { const k = (ci + i) * 65536 + cj + j; let r = this.rm.get(k); if (r === undefined) this.rm.set(k, r = this.soil.rock(ci + i, cj + j)); if (r && this.rl.length < 700 && (r[2] > 0.4 || max(Math.abs(i), Math.abs(j)) <= N)) this.rl.push(r); } }
     const m = new T.Matrix4(), q = new T.Quaternion(), Y = new T.Vector3(0, 1, 0), a = L3.x / L3.y, b = L3.z / L3.y, P = new T.Matrix4().set(1, -a, 0, a * y, 0, 0, 0, y + 0.01, 0, -b, 1, b * y, 0, 0, 0, 1);
     this.rl.forEach(([p, z, s, r], i) => { if (dv) { const X = p - gy + dv.x, Z = -(z - gz) + dv.z, near = hypot(X, Z) < 7 || hypot(p - gy, z - gz) < 1.7, d = near ? 0.0001 : s, yy = y + dv.height(X, Z), Pd = P.clone(); Pd.elements[12] = a * yy; Pd.elements[13] = yy + 0.01; Pd.elements[14] = b * yy; m.compose(new T.Vector3(X, yy + d * 0.3, Z), q.setFromAxisAngle(Y, r), new T.Vector3(d, d, d)); this.rocks.setMatrixAt(i, m); this.rockSh.setMatrixAt(i, m.premultiply(Pd)); return; }
       const d = hypot(p - gy, z - gz) < 4.6 ? 0.0001 : s; m.compose(new T.Vector3(p - gy, y + d * 0.3, -(z - gz)), q.setFromAxisAngle(Y, r), new T.Vector3(d, d, d)); this.rocks.setMatrixAt(i, m); this.rockSh.setMatrixAt(i, m.premultiply(P)); });

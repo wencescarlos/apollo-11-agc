@@ -1,3 +1,4 @@
+import { seismogram } from './ui/seismo.js';
 import { SCENARIOS, VOYAGE, FLIGHTS, rename, listing, load, rewind } from './sim/scenarios.js';
 import { Dsky, KEYS } from './agc/dsky.js';
 import { Downlink } from './agc/telemetry.js';
@@ -67,7 +68,7 @@ app.units = (on) => { app.nasa = on ?? !app.nasa; try { localStorage.setItem('un
 const U = { m: [FT, 'pies'], 'm/s': [FT, 'pies/s'], km: [0.539957, 'millas n.'], kg: [2.204623, 'libras'], t: [2204.623, 'libras'] };
 const unit1969 = (r) => {
   if (!app.nasa) return r; if (r[0] === 'Altitud' && app.craft.stage) return [r[0], big(Math.max(0, app.craft.altitude()) * FT) + ' pies', r[2], r[3]];
-  const m = /^(-?[\d.]+(?:,(\d+))?) (m\/s|km|m|kg|t)$/.exec(r[1]); if (!m) return r; const [k, u] = U[m[3]]; return [r[0], big(+m[1].replace(/\./g, '').replace(',', '.') * k, m[3] === 't' ? 0 : m[2]?.length || 0) + ' ' + u, r[2], r[3]];
+  const m = /^(-?[\d.]+(?:,(\d+))?) (m\/s|km|m|kg|t)(, .*)?$/.exec(r[1]); if (!m) return r; const [k, u] = U[m[3]]; return [r[0], big(+m[1].replace(/\./g, '').replace(',', '.') * k, m[3] === 't' ? 0 : m[2]?.length || 0) + ' ' + u + (m[4] || ''), r[2], r[3]];
 };
 const voices = app.voices = new Voices(sound, caption); app.sound = sound; voices.bingo = () => banner('Bingo: quedan 20 segundos para posarse o abortar.', true);
 /** Luz y tono de la alarma maestra, hasta que alguien la pulsa. */
@@ -153,7 +154,7 @@ $('#snd').onclick = () => { sound.toggle(); if (!sound.on) { voices.stop(); mast
 $('#auto').onchange = (e) => { app.auto = e.target.checked; app.keepManual = !app.auto; app.craft?.setTHC?.(0, 0, 0); if (app.craft?.stage) app.craft.setRHC(0, 0, 0); clearTimeout(app.nextT); };
 // Mandos bajo la imagen cuando vuelas tú
 $('#hand').append(makeStick(false), el('div', { class: 'rods' }, el('button', { class: 'btn', ...repeat(() => rod(1)) }, 'Frenar'), el('button', { class: 'btn', ...repeat(() => rod(-1)) }, 'Bajar más')),
-  el('div', { class: 'rods' }, el('button', { class: 'btn', onclick: () => { app.craft.stopped = true; app.craft.arm(false); } }, 'Parar motor'), el('button', { class: 'btn ab', onclick: () => { const c = app.craft; if (!c.landed && !c.staged) { c.abortStage(); banner('ABORT STAGE', true); } } }, 'ABORT STAGE')));
+  el('div', { class: 'rods' }, el('button', { class: 'btn', id: 'nodrift', onclick: () => { const c = app.craft; if (c.contact || c.landed) { c.stopped = true; c.arm(false); return; } if (c.guid === 'ags') { banner('Con el AGS, la deriva se quita con la palanca'); return; } if (c.mode === 'auto') { c.setMode('hold'); c.rod(1); } app.lean = null; app.still = true; banner('Quitando la deriva. Toca la palanca para volver a llevarla tú.'); } }, 'Quitar deriva'), el('button', { class: 'btn ab', onclick: () => { const c = app.craft; if (!c.landed && !c.staged) { c.abortStage(); banner('ABORT STAGE', true); } } }, 'ABORT STAGE')));
 // Mandos del acoplamiento: traslación a la izquierda, actitud a la derecha
 $('#hand2').append(el('div', {}, makeThc(), el('small', {}, 'Mover')), el('div', { class: 'rods' }, el('button', { class: 'btn', ...hold([1, 0, 0]) }, 'Avanzar'), el('button', { class: 'btn', ...hold([-1, 0, 0]) }, 'Frenar')), el('div', {}, makeStick(true), el('small', {}, 'Girar')));
 $('#hand3').append(el('button', { class: 'btn ab', onclick: () => { const c = app.craft; if (c.abortT == null && c.phase === 'launch' && c.met > -30) c.abortLaunch(); } }, 'ABORTAR'));
@@ -227,7 +228,7 @@ function attach(craft) {
   };
   craft.agc.onRestart = (why) => { if (why === 'standby') app.rst = craft.agc.restarts; if (why !== 'standby' && !craft.news?.length) banner('El ordenador se ha rearrancado solo y continúa.'); };
   app.fail = craft.agc.erasable[sym.FAILREG];
-  app.rst = craft.agc.restarts; voices.reg = sym.FAILREG; voices.reset(craft, app.id, app.altered); master(false); queue.length = 0; view.reset?.(); suggested = null; stepText = null; $('#result').hidden = true;
+  app.rst = craft.agc.restarts; voices.reg = sym.FAILREG; voices.sym = sym; voices.reset(craft, app.id, app.altered); master(false); queue.length = 0; view.reset?.(); suggested = null; stepText = null; $('#result').hidden = true;
 }
 // Puntos de retorno: uno cada 10 segundos de vuelo
 const points = [];
@@ -256,7 +257,7 @@ export async function start(id) {
     $('.crewrow').hidden = !app.crew; $('#cam').hidden = !!craft.bench || id === 'csm'; view.mode = 'auto'; $('#cam').textContent = 'Vista: automática'; view.az = id === 'a13problem' ? 0.5 : id === 'a13pc2' ? 2.6 : id === 'launch' || /launch$/.test(SCENARIOS[id].file) ? 0.4 : 1.02; view.el = SCENARIOS[id].file === 'dock' ? 1.18 : id === 'a13pc2' ? 1.36 : id === 'a13problem' ? 0.42 : 0.2; view.touched = false;
     history.replaceState(null, '', '#' + id); try { localStorage.setItem('mision', id); } catch { /* sin almacenamiento */ }
     for (const k in live) { live[k].reset?.(); }
-    goals.begin(id, craft); view.goal = goals.ring; app.asked = null; app.redes = false; if (id === 't4' || id === 'c5' || id === 'c3') hojas.ship(); if (id === 't1') hojas.keys();
+    app.lean = null; app.still = false; goals.begin(id, craft); view.goal = goals.ring; app.asked = null; app.redes = false; if (id === 't4' || id === 'c5' || id === 'c3') hojas.ship(); if (id === 't1') hojas.keys();
     acts.begin(id, craft); if (SCENARIOS[id].stunt) { $('#back').hidden = true; if (craft.stage) app.said = { card: 1, thud: 1, contact: 1, ign: 1, p66: 1, orb: 1, saved: 1, cut: 1 }; if (id === 'm4' || id === 'm5') goOut(craft, true); setTimeout(() => { if (app.id === id && acts.a) hojas.hands(); }, 150); }
     if (SCENARIOS[id].rover) { app.said = { card: 1, thud: 1, contact: 1, ign: 1, p66: 1 }; goOut(craft, true); ride(); }
     if (SCENARIOS[id].run) app.crew.try(SCENARIOS[id].run); showTab(app.tab); setSpeed(1);
@@ -266,6 +267,8 @@ export async function start(id) {
 // ---- Bucle -----------------------------------------------------------------------------------
 const hms = (t) => `${String(Math.floor(t / 3600)).padStart(3, '0')}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(Math.floor(t) % 60).padStart(2, '0')}`;
 export const agcTime = (agc) => ((agc.erasable[0o24] & 0o37777) * 16384 + (agc.erasable[0o25] & 0o37777)) / 100;
+/** Palanca asistida: solo en los descensos con el ordenador vivo, y nunca en lecciones ni desafíos. */
+app.assisted = () => { const c = app.craft, s = SCENARIOS[app.id]; return !!(prefs.asist && !app.auto && c?.stage && c.scenario === 'descent' && !c.staged && !c.landed && c.guid === 'pgns' && !c.fail.agc && !s.lesson && !s.dare); };
 let last = 0, frame = 0, stepText = null, still = 30, size = 0;
 /*
  * Ritmo. Si va lento, prueba un segundo con poca resolución: si mejora, baja un escalón de nitidez; si no mejora, es que el
@@ -284,6 +287,7 @@ function crewStep(dt) {
   if (queue.length && (qWait -= dt) <= 0) { press(queue.shift(), true); qWait = 0.3; }
   if (!crew) return;
   if (!app.auto) crew.manual?.(dt);
+  if (!app.auto && craft.stage && (app.still || (app.lean && app.assisted()))) { const v = crew.help(dt, ...(app.still ? [0, 0] : app.lean)); if (app.still && v < 0.25 && len(craft.w) < 0.01) { app.stillT = (app.stillT || 0) + dt; if (app.stillT > 1.5) { app.still = false; craft.setRHC(0, 0, 0); } } else app.stillT = 0; }
   if (app.auto && !queue.length) { const a = crew.tick(dt); if (a) { app.lastAct = { ...a, t: craft.t }; if (a.keys) [...a.keys].forEach((k, i) => setTimeout(() => { sound.key(); keyEls[k].classList.add('hit'); setTimeout(() => keyEls[k].classList.remove('hit'), 130); }, i * 350 / Math.max(1, app.speed))); } }
   else if (crew.queue.length) { crew.wait -= dt; if (crew.wait <= 0) { crew.type(crew.queue.shift()); crew.wait = 0.35; } }
 }
@@ -353,6 +357,7 @@ function status(d) {
     if (craft.tank) { const k = craft.tank; rows.splice(0, 9, ['Oxígeno 1', num(k.o1 ?? 0) + ' psi'], ['Oxígeno 2', k.o2 == null ? 'sin lectura' : num(k.o2) + ' psi'], ['Bus A', num(k.a ?? 0, 1) + ' V'], ['Bus B', num(k.b ?? 0, 1) + ' V'], ['Células', `${k.cells ?? 3} de 3`]); }
     if (!app.auto && craft.stage && craft.scenario === 'descent' && !craft.landed && !craft.staged && !craft.docked) {
       if (d.prog === '66') { const e = craft.agc.erasable, a = app.sym.VDGVERT, q = (x) => (x & 0o40000 ? -(0o77777 & ~x) : x), v = (q(e[a]) + q(e[a + 1]) / 16384) * 12800 / 16384; rows.splice(3, 0, ['Bajada pedida', num(v, 1) + ' m/s']); app.asked = v; } else app.asked = null;
+      if (h < 1500 && craft.thrust > 1000) { const s = craft.mass.descProp / Math.max(3, craft.thrust / 2980); rows.find((r) => r[0] === 'Combustible')[1] += ', ' + Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); if (s < 60) rows.find((r) => r[0] === 'Combustible')[3] = 1; }
       if (h < 60) { if (f.vh > 1.22) rows[1][3] = 1; if (f.vv < -3.05) rows[2][3] = 1; }
     }
     if (view.drive && !view.drive.foot) { const q = view.drive, T = goals.dest, k = q.to(T[0], T[1]), H0 = q.to(0, 0), m = (x) => (x < 1000 ? num(x) + ' m' : num(x / 1000, 1) + ' km'); rows.splice(0, 9, ['Velocidad', num(Math.abs(q.v) * 3.6, 1) + ' km/h'], ['Destino', m(k.d) + ' ' + '↑↗→↘↓↙←↖'[Math.round(((k.a + 2 * Math.PI) % (2 * Math.PI)) / (Math.PI / 4)) % 8]], ['A la nave', m(H0.d)], ['Cuesta', num(q.pitch * 57.3) + '°'], ['Recorrido', num(q.odo / 1000, 2) + ' km', 1], ['Batería', num(q.bat, 1) + ' %', 1], ['Más rápido', num(q.top * 3.6, 1) + ' km/h', 1]); app.rows = rows; } else
@@ -364,12 +369,13 @@ function status(d) {
   const red = !!(craft.stage && !craft.dark && craft.guid === 'pgns' && craft.scenario === 'descent' && !craft.landed && !craft.staged && craft.mode === 'auto' && d.prog === '64' && craft.agc.erasable[app.sym.FLAGWRD6] & 0o40); app.redes = red; $('#lpd').hidden = !red; view.aimAt = red ? craft.where(app.sym) : null; if (red && app.aim0) { const q = Math.hypot(...craft.aim(app.sym.LAND).map((x, i) => x - app.aim0[i])); if (q > 40) { app.aim0 = null; banner(`El punto se ha movido ${num(Math.round(q / 10) * 10)} m`); } } else app.aim0 = null;
   { const R = $('.read').getBoundingClientRect(), Q = $('.viewbox').getBoundingClientRect(); view.hud = R.width ? [R.right - Q.left + 8, R.bottom - Q.top] : null; }
   radar.update(craft, !!(craft.rr?.on && craft.rdv && craft.staged && !craft.landed && !craft.destroyed && !craft.fail?.agc && !acts.a && $('#result').hidden && craft.rdv.stage !== 'done'), unit1969);
-  $('#orb').hidden = !partner(craft) || (red && !mapOn) || craft.dark && !craft.guid || !!view.drive || !!view.eva; if (mapOn && $('#orb').hidden) app.orbit(false); $('#cam').hidden = mapOn || red || !!craft.bench || app.id === 'csm' || !!acts.a; $('.crewrow').hidden = !app.crew || !!view.drive || !!acts.a; if (acts.a) for (const h of ['#hand', '#hand2', '#hand4', '#hand5']) $(h).hidden = true; document.documentElement.classList.toggle('lesson', !!goals.text());
+  $('#orb').hidden = !partner(craft) || (red && !mapOn) || (!mapOn && !app.auto && craft.scenario === 'descent' && !craft.staged && craft.altitude() < 400) || craft.dark && !craft.guid || !!view.drive || !!view.eva; if (mapOn && $('#orb').hidden) app.orbit(false); $('#cam').hidden = mapOn || red || !!craft.bench || app.id === 'csm' || !!acts.a; $('.crewrow').hidden = !app.crew || !!view.drive || !!acts.a; if (acts.a) for (const h of ['#hand', '#hand2', '#hand4', '#hand5']) $(h).hidden = true; document.documentElement.classList.toggle('lesson', !!goals.text());
   $('.viewbox').classList.toggle('rayo', acts.name === 'm6');
   $('#hand7').hidden = !view.drive || !!view.drive.foot; $('#go').hidden = !(view.eva && !view.drive && !acts.a && craft.flight >= 15); $('#foot').hidden = !(view.eva && !view.drive && !acts.a && craft.stage && craft.landed);
   if (view.drive && !view.drive.foot) { view.dest = goals.dest; const got = goals.arrived(); if (got) { sound.quindar(); banner(`${got[2]}. ${got[3]}`); if (goals.at >= goals.list.length) { mark(app.id.replace(/(pdi|final)$/, 'rover'), 0); } } }
   const ls = goals.update(craft, d); if (ls) { sound.quindar(); if (ls === 'fin') setTimeout(() => lessonCard(craft), craft.landed ? 1500 : 400); else banner('Bien hecho'); }
   $('#hand').hidden = app.auto || !!acts.a || !craft.stage || craft.scenario !== 'descent' || craft.landed || craft.staged || !(craft.guid === 'ags' || (!craft.dark && ['64', '65', '66', '67'].includes(d.prog)));
+  if (!$('#hand').hidden) { const t = craft.contact ? 'Parar motor' : 'Quitar deriva', b = $('#nodrift'); if (b.textContent !== t) b.textContent = t; b.setAttribute('aria-pressed', !!app.still); } view.hints = prefs.sitios;
   hojas.update();
   const noun = NOUNS.find((n) => n[0] === d.nounRaw && (!n[3] || n[3] === L));
   const pn = PROGRAM_NAMES(rom)[d.prog];
@@ -391,13 +397,14 @@ function status(d) {
 }
 export const pretty = (s) => s.replace(/[A-Z]\d*/g, (w) => ({ E: ' ENTR ', P: 'PRO ', R: 'RSET ', K: 'KEY REL ', C: 'CLR ' }[w[0]] ?? w[0]) + w.slice(1) + ' ').replace(/\s+/g, ' ').trim();
 function idle(d, c) {
-  if (c.destroyed) return 'Señal perdida. Retrocede 30 segundos y prueba otra cosa.';
+  if (c.destroyed && c.end) return 'Señal perdida, a su hora. Los sismómetros toman el relevo.'; if (c.destroyed) return 'Señal perdida. Retrocede 30 segundos y prueba otra cosa.';
   if (app.crew?.run) return d.prog === '20' ? 'P20: la nave apunta al Eagle y sigue su órbita. Espera marcas o distancias por radio.' : d.comp || !d.flashing ? 'El ordenador está calculando. Algunas cuentas le llevan más de un minuto.' : '';
   if (c.tank) { const x = c.met - 201293; return x < 0 ? 'Todo en orden, camino de la Luna. Swigert remueve los tanques de oxígeno, como cada día.' : x < 120 ? 'Los propulsores disparan solos: el ordenador corrige el empuje del oxígeno que escapa por el costado.' : 'Dos células de combustible sin oxígeno. Mira los buses A y B en los datos.'; }
   if (c.docked && c.stage) return c.burn?.off != null ? 'El motor ha cumplido. Ahora toca ahorrar agua y corriente durante tres días.' : 'El Aquarius espera la hora del encendido. Puedes acelerar el tiempo.';
   if (c.phase === 'coast') return 'En caída libre. Elige un programa en la pestaña Programas.';
   if (!c.apollo && !c.stage) return 'Collins espera en órbita. Elige un programa en la pestaña Programas, o mueve la nave con la palanca.';
   if (c.apollo) return apolloIdle(d, c);
+  if (c.end) return c.leap ? 'El Falcon cae sin motor. El tiempo corre deprisa hasta el final.' : c.end.cut != null ? 'Ordenador en P00, sin nada que hacer. La órbita ya corta el suelo.' : d.prog === '27' ? 'P27: cada pulsación llega por radio. Mira la luz UPLINK ACTY.' : 'Nadie a bordo. Houston teclea desde la Tierra.';
   if (c.stage && c.guid === 'ags' && !c.landed) return c.orbit ? 'El AGS ha cortado el motor: estáis en órbita. Collins puede ir a buscaros.' : c.staged ? 'El AGS guía la etapa de ascenso con su propio programa hasta una órbita de 18 km.' : c.abort ? 'El AGS os lleva a la órbita con el motor de descenso, a pleno gas.' : c.mode === 'hold' ? 'El AGS mantiene la actitud. La palanca gira la nave; con «Frenar» y «Bajar más» mueves los gases.' : 'El AGS mantiene la nave quieta. No sabe aterrizar: vuela a mano o aborta.';
   if (c.leap) return 'Las dos naves siguen sus órbitas. El tiempo corre deprisa hasta el próximo paso.'; if (c.rdv?.stage === 'done') return 'Junto al Columbia. Solo queda acoplarse.'; if (app.crew?.chasing) return 'El ordenador trabaja en el encuentro con el Columbia.';
   if (c.staged && c.abort) return c.orbit ? 'El Eagle ha vuelto a la órbita. Collins puede ir a buscarlo.' : 'P71: el programa de aborto lleva la etapa de ascenso de vuelta a la órbita.';
@@ -412,7 +419,7 @@ function idle(d, c) {
 function apolloIdle(d, c) {
   const h = c.altitude();
   if (c.abortT != null) return c.landed ? 'La cápsula flota en el mar. Tripulación a salvo.' : c.les ? 'La torre de escape tira de la cápsula con 65 toneladas de empuje.' : c.chute ? 'Paracaídas abiertos.' : 'La cápsula cae. Los paracaídas se abren solos a 7.300 metros.';
-  if (c.phase === 'launch') return c.fixed ? 'P02: el girocompás mantiene la plataforma alineada mientras la Tierra gira.' : c.ended ? 'En órbita. El ordenador ha medido la subida entera con sus acelerómetros.' : { S1: 'Primera etapa: cinco motores F-1. En pantalla, N62: velocidad en pies por segundo, velocidad vertical y altura en décimas de milla.', S2: 'Segunda etapa: cinco motores J-2 de hidrógeno. El guiado del cohete busca la órbita; el ordenador vigila.', S4: 'Tercera etapa: un solo J-2 hasta la órbita de 185 km.' }[c.stack];
+  if (c.phase === 'launch') return c.fixed ? 'P02: el girocompás mantiene la plataforma alineada mientras la Tierra gira.' : c.ended ? 'En órbita. El ordenador ha medido la subida entera con sus acelerómetros.' : { S1: 'Primera etapa: cinco motores F-1. En pantalla, N62: velocidad en pies por segundo, velocidad vertical y altura en décimas de milla.', S2: c.inter ? c.marks.ign2 !== undefined ? `El anillo entre etapas sigue puesto a propósito. Se suelta 30 segundos después de separar la primera etapa, cuando la segunda ya vuela derecha y no puede golpear los motores.${c.marks.sep1 !== undefined ? ` Faltan ${Math.max(0, Math.ceil(c.marks.sep1 + 30 - c.met))}.` : ''}` : 'Primera etapa fuera. Encienden los cinco motores J-2.' : 'Segunda etapa: cinco motores J-2 de hidrógeno. El guiado del cohete busca la órbita; el ordenador vigila.', S4: 'Tercera etapa: un solo J-2 hasta la órbita de 185 km.' }[c.stack];
   if (c.lv?.sc && c.engines) return 'El ordenador de la nave gobierna el Saturn V.'; if (c.phase === 'tli' && c.held && !c.ended) return 'Inyección cancelada. El LVDC vuelve a la base de tiempo 5.';
   if (c.phase === 'tli') return c.ended ? c.dead ? 'Sin velocidad suficiente: la nave volverá a caer hacia la Tierra.' : 'Velocidad de escape casi exacta. La Luna está a tres días.' : c.engines ? 'La tercera etapa empuja. De 28.000 a 39.000 km/h.' : 'Cuenta atrás para el segundo encendido de la tercera etapa.';
   if (c.phase === 'dock' || c.phase === 'redock') return c.extracted ? 'Módulo lunar extraído. El tren completo sigue hacia la Luna.' : c.docked ? 'Doce pestillos cerrados. Las dos naves son una.' : '';
@@ -439,11 +446,12 @@ function events(d) {
     if (c.thrust > 1000 && !c.landed) once('ign', c.staged ? 'Despegue desde la Base Tranquilidad' : 'Encendido del motor de descenso');
     if (c.contact && !c.staged && c.scenario !== 'ascent' && !c.landed) once('contact', 'Luz de contacto');
     if (c.news) { banner(c.news, true); c.news = null; }
+    if (c.end) { if (d.prog === '27') once('e27', 'Houston escribe P99 en la memoria del ordenador'); if (d.prog === '99') once('e99', 'P99 en marcha: un programa llegado por radio'); if (c.end.on != null) once('eon', 'Encendido: cuatro propulsores frenan la nave'); if (c.end.cut != null) once('ecut', 'Corte automático'); if (c.leap) once('eleap', 'Veintitantos minutos de caída'); if (said.eleap && !c.leap && !c.landed && c.altitude() < 60000) once('elow', 'Últimos segundos'); }
     if (c.sep) once('sep' + c.sep, 'Etapa de descenso separada. Motor de ascenso.');
     if (c.destroyed && !said.boom) { said.boom = 1; sound.crash(); setSpeed(1); }
     if (c.touchdown && c.landed && !c.destroyed && !said.thud) { said.thud = 1; sound.thud(); if (app.speed > 1) setSpeed(1); }
     if (c.touchdown && c.landed && c.t > c.touchdown.t + (c.destroyed ? 4 : 5)) result(c);
-    if (c.sep && !c.landed && c.thrust === 0 && c.altitude() > 15000 && c.t > c.sep + 60) { c.orbit = true; if (!said.saved) { said.saved = 1; result(c); } }
+    if (c.sep && !c.end && !c.landed && c.thrust === 0 && c.altitude() > 15000 && c.t > c.sep + 60) { c.orbit = true; if (!said.saved) { said.saved = 1; result(c); } }
     if (c.rdv) { c.rdv.t0clock ??= agcTime(c.agc); if (c.rr.good) once('rrgood', 'Radar enganchado al Columbia'); if (c.rdv.stage !== said.rdv) { said.rdv = c.rdv.stage; if (STAGES[c.rdv.stage] && c.rdv.stage !== 'search') banner(STAGES[c.rdv.stage]); if (c.rdv.stage === 'brake' || c.rdv.stage === 'done') sound.quindar(); } if (c.rdv.stage === 'done' && !said.met) { said.met = 1; app.orbit(false); setSpeed(1); said.card = 0; setTimeout(() => { if (app.craft === c) result(c); }, 6000); } }
     if (c.guid === 'ags' && c.abort === 'descent' && !c.staged && !c.landed && c.ags.wasOn && !c.ags.engine && c.altitude() > 12000) { c.orbit = true; if (!said.saved) { said.saved = 1; result(c); } }
     if (c.scenario === 'ascent' && !c.landed && c.liftoff && c.thrust === 0 && c.t > c.liftoff + 60) { c.orbit = true; once('orb', 'En órbita lunar, camino del Columbia'); if (c.t > c.liftoff + 60 && ++said.orbN > 40) result(c); said.orbN ||= 1; }
@@ -471,8 +479,9 @@ function goOut(c, quiet) {
 function result(c) {
   if (acts.a || SCENARIOS[app.id].stunt || app.said.card || (goals.lesson && (goals.over || (c.landed && !c.damaged && !c.destroyed)))) return; app.said.card = 1;
   const T = c.touchdown, r = $('#result'), sp = (v) => num(Math.abs(v), 1) + ' m/s';
-  let h, p, bad = false, pts = 0;
+  let h, p, bad = false, pts = 0, pic = null;
   if (c.apollo) [h, p, bad] = apolloResult(c, T, sp);
+  else if (c.end) [h, p, pic] = endResult(c, T);
   else if (c.docked) { const b = c.burn, ft = b.dv / 0.3048; h = 'Rumbo al Pacífico'; p = `${num(b.off - b.on)} segundos de motor y ${num(ft, 1)} pies por segundo, contando los propulsores de menos. Houston pedía 861,5 en 264 segundos. El regreso se acorta unas diez horas, y los víveres llegan.`; }
   else if (c.rdv?.stage === 'done') { const b = c.rdv, s = b.end - b.t0clock; h = 'Junto al Columbia'; p = `A ${num(len(sub(c.csm.r, c.r)))} metros y quietos, ${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min después de empezar a buscarlo. ${b.burns.length} encendidos calculados por el ordenador original y ${num(b.used)} m/s gastados. Armstrong y Aldrin tardaron unas tres horas y media.`; }
   else if (c.scenario === 'ascent' && c.orbit) { h = 'En órbita lunar'; p = `El Eagle vuela a ${num(c.altitude() / 1000, 1)} km de altura y ${num(len(c.v))} m/s. Ahora toca alcanzar al Columbia.`; }
@@ -484,8 +493,13 @@ function result(c) {
   if (!bad) { const old = mark(app.id, pts); if (pts && old !== undefined) p += old && pts > old ? ` Mejoras tu ${num(old, 1)}.` : ` Tu mejor nota: ${num(Math.max(old, pts), 1)}.`; }
   const out = c.stage && c.landed && !bad && c.scenario === 'descent';
   const go = (t, f) => el('button', { class: 'btn small', onclick: () => { r.hidden = true; f(); } }, t);
-  $('#banner').hidden = true; r.classList.toggle('bad', bad); const nx = !bad && !(c.orbit && (c.scenario === 'descent' || c.rdv?.stage === 'done')) && !goals.dare && !goals.lesson && nextOf(app.id); r.replaceChildren(el('h2', { id: 'rt' }, nom(h)), el('p', {}, nom(p)), ...(nx ? [el('p', { class: 'nx' }, nx[1])] : []), el('div', {}, ...(nx ? [el('button', { class: 'btn small go', onclick: () => { r.hidden = true; start(nx[0]); } }, 'Sigue: ' + SCENARIOS[nx[0]].title)] : []), ...(out ? [el('button', { class: 'btn small go', onclick: () => goOut(c) }, 'Salir a la superficie')] : []), ...(app.crew?.chasing && c.rdv?.stage !== 'done' && !goals.dare ? [el('button', { class: 'btn small go', onclick: () => { r.hidden = true; if (!app.auto) { app.auto = true; $('#auto').checked = true; } app.orbit(true); if (app.speed < 4) setSpeed(4); } }, 'Buscar al Columbia')] : []), ...(c.rdv?.stage === 'done' && (c.flight || 11) === 11 ? [el('button', { class: 'btn small go', onclick: () => { r.hidden = true; start('redock'); } }, 'Sigue: acoplarse')] : []), ...(app.id === 'ascent' && c.orbit && c.rdv?.stage !== 'done' ? [go('Persigue tú al Columbia', () => start('m3'))] : []), ...(app.id === 'entry' && !bad ? [go('Hazla a mano', () => start('m1'))] : []), ...(c.orbit || (c.apollo && !bad) ? [] : [go('Retroceder 30 s', () => back())]), go('Repetir', () => start(app.id)), go('Otra misión', () => home.show('misiones')), go('Cerrar', () => { clearTimeout(app.nextT); }))); hojas.clear(); r.hidden = false; clearTimeout(app.nextT);
+  $('#banner').hidden = true; r.classList.toggle('bad', bad); const nx = !bad && !(c.orbit && (c.scenario === 'descent' || c.rdv?.stage === 'done')) && !goals.dare && !goals.lesson && nextOf(app.id); r.replaceChildren(el('h2', { id: 'rt' }, nom(h)), ...(pic ? [pic] : []), el('p', {}, nom(p)), ...(nx ? [el('p', { class: 'nx' }, nx[1])] : []), el('div', {}, ...(nx ? [el('button', { class: 'btn small go', onclick: () => { r.hidden = true; start(nx[0]); } }, 'Sigue: ' + SCENARIOS[nx[0]].title)] : []), ...(out ? [el('button', { class: 'btn small go', onclick: () => goOut(c) }, 'Salir a la superficie')] : []), ...(app.crew?.chasing && c.rdv?.stage !== 'done' && !goals.dare ? [el('button', { class: 'btn small go', onclick: () => { r.hidden = true; if (!app.auto) { app.auto = true; $('#auto').checked = true; } app.orbit(true); if (app.speed < 4) setSpeed(4); } }, 'Buscar al Columbia')] : []), ...(c.rdv?.stage === 'done' && (c.flight || 11) === 11 ? [el('button', { class: 'btn small go', onclick: () => { r.hidden = true; start('redock'); } }, 'Sigue: acoplarse')] : []), ...(app.id === 'ascent' && c.orbit && c.rdv?.stage !== 'done' ? [go('Persigue tú al Columbia', () => start('m3'))] : []), ...(app.id === 'entry' && !bad ? [go('Hazla a mano', () => start('m1'))] : []), ...(c.orbit || (c.apollo && !bad) ? [] : [go('Retroceder 30 s', () => back())]), go('Repetir', () => start(app.id)), go('Otra misión', () => home.show('misiones')), go('Cerrar', () => { clearTimeout(app.nextT); }))); hojas.clear(); r.hidden = false; clearTimeout(app.nextT);
   if (nx && app.tour && app.auto) app.nextT = setTimeout(() => { if (!r.hidden) { r.hidden = true; start(nx[0]); } }, 12000);
+}
+/** El módulo lunar, estrellado a propósito. */
+function endResult(c, T) {
+  const q = c.place(), km = len([q[0] - (c.land?.[0] || 0), q[1] - (c.land?.[1] || 0), 0]) / 1000, b = c.end;
+  return ['Impacto en la Luna', `${num(Math.hypot(T.vs, T.hs))} m/s, con ${num(Math.atan2(-T.vs, T.hs) * 57.29578, 1)}° de inclinación, a ${num(km)} km de los instrumentos del Apolo 15. ${b.cut ? `${num(b.cut - b.on)} segundos de empuje, con un programa que llegó por radio. ` : ''}En la realidad fueron 83 segundos, 1.700 m/s, 3,2° y 93 km. El sismograma es una recreación.`, seismogram(km)];
 }
 function apolloResult(c, T, sp) {
   const o = () => { const mu = c.earth ? 3.986004418e14 : 4.9028e12, R = c.earth ? R_EARTH : c.moonRadius, E = dot(c.v, c.v) / 2 - mu / len(c.r), H = Math.hypot(c.r[1] * c.v[2] - c.r[2] * c.v[1], c.r[2] * c.v[0] - c.r[0] * c.v[2], c.r[0] * c.v[1] - c.r[1] * c.v[0]), a = -mu / 2 / E, e = Math.sqrt(Math.max(0, 1 - H * H / mu / a)); return [(a * (1 + e) - R) / 1000, (a * (1 - e) - R) / 1000]; };

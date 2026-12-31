@@ -77,7 +77,7 @@ export class SaturnV {
       case 56: this.sii.lo = true; break; case 58: this.sii.hiOff = true; break;
       case 42: case 3: this.sii.depEnable = true; break;
       case 18: this.sii.on = [0, 0, 0, 0, 0]; break;
-      case 23: if (c.inter) { c.inter = 0; c.drop('ring'); c.mark('ring', 'Anillo entre etapas soltado'); } break;
+      case 23: if (c.inter) { c.inter = 0; c.drop('ring'); c.mark('ring', 'Anillo entre etapas soltado, 30 segundos después'); } break;
       case 5: if (c.stack === 'S2') { c.drop('S2'); c.stack = 'S4'; c.mark('sep2', 'Segunda etapa separada'); } break;
     } else switch (ch) {
       case 56: this.ullage = c.t + 3.9; break;

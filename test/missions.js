@@ -10,7 +10,7 @@ const open = (id) => { const s = SCENARIOS[id]; return ground(build(id, readFile
 let fails = 0; const check = (n, ok, info) => { console.log(ok ? 'OK  ' : 'MAL ', n, info); if (!ok) fails++; };
 const sym = JSON.parse(readFileSync(`${root}data/luminary099.sym.json`));
 for (const id of ['pdi', 'alarm', 'p64', 'early']) {
-  const lm = open(id), crew = new Crew(lm, new Dsky(lm.agc)), codes = new Set();
+  const lm = open(id), crew = new Crew(lm, new Dsky(lm.agc)), codes = new Set(); crew.sym = sym;
   while (!lm.landed && lm.t < 1800) { lm.advance(0.1); crew.tick(0.1); for (const i of [0, 1, 2]) { const f = lm.agc.erasable[sym.FAILREG + i] & 0o3777; if (f) codes.add(f.toString(8)); } }
   check(id, lm.touchdown?.ok, `t=${lm.t.toFixed(0)} s, ${lm.touchdown?.vs.toFixed(2)} m/s, ${lm.touchdown?.prop.toFixed(0)} kg, alarmas ${[...codes].join() || 'ninguna'}`);
   for (let i = 0; i < 400; i++) { lm.advance(0.1); crew.tick(0.1); }
@@ -18,13 +18,13 @@ for (const id of ['pdi', 'alarm', 'p64', 'early']) {
 }
 // Situaciones hipotéticas: importa que terminen de forma coherente, no que siempre se alunice.
 for (const [id, want] of [['xengine', 'orbit'], ['xfuel', 'orbit'], ['xradar', 'orbit'], ['xreset', 'ok'], ['xjet', 'ok'], ['xgravity', 'destroyed']]) {
-  const lm = open(id), dsky = new Dsky(lm.agc), crew = new Crew(lm, dsky); let orbit = false;
+  const lm = open(id), dsky = new Dsky(lm.agc), crew = new Crew(lm, dsky); crew.sym = sym; let orbit = false;
   while (!lm.landed && !orbit && lm.t < 1700) { lm.advance(0.1); crew.tick(0.1); orbit = lm.staged && lm.thrust === 0 && lm.altitude() > 15000; }
   const got = orbit ? 'orbit' : lm.touchdown?.grade; const up = lm.altitude();
   check(id, got === want, `${got} t=${lm.t.toFixed(0)} h=${up.toFixed(0)} v=${Math.hypot(...lm.v).toFixed(0)} P${dsky.read().prog} desc=${lm.mass.descProp.toFixed(0)} asc=${lm.mass.ascProp.toFixed(0)} rcs=${lm.mass.rcs.toFixed(0)} rearranques=${lm.agc.restarts} ${lm.touchdown ? lm.touchdown.vs.toFixed(2) + ' ' + lm.touchdown.hs.toFixed(2) + ' tilt ' + lm.touchdown.tilt.toFixed(1) : ''}`);
 }
 for (const id of ['final', 'a12final', 'a13final', 'a14final', 'a15final', 'a16final', 'a17final']) { // «Aterriza tú» con la tripulación automática
-  const lm = open(id), c = new Crew(lm, new Dsky(lm.agc)); while (!lm.landed && lm.t < 500) { lm.advance(0.1); c.tick(0.1); }
+  const lm = open(id), c = new Crew(lm, new Dsky(lm.agc)); c.sym = sym; while (!lm.landed && lm.t < 500) { lm.advance(0.1); c.tick(0.1); }
   check(`${id} auto`, lm.touchdown?.ok, `t=${lm.t.toFixed(0)} s ${lm.touchdown?.vs.toFixed(2)} ${lm.touchdown?.hs.toFixed(2)} tilt ${lm.touchdown?.tilt.toFixed(1)}`);
 }
 { // «Aterriza tú»: un piloto sencillo que solo usa la palanca y el interruptor ROD

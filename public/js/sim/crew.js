@@ -1,6 +1,12 @@
 import { KEYS } from '../agc/dsky.js';
 import { Encounter } from './encounter.js';
+import { nextDeorbit, watchEnd } from './p99.js';
+import { send } from './uplink.js';
+import { coast } from './rr.js';
+import { len } from './math.js';
 
+/** Segundos que faltan para tocar el suelo, si la órbita lo corta. */
+export function fall(lm) { let o = { r: lm.r, v: lm.v }, t = 0; while (t < 9000 && len(o.r) > lm.moonRadius) { o = coast(o, 5); t += 5; } return t; }
 /**
  * Lista de procedimientos de la tripulación. next() mira el DSKY y la nave, y propone la
  * siguiente acción; el piloto automático de la interfaz se limita a ejecutarla.
@@ -9,7 +15,7 @@ export class Crew {
   constructor(lm, dsky) { this.lm = lm; this.dsky = dsky; this.done = { ...lm.crewDone }; this.queue = []; this.wait = 0; this.enc = new Encounter(this); }
 
   /** En órbita y con el ordenador principal vivo, toca buscar al Columbia. */
-  get chasing() { const { lm } = this; return !!(lm.orbit && lm.staged && lm.csm && this.sym && lm.guid === 'pgns' && !lm.fail.agc && !lm.docked && !lm.pilot && !lm.destroyed); }
+  get chasing() { const { lm } = this; return !!(lm.orbit && lm.staged && lm.csm && !lm.end && this.sym && lm.guid === 'pgns' && !lm.fail.agc && !lm.docked && !lm.pilot && !lm.destroyed); }
   /** Lo que se hace con las manos, aunque el piloto automático de los procedimientos esté apagado. */
   manual(dt) {
     if (this.chasing) this.enc.fly(dt); const { lm } = this, a = this.sym?.CHANBKUP;
@@ -28,6 +34,7 @@ export class Crew {
     if (lm.fail.agc || lm.guid === 'ags') return this.nextAGS(act);
     if (this.chasing) return this.enc.next(d, vn, act);
     if (lm.scenario === 'ascent') return this.nextAscent(d, vn, f, act);
+    if (lm.end) return nextDeorbit(this, d, vn, f, act);
     if (lm.scenario === 'pc2') return this.nextReturn(d, vn, f, act);
     // Decisiones de aborto: lo que harían Armstrong y Aldrin, o Houston
     if (!lm.landed && !lm.staged && !lm.orbit) {
@@ -50,6 +57,7 @@ export class Crew {
     if (f && vn === '9962') return act('9962', 'V99 parpadea: el ordenador pide permiso para encender. PRO en menos de 5 segundos.', 'P', { fast: true });
     if (f && vn === '0509') return act('0509', 'Alarma de programa en pantalla. Léela y pulsa RSET para seguir.', 'R');
     if (f && d.prog === '64' && vn === '0664') return act('0664', 'P64: ya ves el lugar de alunizaje. PRO habilita la redesignación.', 'P');
+    if (/^6[45]$/.test(d.prog) && lm.mode === 'auto' && !done.evade && !lm.contact) { const s = this.ahead(); if (s) return act('evade', s.why === 'crater' ? `El ordenador os lleva a un cráter con ${Math.round(s.slope)}° de cuesta. El comandante toma el mando y busca un sitio llano, como Armstrong.` : 'El ordenador os lleva a un campo de rocas. El comandante toma el mando y busca un sitio llano, como Armstrong.', null, { do: 'evade', fast: true }); }
     if (f && vn === '0668' && !done.v57ok) return act('v57ok', 'N68: distancia al lugar, tiempo que falta y diferencia de altura con el radar. Es pequeña: PRO y el ordenador la acepta.', 'P');
     if (f && done.v57ok && (vn === '5068' || vn === '0668')) return act('v50n68', 'V50 N68: la diferencia de altura ya se ha corregido. PRO cierra la vigilancia y devuelve la pantalla al descenso.', 'P', { slow: true });
     if (f && lm.ignited && (vn === '0663' || vn === '0660')) f = false;                  // los últimos programas dejan parpadeando N63 hasta que se acepta el radar, y N60 al final
@@ -131,18 +139,35 @@ export class Crew {
     const { lm } = this; if (lm.scenario !== 'descent' || lm.landed || lm.staged || lm.mode === 'auto' || lm.docked || this.dsky.read().prog !== '66') { this.cmd = null; return; }
     if ((this.flyT = (this.flyT || 0) + dt) < 0.1) return; this.flyT = 0;
     const d = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], up = lm.r.map((x) => x / Math.hypot(...lm.r)), gv = lm.groundVelocity(), vv = d(gv, up), lim = (v, m) => Math.max(-m, Math.min(m, v)), q = (x) => (Math.abs(x) < 0.02 ? 0 : lim(x, 0.5));
-    const vb = lm.body.map((b) => d(b, gv)), tl = lm.body.map((b) => d(b, up)), h = lm.altitude();
-    lm.setRHC(q(2 * (lim(0.05 * vb[2], 0.2) - tl[2]) - lm.w[1] * 3), 0, q(-2 * (lim(0.05 * vb[1], 0.2) - tl[1]) - lm.w[2] * 3));
-    if (this.cmd == null) { const e = lm.agc.erasable, o = (x) => (x & 0o40000 ? -(0o77777 & ~x) : x); this.cmd = this.vdg ? (o(e[this.vdg]) + o(e[this.vdg + 1]) / 16384) * 0.78125 : vv; }
-    if ((this.rodN = (this.rodN || 0) + 1) % 15 === 0) { const vh = Math.hypot(vb[1], vb[2]), want = vh > 1 && h < 25 ? 0 : -Math.max(0.8, Math.min(2.5, h / 25)); if (this.cmd < want - 0.2) { lm.rod(1); this.cmd += 0.305; } else if (this.cmd > want + 0.2) { lm.rod(-1); this.cmd -= 0.305; } }
+    const go = this.toward(), gv0 = gv, vb = lm.body.map((b, i) => d(b, gv0) - (go ? go.v[i] : 0)), tl = lm.body.map((b) => d(b, up)), h = lm.altitude();
+    const K = go ? 0.09 : 0.05, A = go ? 0.3 : 0.2; lm.setRHC(q(2 * (lim(K * vb[2], A) - tl[2]) - lm.w[1] * 3), 0, q(-2 * (lim(K * vb[1], A) - tl[1]) - lm.w[2] * 3));
+    if (this.cmd == null || (this.vdg && (this.rodN || 0) % 15 === 14)) { const e = lm.agc.erasable, o = (x) => (x & 0o40000 ? -(0o77777 & ~x) : x); this.cmd = this.vdg ? (o(e[this.vdg]) + o(e[this.vdg + 1]) / 16384) * 0.78125 : vv; }
+    if ((this.rodN = (this.rodN || 0) + 1) % 15 === 0) { const vh = Math.hypot(d(lm.body[1], gv), d(lm.body[2], gv)), far = go ? go.D : 0, want = far > 6 && h < 40 ? (h < 22 ? 0.6 : 0) : far > 40 && h < 80 ? -0.7 : vh > 1 && h < 25 ? 0 : -Math.max(0.8, Math.min(2.5, h / 25)); if (this.cmd < want - 0.2) { lm.rod(1); this.cmd += 0.305; } else if (this.cmd > want + 0.2) { lm.rod(-1); this.cmd -= 0.305; } }
+  }
+  /** Lo que hay donde va a posar la nave el ordenador, si es peligroso. */
+  ahead() {
+    const { lm } = this; if (!lm.ground || lm.smooth || lm.alone || !this.sym || lm.altitude() > 150 || lm.altitude() < 15) return null; if (lm.t < (this.aheadT || 0) && lm.t > this.aheadT - 1) return this.aheadQ; this.aheadT = lm.t + 0.5; this.aheadQ = null;
+    const p = lm.place(this.dsky.read().prog === '65' ? lm.r : lm.where(this.sym)), yaw = lm.heading().yaw, k = lm.altitude() > 60 ? 7 : 3; for (const [i, j] of [[0, 0], [k, 0], [-k, 0], [0, k], [0, -k]]) { const q = lm.ground.site(p[0] + i, p[1] + j, yaw); if (!q.ok) return (this.aheadQ = q); } return null;
+  }
+  /** Rumbo al sitio elegido: velocidad que conviene llevar, hacia arriba (0), a un lado (1) y al frente (2) de la nave. */
+  toward() {
+    const { lm } = this, G = lm.ground; if (!G || lm.smooth || lm.contact) return null; const p = lm.place(), v = lm.groundVelocity(), { n, a } = lm.heading(), dot = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2], vy = dot(v, n), vz = dot(v, a);
+    if (!this.spot || (lm.altitude() > 30 && lm.t > this.spotT + 6 && !G.site(this.spot.y, this.spot.z).ok)) { const k = Math.hypot(vy, vz) / 0.8 + 1; this.spot = G.find(p[0] + vy * k, p[1] + vz * k, 320) || { y: p[0], z: p[1] }; this.spotT = lm.t; }
+    if (lm.t > (this.settleT || 0)) { this.settleT = lm.t + 1; const q = [p[0] + vy * 4, p[1] + vz * 4]; if (Math.hypot(this.spot.y - p[0], this.spot.z - p[1]) < 16 && Math.hypot(vy, vz) < 2.6 && G.site(...q).why === 'good' && Math.hypot(this.spot.y - q[0], this.spot.z - q[1]) > 1.5) this.spot = { y: q[0], z: q[1] }; } // casi encima: vale con lo que haya debajo, si es llano
+    const dy = this.spot.y - p[0], dz = this.spot.z - p[1], D = Math.hypot(dy, dz), V = Math.min(14, Math.sqrt(2 * 0.26 * Math.max(0, D - 0.4)), D * 0.11, 3 + 0.11 * lm.altitude()), w = D > 0.4 ? n.map((x, i) => (x * dy + a[i] * dz) / D * V) : [0, 0, 0]; return { D, v: lm.body.map((b) => dot(b, w)) };
+  }
+  /** Palanca asistida, o botón «Quitar deriva»: la palanca pide velocidad sobre el suelo, no giro; suelta, la nave se queda quieta. */
+  help(dt, x, y) {
+    const { lm } = this; if (lm.landed || lm.staged || lm.destroyed || lm.contact || lm.mode !== 'hold') return 0; const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], up = lm.r.map((v) => v / Math.hypot(...lm.r)), gv = lm.groundVelocity(), lim = (v, m) => Math.max(-m, Math.min(m, v)), q = (v) => (Math.abs(v) < 0.02 ? 0 : lim(v, 0.5));
+    const V = lim(lm.altitude() * 0.12 + 1.5, 14), vb = lm.body.map((b) => dot(b, gv)), tl = lm.body.map((b) => dot(b, up)); lm.setRHC(q(2 * (lim(0.13 * (vb[2] + y * V), 0.42) - tl[2]) - lm.w[1] * 3), 0, q(-2 * (lim(0.13 * (vb[1] - x * V), 0.42) - tl[1]) - lm.w[2] * 3)); return Math.hypot(vb[1], vb[2]);
   }
   tick(dt) {
     if (this.lm.hand > this.lm.t + 3) this.lm.hand = this.lm.t + 3;
-    this.land(dt); this.manual(dt);
+    this.land(dt); this.manual(dt); if (this.lm.end) watchEnd(this.lm, dt);
     this.release -= dt;
     if (this.queue.length) {
       this.wait -= dt;
-      if (this.wait <= 0) { this.type(this.queue.shift()); this.wait = 0.35; }
+      if (this.wait <= 0) { this.type(this.queue.shift()); this.wait = this.radio ? 0.14 : 0.35; this.sent = this.lm.t; }
       return null;
     }
     const a = this.next();
@@ -150,7 +175,7 @@ export class Crew {
     if (this.seen !== a.id) { this.seen = a.id; this.think = a.id === '9940' ? 0.5 : a.fast ? 1 : a.alarm ? 2 : a.slow ? 5 : 3; }
     this.think -= dt;
     if (this.think > 0) return null;
-    this.think = 5;
+    this.think = a.id === 'p68' ? 14 : 5;
     this.perform(a);
     return a;
   }
@@ -163,16 +188,19 @@ export class Crew {
     if (a.alarm) this.alarmT = lm.t + 8;
     if (a.do === 'auto') lm.setMode('auto');
     else if (a.do === 'arm') lm.arm(true);
+    else if (a.do === 'evade') { lm.setMode('hold'); lm.rod(1); this.spot = null; lm.news = lm.rrSteal ? 'El comandante toma el mando, y el radar de encuentro pasa a LGC para dar respiro al ordenador' : 'El comandante toma el mando para esquivarlo'; lm.rrSteal = false; /* con el ordenador saturado, P66 da tirones de empuje */ }
     else if (a.do === 'stageabort') lm.abortStage();
     else if (a.do === 'stage') lm.stage();
     else if (a.do === 'drop') { lm.sep = lm.t; lm.sepState = { r: lm.r, v: lm.v, body: lm.body }; lm.stage(); lm.abort = ''; lm.setSwitches(); }
     else if (a.do === 'guid') lm.setGuid('ags');
     else if (a.do === 'agsabort') lm.abortDescent();
     else if (a.do === 'stop') { lm.stopped = true; lm.arm(false); lm.ags?.enter('C413+10000E'); }
+    else if (a.do === 'fall') { lm.leap = lm.leap0 = Math.max(0, fall(lm) - 45); }
+    this.radio = !!a.radio;
     if (a.keys) { this.queue = [...a.keys]; this.wait = 0; }
   }
   type(k) {
-    const agc = this.lm.agc;
+    const agc = this.lm.agc; if (this.radio && k !== 'P') { send(agc, k); return; }
     if (k === 'P') { agc.pro(true); this.lm.proUntil = this.lm.t + 0.2; }
     else agc.key(KEYS[k]);
   }

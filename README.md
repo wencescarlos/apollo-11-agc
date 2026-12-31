@@ -248,11 +248,18 @@ Con el ordenador muerto y SC CONT en SCS, un piloto automático que solo mira el
 - La Luna tiene relieve en los siete lugares de alunizaje y es una esfera lisa en el resto, sin achatamiento ni concentraciones de masa.
 - Los daños de un choque son una estimación sencilla: a partir de 7 m/s de caída, 5 de lado o 35° la nave se destruye.
 - El motor empuja sin desalineación y el combustible no chapotea.
-- El radar de encuentro solo existe como fuente de la avería.
 - La retícula de la ventanilla (P53 y P54), las marcas del terreno (P22) y el radar VHF (P20) no están.
 - Entre la Tierra y la Luna solo cuenta la gravedad de la Tierra; en el regreso de urgencia, Houston corrige la posición con P27 antes de la reentrada.
 - El programa del LVDC es una reconstrucción, no el original.
 - El AGS no usa el radar de encuentro, y sus giróscopos no derivan. Los Apolos 13 y 14 llevan el Flight Program 6 porque el 7 no se conserva; las constantes de carga del 13 al 17 se adaptan a cada lugar, y la posición del módulo de mando es aproximada fuera del Apolo 11.
+
+## El final del módulo lunar y el suelo
+
+`public/js/sim/p99.js` lleva el programa P99 del Apolo 15 (*Luminary Memo 211*, rev. 1, MIT, 1971), que Houston escribía por radio en la memoria borrable para estrellar la etapa de ascenso. Corre sin cambios sobre el Luminary 210. `tools/make-deorbit.mjs` genera el punto de partida y `node test/deorbit.js` lo vuela hasta el impacto.
+
+`public/js/sim/ground.js` repite en JavaScript la cuenta de cráteres de la tarjeta gráfica, de modo que la nave se posa en el mismo suelo que se ve. `node test/ground.js` comprueba que la tripulación automática esquiva un cráter puesto en su camino. Los cráteres pequeños son inventados; los grandes de cada lugar vienen del relieve medido.
+
+`node test/averias.js` provoca todas las averías en cada tipo de vuelo y comprueba que las voces no dicen que todo va bien cuando no es así.
 
 ## Estructura
 
@@ -279,4 +286,4 @@ test/             Pruebas de misión y comparación con yaAGC
 - Gráficos 3D: [three.js](https://threejs.org) (MIT).
 - Tipografías: Jost y Courier Prime (SIL Open Font License).
 
-Este proyecto se distribuye con licencia **GPL-2.0-or-later** (`LICENSE`). No tiene relación con la NASA ni con el MIT.
+Creado por [wencescarlos](https://github.com/wencescarlos). Este proyecto se distribuye con licencia **GPL-2.0-or-later** (`LICENSE`). No tiene relación con la NASA ni con el MIT.
