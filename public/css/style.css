@@ -297,7 +297,7 @@ dialog{max-height:calc(94dvh - env(safe-area-inset-top) - env(safe-area-inset-bo
 .lpd .izda{order:1}.lpd .menos{order:2}.lpd .mas{order:3}.lpd .dcha{order:4}
 #go{position:absolute;right:.5rem;bottom:3.6rem;background:#e9ece8;color:#1c201f;min-height:44px;z-index:3}
 .modos{display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin:.1rem 0 .3rem}.modos button{min-height:46px;background:var(--panel-lo);color:inherit;border:1.5px solid var(--panel-hi);border-radius:6px;font:inherit;font-weight:500}.modos button[aria-pressed=true]{background:#fff;color:#1c201f}
-.phone.lesson .vox{display:none}
+.phone.lesson .vox:not(.fic){display:none}
 .phone.land[data-sheet=mandos] .banner{left:13.5rem;max-width:42%}
 #upd{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);background:#e9ece8;color:#1c201f;min-height:48px;padding:.4rem 1rem;z-index:6;white-space:nowrap}
 .vox em{display:block;font-style:normal;color:#8dff7a;font-variant-numeric:tabular-nums}.uni{grid-column:1/-1;min-height:46px}

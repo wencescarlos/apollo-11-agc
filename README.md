@@ -71,7 +71,7 @@ En «Ajustes» se elige entre las grabaciones originales y su doblaje. `tools/ma
 
 ### Voces ficticias
 
-En las misiones inventadas, con el programa modificado o cuando el vuelo se aparta de lo que ocurrió, las grabaciones originales callan y hablan voces sintéticas en castellano de España, con medidas en metros. `ui/drama.js` elige la frase mirando el estado de la nave, y `test/drama.js` vuela esas misiones para comprobar que dicen lo que pasa. No imitan a ninguna persona real y el rótulo siempre dice «voz ficticia». Las genera `tools/make-fiction-voices.py` con los modelos davefx (CC0), sharvard (CC BY 3.0, Aubanel, García Lecumberri y Cooke) y Kokoro (Apache 2.0).
+En las misiones inventadas, con el programa modificado o cuando el vuelo se aparta de lo que ocurrió, las grabaciones originales callan y hablan voces sintéticas en castellano de España, con medidas en metros. `ui/drama.js` elige la frase mirando el estado de la nave, con peligros medidos en la propia nave (caída, inclinación, giro, deriva, motor parado), variantes de cada frase y varios papeles, y `test/drama.js` vuela esas misiones, estrella la nave de varias maneras para comprobar que dicen lo que pasa. No imitan a ninguna persona real y el rótulo siempre dice «voz ficticia». Las genera `tools/make-fiction-voices.py` con los modelos davefx (CC0), sharvard (CC BY 3.0, Aubanel, García Lecumberri y Cooke) y Kokoro (Apache 2.0).
 
 ## Los demás Apolos
 

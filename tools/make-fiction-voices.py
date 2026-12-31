@@ -5,7 +5,9 @@ Uso: python3 tools/make-fiction-voices.py carpeta-con-los-modelos   (necesita ko
 import json, os, subprocess, sys, zlib
 import numpy as np
 PUB = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public')
-VOICE = {'N': ('kokoro', 'em_santa', 1.08), 'H': ('davefx-medium', 0, 1.08), 'C': ('sharvard-medium', 0, 1.12), 'P': ('kokoro', 'em_alex', 1.08)}; WHO = {'H': 'Houston', 'C': 'Comandante', 'P': 'Piloto'}
+VOICE = {'N': ('kokoro', 'em_santa', 1.08), 'H': ('davefx-medium', 0, 1.08), 'C': ('sharvard-medium', 0, 1.12), 'P': ('kokoro', 'em_alex', 1.08),
+         'D': ('davefx-medium', 0, 1.0, 0.88), 'T': ('sharvard-medium', 0, 1.1, 1.09), 'M': ('kokoro', 'em_santa', 1.05, 0.94)} # el cuarto valor cambia el tono: hace otra persona de la misma voz
+WHO = {'H': 'Houston', 'C': 'Comandante', 'P': 'Piloto', 'D': 'Director de vuelo', 'T': 'Control de la misión', 'M': 'Módulo de mando'}
 # id, [(quién, lo que dice y lo que se ve en pantalla, cómo se escribe para que lo pronuncie bien, si cambia)]
 L = [
  # --- Módulo lunar
@@ -42,7 +44,6 @@ L = [
  ('contact', [('P', '¡Luz de contacto!'), ('C', 'Motor apagado.')]),
  ('down', [('C', 'Houston, estamos abajo y a salvo.'), ('H', '¡Estupendo! Habéis asustado a mucha gente aquí abajo.')]),
  ('hard', [('C', 'Qué golpe. Algo se ha roto.'), ('H', 'Recibido. No os mováis y revisad la etapa de subida.')]),
- ('silence', [('H', 'Responded, por favor. Aquí Houston. ¿Nos recibís?'), ('H', 'Hemos perdido la señal.')]),
  # --- Saturn V y nave de mando
  ('liftoff', [('C', '¡Despegue! El reloj está en marcha.'), ('H', 'Habéis librado la torre. Buena suerte.')]),
  ('out1', [('C', '¡Acabamos de perder un motor!'), ('H', 'Recibido, un motor menos. Seguid, los demás van bien.')]),
@@ -68,6 +69,38 @@ L = [
 ]
 ALT = {12000: 'Doce mil', 9000: 'Nueve mil', 6000: 'Seis mil', 3000: 'Tres mil', 1500: 'Mil quinientos', 1000: 'Mil', 700: 'Setecientos', 500: 'Quinientos', 300: 'Trescientos', 200: 'Doscientos', 150: 'Ciento cincuenta', 100: 'Cien', 75: 'Setenta y cinco', 50: 'Cincuenta', 30: 'Treinta', 20: 'Veinte', 10: 'Diez', 5: 'Cinco'}
 for n, t in ALT.items(): L.append((f'a{n}', [('P', (f'{n:,}'.replace(',', '.') if n > 9999 else str(n)) + ' metros.', t + ' metros.')]))
+
+# --- Situaciones que nadie programó. Con el mismo nombre y una letra al final, son variantes: suena una distinta cada vez.
+URGENT = set('sink brace tilt over spin cut dry gimbal nogimbal skip dockfast dockhit launchabort chutehand'.split()) # más deprisa, con el ruido de la cabina de fondo
+N = [
+ ('sink_a', [('P', '¡Demasiado rápido! ¡Frena, frena!')]), ('sink_b', [('P', '¡Más gas! ¡Nos vamos al suelo!')]), ('sink_c', [('H', 'Bajáis muy deprisa. ¡Frenad!'), ('C', '¡Eso intento!')]),
+ ('brace_a', [('C', '¡Nos estrellamos!')]), ('brace_b', [('P', '¡No, no, no!')]), ('brace_c', [('P', '¡Agárrate!')]),
+ ('tilt_a', [('P', '¡Estamos muy inclinados! ¡Endereza!')]), ('tilt_b', [('C', '¡No consigo enderezarla!')]), ('tilt_c', [('H', 'Vemos mucha inclinación. ¡Nivelad la nave!')]), ('over', [('P', '¡Nos hemos dado la vuelta!'), ('C', '¡Ya lo sé! ¡Sujétate!')]),
+ ('spin_a', [('P', '¡Estamos girando! ¡Para el giro!')]), ('spin_b', [('C', '¡No puedo pararla!'), ('H', '¡Suelta la palanca! ¡Déjasela al ordenador!')]),
+ ('drift_a', [('P', 'Vamos de lado. ¡Así no la poses!')]), ('drift_b', [('H', 'Todavía lleváis mucha velocidad horizontal.'), ('C', 'Lo veo. La estoy quitando.')]),
+ ('climb_a', [('H', 'Estáis subiendo. ¿Va todo bien?'), ('C', 'Quería ver mejor el terreno.')]), ('climb_b', [('P', 'Subimos otra vez. Cuidado con el combustible.')]),
+ ('hover_a', [('P', 'Llevamos mucho rato parados. Hay que bajar.'), ('C', 'Un momento. No me gusta ese suelo.')]), ('hover_b', [('H', 'Seguís sin bajar. Vigilad el combustible.')]),
+ ('cut_a', [('P', '¡Has apagado el motor!'), ('C', '¡Ya lo sé! ¡Vuelve a encenderlo!')]), ('cut_b', [('H', 'No vemos empuje. ¿Qué ha pasado?'), ('P', '¡Motor parado!')]), ('dry', [('C', '¡Sin combustible! ¡El motor se ha parado!'), ('H', '¡Tenéis que abortar ya!')]),
+ ('far', [('H', 'Os estáis alejando mucho del punto previsto.'), ('C', 'Lo sabemos. Busco un sitio más llano.')]), ('redes_a', [('C', 'Muevo el punto de alunizaje.'), ('H', 'Recibido. Lo vemos en las cifras.')]), ('redes_b', [('C', 'Ahí hay rocas. Me voy a otro sitio.')]),
+ ('gimbal', [('P', '¡Luz de bloqueo de cardanes!'), ('H', '¡Cuidado! Si seguís girando, perderéis la plataforma.')]), ('nogimbal', [('P', 'Hemos perdido la plataforma. El ordenador ya no sabe hacia dónde miramos.')]), ('rcs', [('P', 'Queda muy poco en los propulsores.'), ('H', 'Recibido. Menos palanca y más paciencia.')]),
+ ('recover_a', [('C', 'Ya la tengo. Está controlada.'), ('H', 'Recibido. Aquí hemos vuelto a respirar.')]), ('recover_b', [('P', 'Eso ha estado cerca.'), ('C', 'Demasiado.')]),
+ ('advise_a', [('H', 'No nos gusta lo que vemos. Estad listos para abortar.')]), ('advise_b', [('D', 'Diles que aborten.'), ('H', 'Os recomendamos abortar. Repito: abortad.'), ('C', 'Todavía no.')]),
+ ('work_a', [('H', 'Lo estamos mirando. Dadnos un minuto.'), ('C', 'No sé si tenemos un minuto.')]), ('work_b', [('T', 'Vuelo, esto no lo hemos visto nunca en las simulaciones.'), ('D', 'Pues pensad deprisa.')]), ('work_c', [('H', 'Olvidad lo demás. Vosotros, pilotad.')]),
+ ('calm_a', [('H', 'De momento, todo correcto.'), ('P', 'Recibido.')]), ('calm_b', [('H', '¿Cómo lo veis ahí arriba?'), ('C', 'Movido, pero bien.')]), ('calm_c', [('P', 'Oxígeno y eléctrico, bien. Presión, bien.')]), ('calm_d', [('T', 'Vuelo, los datos llegan claros.'), ('D', 'Bien. Seguimos.')]),
+ ('down_b', [('C', 'Estamos en la superficie. Motor apagado.'), ('H', 'Recibido, en la superficie. Buen trabajo, los dos.')]), ('downscary', [('C', 'Estamos abajo. No preguntéis cómo.'), ('H', 'No pensábamos preguntar. Nos alegra oíros.')]), ('downfar', [('C', 'Estamos abajo, aunque no donde queríais.'), ('H', 'Da igual. Ya os encontraremos en el mapa.')]), ('downdry', [('H', 'Os quedaba combustible para unos segundos.'), ('C', 'Entonces, ha sobrado.')]), ('stay', [('H', 'Tenéis permiso para quedaros. Revisad la nave.'), ('P', 'Recibido. Empezamos la lista.')]),
+ ('hardtilt', [('P', 'Nos hemos quedado torcidos.'), ('H', '¿Cuánto?'), ('P', 'Bastante. Veo el suelo por mi ventanilla.')]), ('hardslide', [('P', '¡Hemos arrastrado una pata!'), ('C', 'Quieto todo el mundo. A ver si se sostiene.')]), ('hardfall', [('C', 'Hemos caído a plomo. Una pata ha cedido.'), ('H', 'Recibido. No os mováis.')]),
+ ('hard2', [('H', '¿Estáis bien los dos?'), ('C', 'Magullados, pero enteros.'), ('H', 'Buscad fugas. Quizá tengáis que salir antes de tiempo.')]), ('hard3', [('D', '¿Pueden despegar así?'), ('T', 'Si la etapa de subida está entera, sí. Pero no me gusta el ángulo.')]),
+ ('lost1_a', [('H', 'Aquí Houston. ¿Nos recibís? Contestad.')]), ('lost1_b', [('T', 'Vuelo, he perdido los datos. Todos.'), ('D', '¿Es la antena?'), ('T', 'No, señor. Se han cortado a la vez.')]), ('lost2', [('H', 'Aquí Houston. Si nos oís, probad con la otra antena. Esperamos.')]), ('lost3', [('H', '¿Los ves desde la órbita?'), ('M', 'Negativo, Houston. Los llamo y no contestan.')]), ('lost4', [('D', 'Atención, sala. Cerrad las puertas y guardad todos los datos. Que nadie llame fuera.')]), ('lost5', [('H', 'Seguimos aquí. Si nos oís, seguimos aquí.')]),
+ ('abortlow', [('H', '¡Estáis muy bajos! ¡Arriba, arriba!')]), ('behind', [('H', 'Ya deberían haber salido de detrás de la Luna.'), ('T', 'Nada, vuelo. Ni una señal.')]),
+ ('deadcm', [('C', '¡Se ha muerto el ordenador!'), ('H', 'Recibido. Tenéis los instrumentos de reserva. Seguid a mano.')]), ('blackout', [('H', 'Vamos a perderos unos minutos. Suerte.'), ('P', 'Nos vemos en el agua.')]), ('skip', [('C', '¡Rebotamos! ¡Nos vamos otra vez al espacio!'), ('P', '¡Dale la vuelta! ¡Fuerza hacia abajo!')]), ('chutehand', [('C', '¡Suéltalos a mano! ¡Otra vez!'), ('P', '¡No salen!')]),
+ ('nosea1', [('H', 'Aquí Houston. ¿Nos recibís? El silencio de radio ya debería haber terminado.')]), ('nosea2', [('T', 'Vuelo, el portaaviones no los ve. Ni en el radar ni en el cielo.')]),
+ ('launchabort', [('H', '¡Aborto! ¡Aborto! ¡Girad la palanca!')]), ('launchlost', [('T', 'Vuelo, no hay señal. El radar ve muchos trozos.'), ('D', '¿Ha salido la torre de escape?'), ('T', 'No la vemos.')]), ('tlishort', [('C', 'El motor se ha parado antes de tiempo.'), ('H', 'No tenéis velocidad para llegar a la Luna. Preparamos el regreso.')]),
+ ('dockfast', [('P', '¡Vas muy rápido! ¡Frena!')]), ('dockoff', [('P', 'Nos estamos desviando. Corrige.')]), ('docked', [('C', '¡Captura! La tenemos.'), ('H', 'Recibido. Buen enganche.')]), ('dockhit', [('P', '¡Hemos chocado! ¡Perdemos presión!')]),
+]
+L += N
+# Llamadas con el nombre de la nave: van delante de otra frase
+SHIPS = {'eagle': 'Eagle', 'intrepid': 'Intrepid', 'aquarius': 'Aquarius', 'antares': 'Antares', 'falcon': 'Falcon', 'orion': 'Orion', 'challenger': 'Challenger', 'columbia': 'Columbia', 'apolo8': 'Apolo 8', 'gumdrop': 'Gumdrop', 'charlie': 'Charlie Brown', 'yankee': 'Yankee Clipper', 'odyssey': 'Odyssey', 'kitty': 'Kitty Hawk', 'endeavour': 'Endeavour', 'casper': 'Casper', 'america': 'América'}
+for k, n in SHIPS.items(): L += [('h_' + k, [('H', n + ', aquí Houston.')]), ('s_' + k, [('C', 'Houston, aquí ' + n + '.')])]
 
 SR = 22050
 def beep(f): n = int(.22 * SR); t = np.arange(n) / SR; return .13 * np.sin(2 * np.pi * f * t) * np.minimum(1, np.minimum(t, .22 - t) / .01)
@@ -95,15 +128,20 @@ def voices(base):
                 out += [net.run(None, feed)[0].squeeze().astype(float), np.zeros(int(.12 * cfg['audio']['sample_rate']))]
             y = np.concatenate(out[:-1]); r = cfg['audio']['sample_rate']; return np.interp(np.arange(0, len(y) / r, 1 / SR), np.arange(len(y)) / r, y)
         return say
-    return {k: one(*v) for k, v in VOICE.items()}
-SPOKEN = [('Houston', 'Jiúston'), ('Eagle', 'Íguel'), ('Charlie', 'Charli'), ('Falcon', 'Fálcon'), ('Challenger', 'Chálenyer'), ('Hadley', 'Jádli'), ('Jim', 'Yim'), ('Gene', 'Yin'), ('SCE', 'ese ce e'), ('NCE', 'ene ce e'), ('P64', 'pe sesenta y cuatro'), ('16 68', 'dieciséis sesenta y ocho')]
+    def other(say, pitch): return lambda x: (lambda y: np.interp(np.arange(0, len(y) - 1, pitch), np.arange(len(y)), y))(say(x)) # más grave o más aguda
+    done = {}
+    def person(v):
+        if v[:3] not in done: done[v[:3]] = one(*v[:3])
+        return other(done[v[:3]], v[3]) if len(v) > 3 else done[v[:3]]
+    return {k: person(v) for k, v in VOICE.items()}
+SPOKEN = [('Houston', 'Jiúston'), ('Eagle', 'Íguel'), ('Charlie', 'Charli'), ('Falcon', 'Fálcon'), ('Challenger', 'Chálenyer'), ('Hadley', 'Jádli'), ('Intrepid', 'Íntrepid'), ('Aquarius', 'Acuárius'), ('Orion', 'Oráion'), ('Gumdrop', 'Gámdrop'), ('Charlie Brown', 'Charli Braun'), ('Yankee Clipper', 'Yanqui Clíper'), ('Odyssey', 'Ódisi'), ('Kitty Hawk', 'Quiti Joc'), ('Endeavour', 'Endévor'), ('Casper', 'Cásper'), ('Jim', 'Yim'), ('Gene', 'Yin'), ('SCE', 'ese ce e'), ('NCE', 'ene ce e'), ('P64', 'pe sesenta y cuatro'), ('16 68', 'dieciséis sesenta y ocho')]
 def spoken(x):
     import re
     for a, b in SPOKEN: x = re.sub(r'\b' + a + r'\b', b, x)
     return re.sub(r'(\d)\.(\d{3})\b', r'\1\2', x)
 def length(dst): return float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', dst], capture_output=True, text=True).stdout)
 def trim(s): on = np.flatnonzero(abs(s) > .01); return s[max(0, on[0] - 500):on[-1] + 1500]
-def render(dst, turns, say, longest=None):
+def render(dst, turns, say, longest=None, stress=False):
     """Genera una conversación con sonido de radio. turns: [(voz, frase)]. Un «|» en la frase marca dónde acaba la cifra: devuelve en qué segundo cae. longest: si dura más, se acelera un poco."""
     a = []; mark = None; at = .08
     for w, x in turns:
@@ -113,16 +151,18 @@ def render(dst, turns, say, longest=None):
         s = s / (max(.05, np.sqrt(np.mean(s[abs(s) > .02] ** 2))) / .16); lead = .31 if w == 'H' else 0
         if '|' in x: mark = at + lead + pre
         if w == 'H': s = np.concatenate([beep(2525), np.zeros(int(.09 * SR)), s, np.zeros(int(.07 * SR)), beep(2475)])
-        a += [s, np.zeros(int(.3 * SR))]; at += len(s) / SR + .3
-    s = np.concatenate([np.zeros(int(.08 * SR))] + a[:-1] + [np.zeros(int(.12 * SR))]); fast = 1 if not longest else min(1.22, max(1, len(s) / SR / longest))
+        if stress and w in 'CP': # la cabina: el motor retumba por la estructura
+            z = np.random.default_rng(len(s)).normal(0, 1, len(s) + 400); s = s * 1.12 + np.convolve(z, np.ones(24) / 24, 'same')[:len(s)] * .16
+        a += [s, np.zeros(int((.12 if stress else .3) * SR))]; at += len(s) / SR + (.12 if stress else .3)
+    s = np.concatenate([np.zeros(int(.08 * SR))] + a[:-1] + [np.zeros(int(.12 * SR))]); fast = 1.05 if stress else 1 if not longest else min(1.22, max(1, len(s) / SR / longest))
     r = np.random.default_rng(zlib.crc32(os.path.basename(dst)[2:-4].encode())); s = np.tanh(s * 1.5) * .66 + r.normal(0, .009, len(s)); n = np.arange(len(s)); s *= np.minimum(1, np.minimum(n, n[::-1]) / (.03 * SR))
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-af', f'atempo={fast:.3f},highpass=f=280,highpass=f=280,lowpass=f=3500,lowpass=f=3500,acompressor=threshold=-20dB:ratio=3:attack=4:release=90,loudnorm=I=-17:TP=-2:LRA=6', '-ar', '16000', '-b:a', '32k', dst], input=s.astype('<f4').tobytes(), check=True)
     return length(dst), mark and mark / fast
 def main():
-    say = voices(sys.argv[1]); out = []; only = set(sys.argv[2:])
+    say = voices(sys.argv[1]); out = []; only = set(sys.argv[2:]); new = only == {'nuevas'}
     for i, turns in L:
         dst = f'{PUB}/audio/f_{i}.mp3'
-        n = length(dst) if only and i not in only and os.path.exists(dst) else render(dst, [(t[0], t[2] if len(t) > 2 else t[1]) for t in turns], say)[0]
-        who = list(dict.fromkeys(WHO[t[0]] for t in turns)); out.append(['f_' + i, round(n, 1), 'f', ' y '.join([', '.join(who[:-1]), who[-1]] if len(who) > 1 else who) + ' (voz ficticia)', ' — '.join(t[1] for t in turns), ''])
-    open(PUB + '/js/ui/voices-fic-data.js', 'w', encoding='utf8').write('// Lo escribe tools/make-fiction-voices.py. Voces sintéticas: nadie dijo esto. [archivo, segundos, clase, quién habla, lo que dice]\nexport const FICTION = [\n' + ''.join('  ' + json.dumps(x, ensure_ascii=False) + ',\n' for x in out) + '];\n'); print(len(out), 'voces,', round(sum(x[1] for x in out)), 's')
+        n = length(dst) if only and (new or i not in only) and os.path.exists(dst) else render(dst, [(t[0], t[2] if len(t) > 2 else t[1]) for t in turns], say, stress=i.split('_')[0] in URGENT)[0]
+        who = list(dict.fromkeys(WHO[t[0]] for t in turns)); out.append(['f_' + i, round(n, 1), 'f', ' y '.join([', '.join(who[:-1]), who[-1]] if len(who) > 1 else who) + ' (voz ficticia)', ' — '.join(t[1] for t in turns), '', 0, [WHO[t[0]] + ' (voz ficticia)' for t in turns]])
+    open(PUB + '/js/ui/voices-fic-data.js', 'w', encoding='utf8').write('// Lo escribe tools/make-fiction-voices.py. Voces sintéticas: nadie dijo esto. [archivo, segundos, clase, quién habla, lo que dice, -, -, quién dice cada parte]\nexport const FICTION = [\n' + ''.join('  ' + json.dumps(x, ensure_ascii=False) + ',\n' for x in out) + '];\n'); print(len(out), 'voces,', round(sum(x[1] for x in out)), 's')
 if __name__ == '__main__': main()
