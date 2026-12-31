@@ -17,7 +17,7 @@ export function makeHome({ app, $, el, num, titles, start, setSpeed, sound, bann
     return el('div', { class: 'cover' }, el('div', { class: 'cv' }, el('h1', {}, 'Apollo 11'), el('p', {}, 'Pilota la misión con el software original de 1969'),
       el('div', { class: 'puertas' },
         app.craft ? entry('Volver a la nave', titles(app.id), () => api.close(), 'uno') : l ? entry('Continuar', titles(l), () => fly(l), 'uno') : entry('Empezar', 'La misión completa, desde Cabo Kennedy', () => fly('launch', true), 'uno'),
-        entry('Misiones', 'Diez Apolos, del 8 al 17, y lo que nunca ocurrió', () => goto('misiones')), entry('Entrenamiento', 'Cinco lecciones cortas para empezar', () => goto('misiones', 'entrenamiento')), entry('Desafíos', 'Pruebas con nota', () => goto('misiones', 'desafios')), entry('Maniobras', 'Nueve momentos a mano', () => goto('misiones', 'maniobras')),
+        entry('Misiones', 'Diez Apolos, del 8 al 17, y lo que nunca ocurrió', () => goto('misiones')), entry('Entrenamiento', 'Seis lecciones cortas para empezar', () => goto('misiones', 'entrenamiento')), entry('Desafíos', 'Pruebas con nota', () => goto('misiones', 'desafios')), entry('Maniobras', 'Diez momentos a mano', () => goto('misiones', 'maniobras')),
         entry('Wiki del software', 'Cómo decidía el ordenador, variable a variable', () => goto('wiki')), entry('Laboratorio', n ? `${n} ${n === 1 ? 'cambio activo' : 'cambios activos'} en el programa` : 'Cambia el programa y mira qué habría pasado', () => goto('lab')), entry('Ajustes', 'Unidades, voces, sonido, vuelo y pantalla', () => goto('ajustes')), entry('Acerca de', 'Código abierto en GitHub, autor y licencia', () => goto('acerca')))));
   }
   const REPO = 'https://github.com/wencescarlos/apollo-11-agc';

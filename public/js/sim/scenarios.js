@@ -88,6 +88,7 @@ export const SCENARIOS = {
   t3: { rom: 'luminary099', file: 'final', craft: 'Eagle', lesson: true, manual: true, title: '3. Posarse', when: 'A 145 m de altura', text: 'Los números que hay que mirar y cuándo tocar «Frenar».' },
   t4: { rom: 'luminary099', file: 'p64', craft: 'Eagle', lesson: true, title: '4. Elegir dónde aterrizar', when: 'A 2.300 m, con el ordenador al mando', text: 'Mover el punto de aterrizaje con toques, como hacían los comandantes.' },
   t5: { ...C, file: 'redock', lesson: true, manual: true, approach: true, title: '5. Acoplarse', when: 'A 45 m del Eagle', text: 'Avanzar despacio, centrar la cruz y cerrar los pestillos.' },
+  t6: { rom: 'luminary210', file: 'tecla', craft: 'Falcon', flight: 15, lesson: true, title: '6. La tecla rota', when: 'En órbita, con el DSKY averiado', text: 'ENTR deja de funcionar. Houston manda por radio un programa de verdad que convierte otro interruptor en esa tecla.' },
   // Desafíos con nota
   c1: { rom: 'luminary099', file: 'final', craft: 'Eagle', dare: true, manual: true, prop: 400, title: 'Con lo justo', when: 'A 145 m, con 400 kg de combustible', text: 'Hay para un minuto y medio. Pósate con el máximo posible en los depósitos.' },
   c2: { rom: 'luminary099', file: 'final', craft: 'Eagle', dare: true, manual: true, title: 'En el círculo', when: 'Objetivo a 270 m', text: 'Pósate a mano dentro del círculo amarillo. Cuentan los metros y la suavidad.' },
@@ -106,6 +107,7 @@ export const SCENARIOS = {
   m7: { rom: 'colossus237', file: 'a8tei', craft: 'Apolo 8', flight: 8, stunt: true, title: 'La salida de la Tierra', when: 'Apolo 8, cuarta órbita, Nochebuena de 1968', text: 'Elige objetivo y película, endereza la cámara y dispara cuando asome. Puedes guardar la foto.' },
   m8: { rom: 'luminary099', file: 'p64', craft: 'Eagle', stunt: true, title: 'Sin ordenador principal', when: 'A 2.300 m, bajando hacia el Mar de la Tranquilidad', text: 'El ordenador muere en pleno descenso. Pasa el mando al AGS, suelta la etapa inferior y vuelve a la órbita con su programa original.' },
   m9: { ...C, file: 'm1', stunt: true, title: 'Reentrada sin ordenador', when: 'A 128 km de altura y 11 km por segundo', text: 'El ordenador del Columbia muere antes de tocar el aire. Quedan una cinta que raya las g, un contador de millas y la palanca.' },
+  m10: { rom: 'luminary210', file: 'm10', craft: 'Falcon', flight: 15, stunt: true, title: 'La estación científica', when: 'Apolo 15, junto a la grieta Hadley', text: 'Monta el laboratorio que siguió hablando seis años después de iros: energía nuclear, un sismómetro, un taladro que se atasca y un espejo que aún funciona.' },
   benchlm: { rom: 'luminary099', file: 'benchlm', craft: 'Banco LM', title: 'Banco de pruebas: Luminary 099', when: 'Recién arrancado, en P00',
     text: 'Ordenador del módulo lunar con la memoria borrable sin datos de misión. Para practicar con el DSKY sin prisas.' },
   benchcm: { rom: 'comanche055', file: 'benchcm', craft: 'Banco CM', title: 'Banco de pruebas: Comanche 055', when: 'Recién arrancado, en P00',

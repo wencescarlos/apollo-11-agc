@@ -100,6 +100,8 @@ export class LunarModule {
     if (lag >= 0 && lag < 4) { const b = this.r.map((x, i) => x - this.v[i] * lag - R[i]), k = this.navT === undefined ? 1 : Math.min(1, Math.max(0, this.t - this.navT) * 0.8); this.nav = this.nav ? this.nav.map((x, i) => x + (b[i] - x) * k) : b; this.navT = this.t; }
     return L.map((x, i) => x + (this.nav?.[i] || 0));
   }
+  /** Interruptor ENG GMBL: un momento en OFF y de vuelta a ENABLE. Es el bit 9 del canal 32. */
+  gmbl() { this.agc.setInput(0o32, 0o400, 0); this.gmblT = this.t + 0.15; }
   /** Interruptor de velocidad de descenso: +1 frena la bajada 1 pie/s, -1 la acelera. */
   rod(d) { if (this.guid === 'ags') { this.manualThrottle = Math.max(0, Math.min(0.9, this.manualThrottle + d * 0.012)); return; } this.agc.key2(d > 0 ? 0o40 : 0o100); this.rodUntil = this.t + 0.15; }
 
@@ -286,6 +288,7 @@ export class LunarModule {
     if (this.engineOn) this.ignited = true;
     if (this.docked) { const b = (this.burn ??= { dv: 0 }); if (this.thrust > 0) { b.on ??= this.t; b.dv += this.thrust / mass * dt; b.off = null; } else if (b.on != null && b.off == null) { b.off = this.t; this.manualThrottle = 0; } }
     a.steal = this.fail.agc ? 0 : this.rrSteal && this.ignited && !this.landed ? 12800 / MCT_PER_SECOND : 0;
+    if (this.gmblT && this.t > this.gmblT) { a.setInput(0o32, 0o400, 0o400); this.gmblT = 0; }
     if (this.nudgeT && this.t > this.nudgeT) { a.setInput(0o31, 0o40063, 0o40063); this.nudgeT = 0; }
     if (this.rodUntil && this.t > this.rodUntil) { a.writeIO(0o16, 0); this.rodUntil = 0; }
     if (this.proUntil && this.t > this.proUntil) { a.pro(false); this.proUntil = 0; }
@@ -341,7 +344,7 @@ export class LunarModule {
   save() {
     const o = { agc: this.agc.save(), imu: { platform: this.imu.platform, rem: this.imu.rem, angles: this.imu.angles, bias: this.imu.bias, scale: this.imu.scale } };
     for (const k of ['t', 'r', 'v', 'body', 'w', 'moonRadius', 'mass', 'staged', 'landed', 'contact', 'touchdown', 'gimbal', 'auto', 'thrust', 'manualThrottle',
-      'antenna', 'mode', 'armed', 'jetMask', 'jetSince', 'tape', 'rrSteal', 'frac', 'stopped', 'scenario', 'orbit', 'ignited', 'what', 'noV57', 'fail', 'abort', 'destroyed', 'damaged', 'liftoff', 'sep', 'sepState', 'impactV', 'proUntil', 'rodUntil', 'omega', 'flight', 'land', 'docked', 'met0', 'burn', 'valve', 'guid', 'dark', 'clock0', 'solo', 'rdv', 'leap', 'leap0', 'gain', 'end', 'smooth', 'pits', 'settle', 'alone']) o[k] = this[k];
+      'antenna', 'mode', 'armed', 'jetMask', 'jetSince', 'tape', 'rrSteal', 'frac', 'stopped', 'scenario', 'orbit', 'ignited', 'what', 'noV57', 'fail', 'abort', 'destroyed', 'damaged', 'liftoff', 'sep', 'sepState', 'impactV', 'proUntil', 'rodUntil', 'omega', 'flight', 'land', 'docked', 'met0', 'burn', 'valve', 'guid', 'dark', 'clock0', 'solo', 'rdv', 'leap', 'leap0', 'gain', 'end', 'smooth', 'pits', 'settle', 'alone', 'tecla']) o[k] = this[k];
     o.csm = this.csm; o.rr = { ...this.rr }; o.thc = this.thc;
     if (this.ags) o.ags = this.ags.save();
     return JSON.parse(JSON.stringify(o));

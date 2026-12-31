@@ -1,4 +1,5 @@
 import { SCENARIOS } from '../sim/scenarios.js';
+import { running } from '../sim/emp.js';
 import { Rover } from '../sim/rover.js';
 /*
  * Entrenamiento, desafíos y paseos en coche. Cada lección es una lista de pasos: qué hacer y cómo saber que está hecho.
@@ -32,6 +33,12 @@ export const LESSONS = {
     ['Pulsa la flecha de arriba: el punto se aleja y el guiado recalcula la trayectoria.', (c) => c.nudged?.mas],
     ['Ahora una flecha lateral. Desde aquí, cada toque son cientos de metros; más abajo, unos pocos.', (c) => c.nudged?.dcha || c.nudged?.izda],
     ['Eso es todo. Deja que la nave se pose en el sitio que has elegido, o acelera el tiempo.', (c) => c.landed]] },
+  t6: { end: 'Cincuenta y dos palabras de código, y un interruptor del motor hace de tecla. Es el EMP 100A, del manual del MIT de 1972. Gasta un 1,5 % del ordenador.', steps: [
+    ['Pide la hora: VERB 1 6, NOUN 3 6 y ENTR.', (c) => c.tecla.hits > 0],
+    ['ENTR no responde, y sin ella no hay forma de dar una orden. Houston prepara una solución. Mira la luz UPLINK ACTY.', (c, d, s) => { s.t ??= c.t; if (c.t > s.t + 3) c.tecla.asked = true; return running(c.agc.erasable); }],
+    ['Ya está: el interruptor ENG GMBL es ahora la tecla ENTR. Teclea VERB 1 6, NOUN 3 6 y toca ENG GMBL.', (c, d) => d.verb === '16' && d.noun === '36' && /\d/.test(d.r3)],
+    ['El reloj corre. Prueba a cambiar de programa: VERB 3 7, ENG GMBL, 3 0 y otra vez ENG GMBL.', (c, d) => d.prog === '30'],
+    ['P30 pregunta la hora de un encendido. Déjalo: VERB 3 4 y ENG GMBL.', (c, d) => d.verbRaw === '37' || d.prog === '00']] },
   t5: { end: 'Doce pestillos cerrados: las dos naves son una.', steps: [
     ['Pulsa «Avanzar» uno o dos segundos. Con 0,3 m/s de acercamiento basta.', (c) => -(c.probe()?.v[0] ?? 0) > 0.12],
     ['Centra la cruz del blanco con «Mover». «Desvío» debe bajar de 0,5 m.', (c, d, s) => { const p = c.probe(); return c.docked || (p && hold(s, p.off < 0.5, c.t, 1.5)); }],

@@ -261,6 +261,12 @@ Con el ordenador muerto y SC CONT en SCS, un piloto automático que solo mira el
 
 `node test/averias.js` provoca todas las averías en cada tipo de vuelo y comprueba que las voces no dicen que todo va bien cuando no es así.
 
+## Programas por radio y experimentos
+
+`public/js/sim/emp.js` lleva dos programas de memoria borrable del manual R-567 del MIT (1972): el EMP 100A, que convierte el interruptor ENG GMBL en una tecla rota del DSKY, y el EMP 102, que fuerza un rearranque. Corren sin cambios sobre el Luminary 210 y los comprueba `node test/emp.js`. La lección «La tecla rota» usa el primero.
+
+Los paseos montan los instrumentos que llevó cada vuelo (`SITES`, en `acts.js`). Las formas y las distancias están simplificadas.
+
 ## Estructura
 
 ```

@@ -409,3 +409,5 @@ html.menu,html.menu body{overflow:hidden}
 
 .viewbox .result canvas.sismo{position:static;display:block;width:100%;max-width:34rem;height:auto;aspect-ratio:16/5;margin:.5rem 0;border-radius:3px}.phone.land .viewbox .result canvas.sismo{max-width:17rem;float:right;margin:0 0 .4rem 1rem}
 .enlaces{display:flex;flex-wrap:wrap;gap:.7rem}.enlaces .btn{display:inline-flex;align-items:center;text-decoration:none}
+#gmbl{position:absolute;right:.5rem;bottom:.6rem;z-index:3;min-height:52px;padding:.4rem 1.2rem;background:#2c3231e6;border:2px solid #ffb347;color:#ffd9a0}
+.mat td:not(:first-child),.mat th:not(:first-child){text-align:center;padding-inline:.2rem;width:2.1rem}.mat td:not(:first-child){color:#ffb347}.mat td:first-child{line-height:1.3}

@@ -1,3 +1,4 @@
+import { running } from './sim/emp.js';
 import { seismogram } from './ui/seismo.js';
 import { SCENARIOS, VOYAGE, FLIGHTS, rename, listing, load, rewind } from './sim/scenarios.js';
 import { Dsky, KEYS } from './agc/dsky.js';
@@ -113,12 +114,14 @@ $('#keys').append(...[
   [null, ['0', '0'], ['1', '1'], ['2', '2'], ['3', '3'], ['K', 'KEY REL', 't', 'Liberar teclado'], null],
 ].flat().map((k) => (k ? key(...k) : el('span'))));
 
+$('#gmbl').onclick = () => { const c = app.craft; if (!c?.gmbl || c.gmblT) return; if (!app.speed) setSpeed(1); c.gmbl(); buzz(8); sound.key(); };
 const queue = []; let qWait = 0;
 const metric = new Metric();
 /** raw: cifras que ya van en las unidades del ordenador. */
 export function press(k, raw) {
   if (!app.craft) return;
   const b = keyEls[k]; b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 130); buzz(8); sound.key();
+  if (app.craft.tecla?.broken === k) { const q = app.craft.tecla; if (!q.hits) banner('La tecla ENTR no hace nada', true); q.hits = (q.hits || 0) + 1; return; }
   if (!raw && prefs.dsky === 'metros') { // en metros, el registro se completa aquí y se convierte al pulsar ENTR
     const m = metric.key(k, app.dsky.read(), app.rom); if (m) { if (m.error) banner(m.error, true); if (m.send) { if (!app.speed) setSpeed(1); queue.push(...m.send); banner(`Al ordenador le llega ${m.value.replace('-', '−')}: ${say(m.value, m.type, true)}.`); } drawDsky(); return; }
   }
@@ -169,7 +172,7 @@ const acts = (app.acts = new Acts(app, { sound, banner: (t, b) => banner(t, b), 
   flash: (soft) => { const f = $('#flash'); f.hidden = false; f.style.opacity = soft ? 0.7 : 1; setTimeout(() => { f.style.opacity = 0; }, 60); setTimeout(() => { f.hidden = true; }, 500); if (!soft) sound.bang?.(); } }));
 /** Ficha de una maniobra: nota, récord y qué hacer después. */
 function actCard({ h, p, bad, pts, next, cv, soft }) {
-  const r = $('#result'), id = acts.name === 'm4' && app.id !== 'm4' ? null : app.id, go = (t, f, k) => el('button', { class: 'btn small' + (k ? ' go' : ''), onclick: () => { r.hidden = true; f(); } }, t); let n = '';
+  const r = $('#result'), id = acts.name === 'm4' && app.id !== 'm4' && app.id !== 'm10' ? null : app.id, go = (t, f, k) => el('button', { class: 'btn small' + (k ? ' go' : ''), onclick: () => { r.hidden = true; f(); } }, t); let n = '';
   if (!bad && id) { pts = Math.round((pts || 0) * 10) / 10; const old = mark(id, pts); if (pts && old !== undefined) n = old && pts > old ? ` Mejoras tu ${num(old, 1)}.` : ` Tu mejor nota: ${num(Math.max(old, pts), 1)}.`; }
   const save = async () => { const b = await new Promise((k) => cv.toBlob(k, 'image/jpeg', 0.92)), f = new File([b], 'salida-de-la-tierra.jpg', { type: 'image/jpeg' }); if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } } const a = el('a', { href: URL.createObjectURL(b), download: f.name }); a.click(); };
   $('#banner').hidden = true; r.classList.toggle('bad', !!bad); if (cv) cv.className = 'foto'; r.replaceChildren(el('h2', { id: 'rt' }, pts ? `${h}: ${num(pts, 1)} sobre 10` : h), ...(cv ? [cv] : []), el('p', {}, p + n), el('div', {}, ...(next && !bad ? [go(next[1], () => start(next[0]), 1)] : []), ...(cv ? [el('button', { class: 'btn small go', onclick: save }, 'Guardar la foto'), go('Otra foto', () => hojas.hands())] : []), ...(soft ? [go('Otra bola', () => hojas.hands(), 1)] : cv ? [] : id ? [go('Repetir', () => start(id), !next || bad)] : []), ...(cv ? [go('Repetir', () => start(id))] : []), go('Más maniobras', () => { $('#pick').onclick(); pickMode(stunts); }), go('Cerrar', () => {}))); hojas.clear(); r.hidden = false;
@@ -196,7 +199,7 @@ const eleven = el('div'), other = el('div'), school = el('div', { hidden: true }
 const mlist = el('div', { id: 'mlist' }); mlist.append(modes, chips, eleven, other, school, dares, stunts);
 const pickMode = (w) => { school.hidden = w !== school; dares.hidden = w !== dares; stunts.hidden = w !== stunts; eleven.hidden = other.hidden = true; for (const b of modes.children) b.setAttribute('aria-pressed', b.dataset.m === (w === school ? 't' : w === dares ? 'c' : 'm')); for (const b of chips.children) b.setAttribute('aria-pressed', false); badges(); };
 modes.append(el('button', { type: 'button', 'data-m': 't', onclick: () => pickMode(school) }, 'Entrenamiento'), el('button', { type: 'button', 'data-m': 'c', onclick: () => pickMode(dares) }, 'Desafíos'), el('button', { type: 'button', 'data-m': 'm', onclick: () => pickMode(stunts) }, 'Maniobras'));
-for (const [box, k, t] of [[school, 'lesson', 'Cinco lecciones cortas. Las instrucciones salen bajo la nave.'], [dares, 'dare', 'Cada uno tiene nota sobre 10, y se guarda la mejor.'], [stunts, 'stunt', 'Nueve momentos de los Apolos que dependieron de unas manos. Todos duran pocos minutos.']]) box.append(el('div', { class: 'ficha' }, el('p', {}, t)), ...Object.entries(SCENARIOS).filter(([, s]) => s[k]).map(item));
+for (const [box, k, t] of [[school, 'lesson', 'Seis lecciones cortas. Las instrucciones salen bajo la nave.'], [dares, 'dare', 'Cada uno tiene nota sobre 10, y se guarda la mejor.'], [stunts, 'stunt', 'Diez momentos de los Apolos que dependieron de unas manos. Todos duran pocos minutos.']]) box.append(el('div', { class: 'ficha' }, el('p', {}, t)), ...Object.entries(SCENARIOS).filter(([, s]) => s[k]).map(item));
 eleven.append(el('button', { class: 'mi tour', type: 'button', onclick: () => home.fly('launch', true) }, el('strong', {}, 'La misión completa'), el('small', {}, 'Nueve capítulos seguidos, de Cabo Kennedy al Pacífico'), el('span', {}, 'Cada fase enlaza con la siguiente. Los días de viaje entre medias se saltan.')),
   el('h3', {}, 'Capítulo a capítulo'), ...chap.map(([k, s], i) => item([k, { ...s, title: `${i + 1}. ${s.title}` }])), el('h3', {}, 'Más escenas de 1969'), ...all.filter(([k]) => !/^(x|bench|tli2|rte)/.test(k) && !order.includes(k)).map(item), el('h3', {}, 'Lo que nunca ocurrió'), ...all.filter(([k]) => /^(x|tli2|rte)/.test(k)).map(item), el('h3', {}, 'Banco de pruebas'), ...all.filter(([k]) => k.startsWith('bench')).map(item));
 /** Selector de vuelo: los demás Apolos, con su nave, su tripulación y su software. */
@@ -257,8 +260,8 @@ export async function start(id) {
     $('.crewrow').hidden = !app.crew; $('#cam').hidden = !!craft.bench || id === 'csm'; view.mode = 'auto'; $('#cam').textContent = 'Vista: automática'; view.az = id === 'a13problem' ? 0.5 : id === 'a13pc2' ? 2.6 : id === 'launch' || /launch$/.test(SCENARIOS[id].file) ? 0.4 : 1.02; view.el = SCENARIOS[id].file === 'dock' ? 1.18 : id === 'a13pc2' ? 1.36 : id === 'a13problem' ? 0.42 : 0.2; view.touched = false;
     history.replaceState(null, '', '#' + id); try { localStorage.setItem('mision', id); } catch { /* sin almacenamiento */ }
     for (const k in live) { live[k].reset?.(); }
-    app.lean = null; app.still = false; goals.begin(id, craft); view.goal = goals.ring; app.asked = null; app.redes = false; if (id === 't4' || id === 'c5' || id === 'c3') hojas.ship(); if (id === 't1') hojas.keys();
-    acts.begin(id, craft); if (SCENARIOS[id].stunt) { $('#back').hidden = true; if (craft.stage) app.said = { card: 1, thud: 1, contact: 1, ign: 1, p66: 1, orb: 1, saved: 1, cut: 1 }; if (id === 'm4' || id === 'm5') goOut(craft, true); setTimeout(() => { if (app.id === id && acts.a) hojas.hands(); }, 150); }
+    app.lean = null; app.still = false; goals.begin(id, craft); view.goal = goals.ring; app.asked = null; app.redes = false; if (id === 't4' || id === 'c5' || id === 'c3') hojas.ship(); if (id === 't1' || id === 't6') hojas.keys();
+    acts.begin(id, craft); if (SCENARIOS[id].stunt) { $('#back').hidden = true; if (craft.stage) app.said = { card: 1, thud: 1, contact: 1, ign: 1, p66: 1, orb: 1, saved: 1, cut: 1 }; if (id === 'm4' || id === 'm5' || id === 'm10') goOut(craft, true); setTimeout(() => { if (app.id === id && acts.a) hojas.hands(); }, 150); }
     if (SCENARIOS[id].rover) { app.said = { card: 1, thud: 1, contact: 1, ign: 1, p66: 1 }; goOut(craft, true); ride(); }
     if (SCENARIOS[id].run) app.crew.try(SCENARIOS[id].run); showTab(app.tab); setSpeed(1);
   } catch (e) { $('#mission').textContent = e.message; $('#step').textContent = 'No se ha podido cargar la misión. Comprueba la conexión y elige una misión otra vez.'; }
@@ -369,7 +372,7 @@ function status(d) {
   const red = !!(craft.stage && !craft.dark && craft.guid === 'pgns' && craft.scenario === 'descent' && !craft.landed && !craft.staged && craft.mode === 'auto' && d.prog === '64' && craft.agc.erasable[app.sym.FLAGWRD6] & 0o40); app.redes = red; $('#lpd').hidden = !red; view.aimAt = red ? craft.where(app.sym) : null; if (red && app.aim0) { const q = Math.hypot(...craft.aim(app.sym.LAND).map((x, i) => x - app.aim0[i])); if (q > 40) { app.aim0 = null; banner(`El punto se ha movido ${num(Math.round(q / 10) * 10)} m`); } } else app.aim0 = null;
   { const R = $('.read').getBoundingClientRect(), Q = $('.viewbox').getBoundingClientRect(); view.hud = R.width ? [R.right - Q.left + 8, R.bottom - Q.top] : null; }
   radar.update(craft, !!(craft.rr?.on && craft.rdv && craft.staged && !craft.landed && !craft.destroyed && !craft.fail?.agc && !acts.a && $('#result').hidden && craft.rdv.stage !== 'done'), unit1969);
-  $('#orb').hidden = !partner(craft) || (red && !mapOn) || (!mapOn && !app.auto && craft.scenario === 'descent' && !craft.staged && craft.altitude() < 400) || craft.dark && !craft.guid || !!view.drive || !!view.eva; if (mapOn && $('#orb').hidden) app.orbit(false); $('#cam').hidden = mapOn || red || !!craft.bench || app.id === 'csm' || !!acts.a; $('.crewrow').hidden = !app.crew || !!view.drive || !!acts.a; if (acts.a) for (const h of ['#hand', '#hand2', '#hand4', '#hand5']) $(h).hidden = true; document.documentElement.classList.toggle('lesson', !!goals.text());
+  $('#orb').hidden = !partner(craft) || (red && !mapOn) || (!mapOn && !app.auto && craft.scenario === 'descent' && !craft.staged && craft.altitude() < 400) || craft.dark && !craft.guid || !!view.drive || !!view.eva; if (mapOn && $('#orb').hidden) app.orbit(false); $('#gmbl').hidden = !(craft.tecla && running(craft.agc.erasable)); $('#cam').hidden = !!craft.tecla || mapOn || red || !!craft.bench || app.id === 'csm' || !!acts.a; $('.crewrow').hidden = !app.crew || !!view.drive || !!acts.a; if (acts.a) for (const h of ['#hand', '#hand2', '#hand4', '#hand5']) $(h).hidden = true; document.documentElement.classList.toggle('lesson', !!goals.text());
   $('.viewbox').classList.toggle('rayo', acts.name === 'm6');
   $('#hand7').hidden = !view.drive || !!view.drive.foot; $('#go').hidden = !(view.eva && !view.drive && !acts.a && craft.flight >= 15); $('#foot').hidden = !(view.eva && !view.drive && !acts.a && craft.stage && craft.landed);
   if (view.drive && !view.drive.foot) { view.dest = goals.dest; const got = goals.arrived(); if (got) { sound.quindar(); banner(`${got[2]}. ${got[3]}`); if (goals.at >= goals.list.length) { mark(app.id.replace(/(pdi|final)$/, 'rover'), 0); } } }

@@ -6,6 +6,7 @@ export const GROUPS = [
   ['Aterrizar en la Luna', ['encendido', 'bajada', 'radar', 'mando', 'suelo', 'posarse']],
   ['Abortar', ['aborto', 'encuentro', 'abortosaturn', 'ags']],
   ['Motores, subida y vuelta', ['motor', 'subida', 'final', 'reentrada']],
+  ['Desde la Tierra y sobre la Luna', ['houston', 'experimentos']],
   ['Cómo funciona el software', ['numeros', 'memoria', 'executive', 'reinicio', 'dsky', 'banderas', 'plataforma', 'piloto', 'saturn']],
 ];
 export const ARTICLES = {
@@ -124,6 +125,37 @@ final: ['El final del módulo lunar', 'Qué fue de cada uno, y el programa que l
 <ol><li>P30 recibe la hora y el impulso: 200 pies por segundo hacia atrás.</li><li>V96 deja el ordenador en reposo, sin cálculos de fondo.</li><li>Cinco cargas con V71 y V72. Llegan por P27.</li><li>V05 N26 comprueba la dirección, y V30 arranca P99.</li><li>V50 N18: la nave gira. En N40, la cuenta atrás.</li><li>Unos 83 segundos de empuje, corte automático y veintitantos minutos de caída.</li></ol>
 <p>El listado que usa el simulador es el del Apolo 15, copiado del memorando «Luminary Memo 211» del MIT, de 1971. Funciona sin tocar nada en el Luminary 210 que voló.</p>
 <p>La órbita de partida está ajustada para caer a la distancia real. La inclinación sale algo mayor que la de entonces, 4° en vez de 3,2.</p><p data-go="a15deorbit">El final del Falcon</p>`],
+houston: ['Qué podía mandar Houston', 'Datos, correcciones y programas enteros, por radio.', `
+<p>Desde la Tierra se podía teclear en el ordenador de la nave. Cada pulsación viajaba como una palabra de radio, repetida tres veces para detectar errores, y entraba por el mismo sitio que el teclado. La tripulación tenía que dar permiso con un interruptor.</p>
+<h2>Lo de todos los días: P27</h2>
+<table><tr><th>Verbo</th><th>Para qué</th></tr><tr><td>V70</td><td>Corregir la hora del despegue.</td></tr><tr><td>V71</td><td>Escribir una lista de datos seguidos: dónde está la nave, dónde está la otra, hacia dónde se alinea la plataforma, cuándo encender.</td></tr><tr><td>V72</td><td>Cambiar palabras sueltas, en cualquier dirección de la memoria borrable.</td></tr><tr><td>V73</td><td>Adelantar o atrasar el reloj.</td></tr></table>
+<p>Con V72 se podía cambiar casi todo. Y de ahí salió una idea: si se pueden escribir palabras, se puede escribir un programa.</p>
+<h2>Programas de memoria borrable</h2>
+<p>Se llamaban EMP. La memoria fija iba cosida con hilo de cobre y no se podía tocar, pero en la borrable siempre quedaba algún hueco. El MIT preparó y probó una colección para averías que nadie quería ver. En la última edición del manual, de 1972, el módulo lunar tenía estos:</p>
+<table><tr><th>EMP</th><th>Qué hacía</th></tr>
+<tr><td>99</td><td>Frenar con los propulsores pequeños, sin nadie a bordo. Con él se estrelló el Falcon.</td></tr>
+<tr><td>100</td><td>Si se rompe una tecla del DSKY, otro interruptor de la cabina hace de tecla.</td></tr>
+<tr><td>101</td><td>Mantener la nave derecha moviendo solo la tobera del motor grande.</td></tr>
+<tr><td>102</td><td>Provocar un rearranque a propósito.</td></tr>
+<tr><td>103</td><td>Alunizar aunque fallen los lectores de ángulos de la plataforma, con el AGS pilotando.</td></tr>
+<tr><td>106</td><td>Usar el telescopio de alineación en una posición distinta.</td></tr>
+<tr><td>108</td><td>Sujetar un contador de ángulos que se ha vuelto loco.</td></tr></table>
+<p>La nave de mando tenía más de veinte. Por ejemplo: seguir lugares de la Luna con la óptica averiada (500), volver a orientarse sin la plataforma (503), meter a mano la distancia si falla la radio (515) o encender la alarma si un propulsor se queda abierto (523).</p>
+<p>De la mayoría no consta que hicieran falta. P99 sí se usó, en los Apolos 14 y 15.</p>
+<h2>Los que corren aquí</h2>
+<p>Los listados son públicos, así que se pueden probar. En este simulador funcionan tres, con los octales del manual y sobre el Luminary 210 original: el 99, el 100 y el 102. Este último lo puedes teclear tú en cualquier misión del Apolo 15 al 17 con el módulo lunar: <kbd>V25 N26 ENTR</kbd>, <kbd>1 ENTR</kbd>, <kbd>2040 ENTR</kbd>, <kbd>16000 ENTR</kbd> y <kbd>V31 ENTR</kbd>. Salta la alarma 31211 y el ordenador sigue como si nada.</p>
+<p data-go="t6">La tecla rota</p><p data-go="a15deorbit">El final del Falcon</p>
+<h2>Y uno dictado de palabra</h2><p>En el Apolo 14, un botón de aborto averiado amenazaba con cancelar el alunizaje. Se arregló en unas dos horas con unas pocas pulsaciones, leídas por radio a la tripulación. Está contado en <a href="#wiki/aborto">Abortar el alunizaje</a>.</p>
+<p class="note">Fuentes: R-567 (módulo lunar) y R-577 (nave de mando), sección 7, MIT, 1972.</p>`],
+experimentos: ['Los experimentos que dejaron allí', 'Una central nuclear, sismómetros y un espejo que sigue en uso.', `
+<p>El Apolo 11 llevó dos aparatos, con paneles solares, que duraron 71 días. Desde el 12, cada misión montó una estación completa, el ALSEP: un generador de plutonio de unos 70 vatios, una caja central con antena y varios instrumentos unidos por cables. Se ponía a entre 90 y 185 metros de la nave, para que el despegue no la dañara.</p>
+<h2>Quién llevó qué</h2>
+<table class="mat"><tr><th>Instrumento</th><th>11</th><th>12</th><th>14</th><th>15</th><th>16</th><th>17</th></tr><tr><td><strong>Sismómetro</strong><br>temblores e impactos</td><td>●</td><td>●</td><td>●</td><td>●</td><td>●</td><td></td></tr><tr><td><strong>Sismología activa</strong><br>golpes y granadas para ver bajo el suelo</td><td></td><td></td><td>●</td><td></td><td>●</td><td></td></tr><tr><td><strong>Perfil sísmico</strong><br>ocho cargas explosivas</td><td></td><td></td><td></td><td></td><td></td><td>●</td></tr><tr><td><strong>Reflector láser</strong><br>la distancia a la Tierra</td><td>●</td><td></td><td>●</td><td>●</td><td></td><td></td></tr><tr><td><strong>Magnetómetro</strong><br>el campo magnético</td><td></td><td>●</td><td></td><td>●</td><td>●</td><td></td></tr><tr><td><strong>Sondas de calor</strong><br>el calor que sale de dentro</td><td></td><td></td><td></td><td>●</td><td>●</td><td>●</td></tr><tr><td><strong>Lámina de aluminio</strong><br>partículas del Sol, traídas a casa</td><td>●</td><td>●</td><td>●</td><td>●</td><td>●</td><td></td></tr><tr><td><strong>Viento solar</strong><br>velocidad y dirección de esas partículas</td><td></td><td>●</td><td></td><td>●</td><td></td><td></td></tr><tr><td><strong>Iones y presión</strong><br>la atmósfera, casi nada</td><td></td><td>●</td><td>●</td><td>●</td><td></td><td></td></tr><tr><td><strong>Partículas cargadas</strong><br>electrones e iones</td><td></td><td></td><td>●</td><td></td><td></td><td></td></tr><tr><td><strong>Espectrómetro de masas</strong><br>de qué gases está hecha</td><td></td><td></td><td></td><td></td><td></td><td>●</td></tr><tr><td><strong>Gravímetro</strong><br>mareas y ondas gravitatorias</td><td></td><td></td><td></td><td></td><td></td><td>●</td></tr><tr><td><strong>Micrometeoritos</strong><br>motas de polvo a gran velocidad</td><td></td><td></td><td></td><td></td><td></td><td>●</td></tr></table>
+<h2>Lo que salió mal</h2><ul><li><strong>Apolo 12.</strong> El plutonio no salía de su funda. Lo sacaron a martillazos.</li><li><strong>Apolo 14.</strong> El mortero no se llegó a disparar.</li><li><strong>Apolo 15.</strong> El taladro se atascó y una de las dos sondas quedó a medias.</li><li><strong>Apolo 16.</strong> Young enganchó con el pie el cable de las sondas de calor y lo arrancó. No llegó ni un dato.</li><li><strong>Apolo 17.</strong> El gravímetro no pudo equilibrarse, por un error de cálculo.</li></ul>
+<h2>Lo que enseñaron</h2><ul><li>Hay temblores de verdad, algunos a 800 km de profundidad.</li><li>Un golpe fuerte la hace vibrar casi una hora. Está seca y agrietada, y nada apaga las ondas.</li><li>Pierde entre 16 y 21 milivatios de calor por metro cuadrado. La Tierra, unos 87.</li><li>No tiene campo magnético global, pero algunas rocas guardan restos de uno antiguo.</li><li>Se aleja casi cuatro centímetros al año. Eso lo dicen los reflectores, que no necesitan corriente y se siguen usando.</li></ul>
+<h2>El final</h2><p>Las estaciones se diseñaron para un año, y la última para dos. Aguantaron mucho más. Las apagaron desde la Tierra el 30 de septiembre de 1977 porque mantenerlas costaba unos dos millones de dólares al año. Habían recibido más de 153.000 órdenes.</p>
+<p>En el simulador puedes montar la de cada vuelo: después de alunizar, sal a la superficie y pulsa «Caminar». Con el sismómetro puesto, la traza se mueve con tus pasos. Las distancias están acortadas y los aparatos, simplificados.</p><p data-go="m10">La estación científica</p><p data-go="m4">Los del Apolo 11</p>
+<p class="note">Fuentes: SP-4012 y SP-4029 (NASA) y «ALSEP», de Hamish Lindsay, en el Apollo Lunar Surface Journal.</p>`],
 reentrada: ['Volver a la Tierra', 'La cápsula no solo cae: se dirige girando.', `
 <p>El Columbia llega a 11 km/s. No puede frenar más ni menos, pero sí girar sobre sí mismo. Con la fuerza hacia arriba llega más lejos; hacia abajo, más cerca; de lado, tuerce.</p>
 <h2>Las fases y sus condiciones</h2>

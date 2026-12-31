@@ -22,6 +22,6 @@ for (const good of [true, false]) {
   for (; n < 30000; n++) { const g = p.range(), d = p.drift(c), v = -g.v, w = gate(g.d); p.thc = [Math.abs(v - w) > 0.25 && g.d > 45 ? (v > w ? -1 : 1) : g.d <= 45 ? (v > 0.05 ? -1 : v < -0.1 ? 1 : 0) : 0, Math.abs(d[0]) > 0.1 ? Math.sign(d[0]) : 0, Math.abs(d[1]) > 0.1 ? -Math.sign(d[1]) : 0]; c.advance(0.05); if (g.d < 50 && Math.abs(v) < 0.2) break; }
   say('persecución', n < 30000 && p.used < 40 && p.t > 10500 && p.t < 13500, `${p.used.toFixed(1)} m/s en ${(p.t / 3600).toFixed(2)} h; ${p.log.map((x) => x[0] + ' ' + x[1].toFixed(1)).join(', ')}`); }
 { const b = new Ball(() => 0, 0, 0, 0, 7.7, 45); b.step(200); say('golf', Math.abs(b.carry - 36.6) < 1 && b.done, `${b.carry.toFixed(1)} m de vuelo, ${b.dist.toFixed(1)} en total`); const w = new Walker(() => 0, 0, 0, 0); w.thr = 1; for (let i = 0; i < 40; i++) w.step(0.5); const o = w.odo; w.thr = 0; for (let i = 0; i < 20; i++) w.step(0.5); w.high = 0; w.hop(); for (let i = 0; i < 10; i++) w.step(0.5); say('a pie', o > 25 && o < 45 && w.high > 0.5 && w.high < 0.8, `${o.toFixed(0)} m en 20 s, salto de ${(w.high * 100).toFixed(0)} cm`); }
-for (const id of ['m4', 'm5']) { const c = make(id); say(id, c.landed && c.touchdown.ok, 'posado'); }
+for (const id of ['m4', 'm5', 'm10']) { const c = make(id); say(id, c.landed && c.touchdown.ok, 'posado'); }
 { const c = make('m6'); while (c.met < 60) c.advance(0.05); say('m6', c.agc.restarts >= 2 && c.altitude() > 3000 && !c.destroyed, `${c.agc.restarts} rearranques y el cohete sigue subiendo`); }
 process.exit(bad ? 1 : 0);

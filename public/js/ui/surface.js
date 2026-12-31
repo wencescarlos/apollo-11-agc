@@ -36,11 +36,23 @@ function walker(M, mat) {
   for (const s of [-1, 1]) { const k = new Kit(); k.add(W, ball(0.13, 10, 8), [0, 0, 0]); k.rod(W, [0, 0, 0], [s * 0.13, -0.27, 0.06], 0.09, 10); k.add(W, ball(0.092, 10, 8), [s * 0.13, -0.27, 0.06]); k.rod(W, [s * 0.13, -0.27, 0.06], [s * 0.1, -0.44, 0.27], 0.078, 10); k.add(G, ball(0.082, 10, 8), [s * 0.1, -0.44, 0.27]); add(k, [s * 0.25, 1.4, 0]); }
   const g = new T.Group(); g.add(...parts); g.parts = parts; return g;
 }
+/** Los instrumentos de las estaciones ALSEP, simplificados. */
+function gear(k, M, mat) {
+  const legs = (o, h, r = 0.22) => { for (const a of [0, 2.1, 4.2]) o.rod(M.alu, [0, h, 0], [sin(a) * r, 0, cos(a) * r], 0.012, 5); return o; }, st = k().add(M.gold, box(0.62, 0.3, 0.68), [0, 0.32, 0]).add(M.white, box(0.72, 0.03, 0.78), [0, 0.62, 0]).rod(M.alu, [0.22, 0.6, 0.2], [0.22, 1.25, 0.2], 0.014, 5).rod(M.white, [0.22, 1.25, 0.2], [0.5, 1.6, 0.35], 0.03, 8);
+  for (const [a, b] of [[-0.3, -0.33], [0.3, -0.33], [-0.3, 0.33], [0.3, 0.33]]) st.rod(M.alu, [a, 0.15, b], [a, 0.62, b], 0.01, 4);
+  const rtg = k().add(M.dark, cyl(0.16, 0.16, 0.46, 14), [0, 0.32, 0]).add(M.alu, box(0.5, 0.04, 0.5), [0, 0.05, 0]); for (let i = 0; i < 8; i++) rtg.add(M.black, box(0.02, 0.42, 0.15), [sin(i * PI / 4) * 0.23, 0.32, cos(i * PI / 4) * 0.23], [0, i * PI / 4, 0]);
+  const mag = legs(k().add(M.gold, box(0.26, 0.2, 0.26), [0, 0.5, 0]), 0.42, 0.3); for (const a of [0.3, 2.4, 4.5]) mag.rod(M.white, [0, 0.55, 0], [sin(a) * 0.85, 0.95, cos(a) * 0.85], 0.012, 5).add(M.white, cyl(0.045, 0.045, 0.16, 10), [sin(a) * 0.85, 0.98, cos(a) * 0.85]);
+  const heat = k().add(M.white, box(0.26, 0.24, 0.24), [0, 0.12, 0]); for (const s of [-1.1, 1.1]) heat.rod(M.dark, [s, 0, 0.3], [s, 0.62, 0.3], 0.018, 6).rod(M.gold, [0, 0.06, 0], [s, 0.03, 0.3], 0.008, 4);
+  const mortar = k().add(M.gold, box(0.4, 0.3, 0.34), [0, 0.2, 0], [-0.5, 0, 0]); for (const x of [-0.12, -0.04, 0.04, 0.12]) mortar.rod(M.dark, [x, 0.24, 0.05], [x, 0.58, 0.28], 0.032, 8);
+  const geo = k(); for (let i = 0; i < 3; i++) geo.rod(M.alu, [i * 1.3 - 1.3, 0, 0], [i * 1.3 - 1.3, 0.45, 0], 0.008, 4).add(mat.red || M.amber, box(0.16, 0.1, 0.005), [i * 1.3 - 1.22, 0.4, 0]); geo.rod(M.dark, [-1.3, 0.012, 0], [1.3, 0.012, 0], 0.008, 4);
+  const drop = k().rod(M.alu, [-0.15, 0.02, 0], [0.15, 0.02, 0.04], 0.016, 6).add(M.dark, box(0.05, 0.05, 0.12), [0.15, 0.03, 0.04]).add(M.white, box(0.2, 0.004, 0.035), [0, 0.012, 0.25], [0, 0.4, 0]);
+  return { station: st.build(), rtg: rtg.build(), mag: mag.build(), heat: heat.build(), mortar: mortar.build(), geo: geo.build(), drop: drop.build(), ion: legs(k().add(M.white, box(0.24, 0.32, 0.12), [0, 0.52, 0]), 0.4).add(M.gold, box(0.12, 0.12, 0.16), [0.55, 0.06, 0.1]).build(), wind: legs(k().add(M.white, box(0.3, 0.28, 0.26), [0, 0.5, 0]), 0.4).build(), part: legs(k().add(M.gold, box(0.26, 0.2, 0.28), [0, 0.28, 0]).add(M.dark, box(0.18, 0.02, 0.2), [0, 0.39, 0]), 0.2).build(), grav: legs(k().add(M.gold, cyl(0.15, 0.15, 0.36, 16), [0, 0.4, 0]).add(M.white, box(0.5, 0.02, 0.5), [0, 0.68, 0], [0.35, 0, 0]), 0.3).build(), mass: k().add(M.white, box(0.32, 0.34, 0.18), [0, 0.2, 0]).add(M.alu, cyl(0.03, 0.05, 0.14, 8), [0, 0.43, 0]).build(), uv: legs(k().add(M.gold, cyl(0.16, 0.2, 0.55, 18), [0, 1.05, 0], [0.7, 0, 0]), 0.9, 0.42).build(), charge: k().add(M.white, box(0.24, 0.14, 0.24), [0, 0.07, 0]).rod(M.alu, [0, 0.14, 0], [0, 0.95, 0], 0.008, 4).build() };
+}
 /** Lo que se va dejando por el suelo. */
 function props(M, mat) {
   const k = () => new Kit(), seis = k().add(M.gold, box(0.5, 0.3, 0.4), [0, 0.2, 0]).add(M.black, box(0.9, 0.04, 0.55), [-0.72, 0.5, 0], [0, 0, 0.5]).add(M.black, box(0.9, 0.04, 0.55), [0.72, 0.5, 0], [0, 0, -0.5]).rod(M.alu, [0, 0.3, 0.1], [0, 1, 0.1], 0.012, 5).add(mat.dish, cyl(0.09, 0.09, 0.03, 12), [0, 1, 0.1]), L = k().add(M.alu, box(0.66, 0.07, 0.62), [0, 0.38, 0], [0.55, 0, 0]).rod(M.alu, [-0.28, 0, 0.2], [-0.28, 0.25, 0.2], 0.015, 5).rod(M.alu, [0.28, 0, 0.2], [0.28, 0.25, 0.2], 0.015, 5).rod(M.alu, [0, 0, -0.25], [0, 0.5, -0.25], 0.015, 5);
   for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) L.add(mat.glass, cyl(0.036, 0.036, 0.03, 8), [-0.26 + i * 0.104, 0.42 - (j - 2.5) * 0.051, (j - 2.5) * 0.085 + 0.02], [0.55, 0, 0]);
-  return { seis: seis.build(), laser: L.build(), foil: k().rod(M.alu, [0, 0, 0], [0, 1.55, 0], 0.014, 6).add(mat.foil, box(0.3, 1.35, 0.008), [0.16, 0.86, 0]).build(), sample: k().add(mat.rock, new T.DodecahedronGeometry(0.17, 0), [0, 0.1, 0], [0.4, 0.7, 0], [1.2, 0.75, 1]).build() };
+  return { seis: seis.build(), laser: L.build(), ...gear(k, M, mat), foil: k().rod(M.alu, [0, 0, 0], [0, 1.55, 0], 0.014, 6).add(mat.foil, box(0.3, 1.35, 0.008), [0.16, 0.86, 0]).build(), sample: k().add(mat.rock, new T.DodecahedronGeometry(0.17, 0), [0, 0.1, 0], [0.4, 0.7, 0], [1.2, 0.75, 1]).build() };
 }
 function rover(M, mat) {
   const k = new Kit();

@@ -2,6 +2,7 @@ import { KEYS } from '../agc/dsky.js';
 import { Encounter } from './encounter.js';
 import { nextDeorbit, watchEnd } from './p99.js';
 import { send } from './uplink.js';
+import { nextKey } from './emp.js';
 import { coast } from './rr.js';
 import { len } from './math.js';
 
@@ -15,7 +16,7 @@ export class Crew {
   constructor(lm, dsky) { this.lm = lm; this.dsky = dsky; this.done = { ...lm.crewDone }; this.queue = []; this.wait = 0; this.enc = new Encounter(this); }
 
   /** En órbita y con el ordenador principal vivo, toca buscar al Columbia. */
-  get chasing() { const { lm } = this; return !!(lm.orbit && lm.staged && lm.csm && !lm.end && this.sym && lm.guid === 'pgns' && !lm.fail.agc && !lm.docked && !lm.pilot && !lm.destroyed); }
+  get chasing() { const { lm } = this; return !!(lm.orbit && lm.staged && lm.csm && !lm.end && !lm.tecla && this.sym && lm.guid === 'pgns' && !lm.fail.agc && !lm.docked && !lm.pilot && !lm.destroyed); }
   /** Lo que se hace con las manos, aunque el piloto automático de los procedimientos esté apagado. */
   manual(dt) {
     if (this.chasing) this.enc.fly(dt); const { lm } = this, a = this.sym?.CHANBKUP;
@@ -34,6 +35,7 @@ export class Crew {
     if (lm.fail.agc || lm.guid === 'ags') return this.nextAGS(act);
     if (this.chasing) return this.enc.next(d, vn, act);
     if (lm.scenario === 'ascent') return this.nextAscent(d, vn, f, act);
+    if (lm.tecla) return nextKey(this, d, act);
     if (lm.end) return nextDeorbit(this, d, vn, f, act);
     if (lm.scenario === 'pc2') return this.nextReturn(d, vn, f, act);
     // Decisiones de aborto: lo que harían Armstrong y Aldrin, o Houston
