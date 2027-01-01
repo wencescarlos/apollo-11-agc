@@ -108,7 +108,7 @@ export class Drama {
       if (h < 2500 && (v > 170 || (h < 700 && vd < -24 - 0.02 * h))) say('toofast', true);
       if (c.thrust > 3000 && h < 3000) { const s = c.mass.descProp / Math.max(3, c.thrust / 2980) - 20; if (s < 61) say('fuel60', true); if (s < 31) say('fuel30', true); if (s < 0.5) say('bingo', true); }
       if (c.contact) { if (vd > -4) say('contact', true); return; }
-      if (this.h !== undefined && !z.lean && !z.over && !(this.scare && c.t - this.scare < 3)) for (const a of ALT) if (this.h > a && h <= a && c.t - this.t < 5) say('a' + a); this.h = h;
+      if (this.h !== undefined && !z.lean && !z.over && !(this.scare && c.t - this.scare < 3)) for (const a of ALT) if (this.h > a && h + vd * (this.lead || 0) <= a && c.t - this.t < 5) say('a' + a); { const x = h + vd * (this.lead || 0); this.h = this.lead !== undefined && x > this.h && x < this.h * 1.3 + 20 ? this.h : x; } // lead: en cámara rápida, lo que tarda en frenar el tiempo
     }
     this.t = c.t;
     if (c.abort && !this.done.has('stage') && !this.done.has('abort') && h < 100) say('abortlow', 1); if (c.staged && c.abort) say('stage', true); else if (c.abort) say('abort', true);

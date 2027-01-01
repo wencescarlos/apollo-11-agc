@@ -17,7 +17,7 @@ export class Crisis {
   update(c, d) {
     const q = c.crisis, { app } = this; if (!q || !this.ui) return;
     for (const o of q.out.splice(0)) {
-      if (o[0] === 'say') { if (app.speed > 1 && (o[2] === 2 || /^gfar/.test(o[1]))) app.setSpeed(1); if (app.speed === 1) app.voices.talk(o[1], o[2], c); } else if (o[0] === 'sheet') this.sheet(o[1]);
+      if (o[0] === 'say') { const ear = app.listening(); if (app.speed > 1 && !ear && (o[2] === 2 || /^gfar/.test(o[1]))) app.setSpeed(1); if (app.speed === 1 || (ear && app.speed > 1)) app.voices.talk(o[1], o[2], c); } else if (o[0] === 'sheet') this.sheet(o[1]);
       else if (o[0] === 'wake') { this.view.classList.remove('noche'); app.setSpeed(1); this.master(true); this.sheet('mandos'); } else if (o[0] === 'end') { this.finish(o[1]); }
     }
     const on = !c.landed && !c.staged && !c.destroyed && !c.abort && !(q.over && document.querySelector('#result').hidden === false); if (this.box.hidden === on) this.box.hidden = !on; if (on) this.ui.draw(c, d, q);

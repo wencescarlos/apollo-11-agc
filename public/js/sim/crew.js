@@ -171,16 +171,17 @@ export class Crew {
     this.land(dt); this.manual(dt); if (this.lm.crisis?.kind === 'ciegas') follow(this); if (this.lm.end) watchEnd(this.lm, dt);
     this.release -= dt;
     if (this.queue.length) {
+      const k = this.minds?.[this.seen]; if (k) k.at = this.lm.t; // mientras teclea no se olvida de lo que acaba de hacer
       this.wait -= dt;
       if (this.wait <= 0) { this.type(this.queue.shift()); this.wait = this.radio ? this.lm.crisis ? 0.09 : 0.14 : 0.35; this.sent = this.lm.t; }
       return null;
     }
     const a = this.next();
     if (!a || (!a.keys && !a.do)) { this.seen = a ? a.id : null; return null; }
-    if (this.seen !== a.id) { this.seen = a.id; this.think = a.id === '9940' ? 0.5 : a.fast ? 1 : a.alarm ? 2 : a.slow ? 5 : 3; }
-    this.think -= dt;
-    if (this.think > 0) return null;
-    this.think = a.id === 'p68' ? 14 : 5;
+    // el ordenador refresca algunos avisos cada segundo y los apaga un instante: si vuelve enseguida es el mismo, y se sigue contando
+    const t = this.lm.t, m = (this.minds ??= {}), k = m[a.id]; if (!k || t < k.at || t - k.at > 0.6) m[a.id] = { left: a.id === '9940' ? 0.5 : a.fast ? 1 : a.alarm ? 2 : a.slow ? 5 : 3 };
+    const n = m[a.id]; n.at = t; this.seen = a.id; n.left -= dt; if (n.left > 0) return null;
+    n.left = a.id === 'p68' ? 14 : 5;
     this.perform(a);
     return a;
   }

@@ -23,6 +23,7 @@ import { Goals } from './ui/goals.js';
 import { local, Acts, walk } from './ui/acts.js';
 import { agsPanel } from './ui/ags.js';
 import { Crisis } from './ui/crisis.js';
+import { Listen } from './ui/listen.js';
 import { emsPanel } from './ui/ems.js';
 import { prefs, apply as applyPrefs, buzz } from './ui/settings.js';
 import { Metric, readout, typesOf, say } from './ui/units.js';
@@ -148,8 +149,10 @@ $('#tabs').addEventListener('click', (e) => e.target.dataset.t && showTab(e.targ
 
 // ---- Tiempo, vista, tripulación ---------------------------------------------------------------
 $('#back').onclick = () => back();
-export function setSpeed(s) { app.speed = s; wake(); for (const b of $('#speed').children) if (b.dataset.s) b.setAttribute('aria-pressed', +b.dataset.s === s); }
-$('#speed').addEventListener('click', (e) => e.target.dataset.s && setSpeed(+e.target.dataset.s));
+/** Cámara rápida que frena para escuchar: ui/listen.js. */
+const ear = new Listen(); app.ear = ear; voices.hold = () => app.speed > 1 && app.listening() && !ear.calm(); app.listening = () => prefs.listen && voices.on && sound.ready;
+export function setSpeed(s) { app.speed = s; ear.pick(s, app.listening() && voices.busy()); wake(); $('#speed').classList.remove('oye'); for (const b of $('#speed').children) if (b.dataset.s) b.setAttribute('aria-pressed', +b.dataset.s === s); }
+$('#speed').addEventListener('click', (e) => { const s = e.target.dataset.s; if (!s) return; if (+s > 1 && +s === app.speed && app.listening() && voices.busy()) voices.stop(); /* otro toque: saltarse lo que dicen */ setSpeed(+s); });
 const CAM0 = { auto: ['outside', 'Vista: exterior'], outside: ['window', 'Vista: ventanilla'], window: ['ground', 'Vista: desde el suelo'], ground: ['auto', 'Vista: automática'] };
 const CAM = () => { const c = app.craft; return view.drive ? { auto: ['window', 'Vista: asiento'], window: ['auto', 'Vista: automática'] } : c?.apollo && c.phase !== 'launch' ? { auto: ['outside', 'Vista: exterior'], outside: ['window', c.phase === 'entry' ? 'Vista: ventanilla' : c.target ? 'Vista: punto de mira' : 'Vista: ventanilla'], window: ['auto', 'Vista: automática'], ground: ['auto', 'Vista: automática'] } : c?.apollo ? { ...CAM0, outside: ['window', 'Vista: cámara a bordo'] } : CAM0; };
 $('#cam').onclick = () => { wake(); const [m, t] = CAM()[view.mode]; view.mode = m; $('#cam').textContent = t; };
@@ -286,7 +289,7 @@ let last = 0, frame = 0, stepText = null, still = 30, size = 0;
  */
 const pace = { avg: 16, next: 4000, test: null, cap: false };
 function tune(now, gap) {
-  if (gap > 250 || app.speed > 4 || !view.pr) { pace.next = Math.max(pace.next, now + 1500); return; }
+  if (gap > 250 || ear.rate > 4 || !view.pr) { pace.next = Math.max(pace.next, now + 1500); return; }
   pace.avg += (gap - pace.avg) * 0.05; if (pace.cap || now < pace.next) return;
   if (pace.test) { const { avg, pr } = pace.test; pace.test = null; if (pace.avg > avg * 0.85) { pace.cap = true; view.pr = pr; } else view.pr = Math.max(1, pr - 0.5); pace.next = now + 3000; }
   else if (pace.avg > 24 && view.pr > 1) { pace.test = { avg: pace.avg, pr: view.pr }; view.pr = 1; pace.next = now + 1200; }
@@ -306,7 +309,8 @@ function tick(now) {
   const gap = now - last, real = Math.min(0.1, gap / 1000); last = now;
   const { craft } = app; if (!craft || home.open) return;
   if (app.speed) {
-    let left = real * app.speed; const t0 = performance.now();
+    const hear = app.speed > 1 && app.listening(), rate = hear ? ear.step(real, app.speed, voices.busy()) : (ear.rate = app.speed), b = $('#speed'), slow = hear && rate < app.speed * 0.97; if (b.classList.contains('oye') !== slow) b.classList.toggle('oye', slow); if (slow) b.style.setProperty('--r', Math.round(Math.log(rate) / Math.log(app.speed) * 100) + '%');
+    let left = real * rate; const t0 = performance.now();
     if (view.drive) view.drive.step(Math.min(left, 0.5)); const adv = left;
     while (left > 0.001 && performance.now() - t0 < 26) { const d = Math.min(0.05, left); craft.advance(d); if (!craft.destroyed) { if (!acts.a || acts.name === 'm1' || acts.name === 'm6') crewStep(d); if (!acts.a) keepPoint(); } left -= d; } acts.tick(real, adv);
   } else if (acts.name === 'm7') { acts.tick(real, 0); wake(); }
@@ -323,7 +327,8 @@ function tick(now) {
   placeHand();
   const cv = $('#view'), sz = cv.clientWidth * 4096 + cv.clientHeight; if (sz !== size) { size = sz; wake(); } if (app.speed || view.moved > now - 400) wake(); else if (still > 0) still--;
   if (still > 0 && (pace.avg > 11 || frame % 2 === 0)) { if (mapOn) { if (frame % 4 === 0) omap.draw(craft, isPhone() ? (document.documentElement.classList.contains('land') ? 44 : (app.inset || 0) + 48) : 18, (isPhone() ? 58 : 0) + ($('#rrp').hidden || document.documentElement.classList.contains('land') ? 0 : 64)); } else { view.draw(craft); if (view.mine && view.shot) beacon(view.o ? view.o.g : view.g, view, craft, FLIGHTS[craft.flight || 11].csm); } craft.fired = 0; if (!mapOn && acts.a && $('#result').hidden) acts.a.draw(acts, view.o ? view.o.g : view.g, view.w, view.h); scope(craft); }
-  if (frame % 6 === 0) { status(d); events(d); voices.update(craft, d, app.speed); if (craft.agc.restarts > app.rst && !craft.destroyed) master(true); app.rst = craft.agc.restarts; if (craft.destroyed && !$('#ma').hidden) master(false); }
+  { const hear = app.speed > 1 && app.listening(); voices.lead = hear ? ear.lead() : 0; if (frame % (hear && ear.rate > 2 ? 2 : 6) === 0) voices.update(craft, d, hear ? 1 : app.speed); }
+  if (frame % 6 === 0) { status(d); events(d); if (craft.agc.restarts > app.rst && !craft.destroyed) master(true); app.rst = craft.agc.restarts; if (craft.destroyed && !$('#ma').hidden) master(false); }
   if (frame % (app.tab === 'flight' ? 3 : 12) === 0) live[app.tab]?.update?.();
 }
 /** El ocular tapa la escena mientras la tripulación usa la óptica. */

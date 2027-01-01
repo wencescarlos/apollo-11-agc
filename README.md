@@ -267,6 +267,10 @@ Con el ordenador muerto y SC CONT en SCS, un piloto automático que solo mira el
 
 Los paseos montan los instrumentos que llevó cada vuelo (`SITES`, en `acts.js`). Las formas y las distancias están simplificadas.
 
+## Escuchar en cámara rápida
+
+`ui/listen.js` baja el tiempo a 1× mientras alguien habla y lo devuelve poco a poco a 4× o 16×. Las alturas y velocidades se anuncian con la antelación que tarda en frenar. `test/listen.js` lo prueba con un reloj simulado, y `test/fps.js` comprueba que la tripulación automática vuela igual a 20, 60 y 120 pasos por segundo.
+
 ## Narrador e instructora
 
 `ui/narrator.js` cuenta los vuelos reales donde no hay grabaciones y calla en cuanto el vuelo se aparta de la historia. La instructora lee los pasos de las lecciones. Son voces sintéticas de catálogo que genera `tools/make-guide-voices.py`: Kokoro (Apache 2.0) y Piper sharvard (CC BY 3.0).
