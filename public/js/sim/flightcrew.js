@@ -143,8 +143,10 @@ export class FlightCrew extends Crew {
     if (vn === '1685') return act('n85', 'V16 N85: la velocidad que ha faltado, en pies por segundo. PRO.', 'P', { slow: true });
     return ['0509'].includes(vn) ? act('0509', 'Alarma de programa. RSET.', 'R') : null;
   }
+  /** Las teclas de P27, también con la tripulación automática apagada. */
+  houston(dt) { const q = this.run?.radio; if (q?.length && (this.beat = (this.beat || 0) + dt) > 0.12) { this.beat = 0; send(this.lm.agc, q[0]); this.run.radio = q.slice(1); } return null; }
   tick(dt) {
-    const c = this.lm, a = super.tick(dt), q = this.run?.radio; if (q?.length && (this.beat = (this.beat || 0) + dt) > 0.12) { this.beat = 0; send(c.agc, q[0]); this.run.radio = q.slice(1); }
+    const c = this.lm, a = super.tick(dt); this.houston(dt);
     if (c.fail?.agc && c.scs && c.ems && !c.solo) c.scs.stick = (this.hands ??= new EmsPilot()).stick(c);
     if (c.destroyed || c.docked) return a;
     const n = this.queue.length ? null : this.next();

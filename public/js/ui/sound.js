@@ -61,10 +61,13 @@ export class Sound {
   /** Tono Quindar: el pitido que abría cada transmisión de Houston. */
   quindar() { if (this.ready && !this.talking) this.tone(2525, 0.25, 0, 0.18); }
   /** Una grabación original. El motor baja un poco mientras alguien habla. */
-  voice(buf) {
-    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = buf; g.gain.value = 1.1 * (this.vox ?? 1); s.connect(g).connect(this.bus); s.start(); this.talking = true;
-    this.out.gain.setTargetAtTime(0.22, this.ctx.currentTime, 0.1); s.onended = () => { this.talking = false; this.out.gain.setTargetAtTime(0.8, this.ctx.currentTime, 0.4); }; return s;
+  voice(buf, wait = 0, low = null) {
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = buf; g.gain.value = 1.1 * (this.vox ?? 1); s.connect(g).connect(this.bus); const t = this.ctx.currentTime; s.start(t + wait); this.talking = true; let u = null;
+    if (low) { u = this.ctx.createBufferSource(); const q = this.ctx.createGain(), e = t + wait + buf.duration, v = 1.1 * (this.vox ?? 1); u.buffer = low; q.gain.setValueAtTime(0.9 * v, t); q.gain.setValueAtTime(0.9 * v, t + wait - 0.3); q.gain.linearRampToValueAtTime(0.17 * v, t + wait + 0.1); q.gain.setValueAtTime(0.17 * v, e - 0.3); q.gain.linearRampToValueAtTime(0, e); u.connect(q).connect(this.bus); u.start(t); u.stop(e); }
+    this.out.gain.setTargetAtTime(0.22, this.ctx.currentTime, 0.1); s.onended = () => { try { u?.stop(); } catch { /* ya parado */ } this.talking = false; this.out.gain.setTargetAtTime(0.8, this.ctx.currentTime, 0.4); }; return s;
   }
+  /** Palas del helicóptero de rescate: cinco golpes por vuelta. near: de 0 a 1. */
+  chop(near) { if (!this.ready || !this.motors || near < 0.05) return; const n = performance.now(); if (n - (this.chopT || 0) < 95) return; this.chopT = n; this.burst('lowpass', 130, 1.1, 0.16 * near, 0.09); this.burst('bandpass', 620, 0.8, 0.035 * near, 0.06); }
   /** Alarma maestra. En la nave de mando, onda cuadrada de 750 y 2.000 Hz que cambia 2,5 veces por segundo; en el módulo lunar, 3.000 Hz fijos. Suena hasta que se pulsa la luz. */
   master(eagle, on) {
     if (this.ma) { try { this.ma.stop(); } catch { /* */ } this.ma = null; } if (!on || !this.ready) return;

@@ -185,6 +185,8 @@ export class Crew {
     this.perform(a);
     return a;
   }
+  /** Lo que manda Houston por radio llega igual con la tripulación automática apagada. */
+  houston(dt) { if (this.lm.tecla && !this.queue.length && this.next()?.radio) return this.tick(dt); return null; }
   perform(a) {
     const { lm } = this;
     if (a.do && this.chasing) this.enc.perform(a);

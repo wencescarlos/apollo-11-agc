@@ -16,7 +16,7 @@ for (const v of FICTION) PLAN.push({ id: v[0], len: v[1], kind: 'f', at: '', fli
 // Narrador (kind 'n') e instructora de las lecciones (kind 'i')
 const TEACH = /^t\d+_/; for (const [k, [n, x]] of Object.entries(GUIDE)) PLAN.push({ id: 'g_' + k, len: n, kind: TEACH.test(k) ? 'i' : 'n', at: '', flight: 0, v: ['g_' + k, n, 'g', 'Narrador', x, ''], o: 0 });
 export class Voices {
-  constructor(sound, caption) { Object.assign(this, { sound, caption, on: true, cache: {}, queue: [], said: new Set(), playing: null }); this.dub = false; this.guide = true; try { this.on = localStorage.getItem('voces') !== 'no'; this.guide = localStorage.getItem('narrador') !== 'no'; this.dub = localStorage.getItem('doblaje') === 'si'; } catch { /* sin almacenamiento */ } }
+  constructor(sound, caption) { Object.assign(this, { sound, caption, on: true, cache: {}, queue: [], said: new Set(), playing: null }); this.dub = false; this.guide = true; try { this.on = localStorage.getItem('voces') !== 'no'; this.guide = localStorage.getItem('narrador') !== 'no'; this.dub = { si: true, fondo: 'fondo' }[localStorage.getItem('doblaje')] || false; } catch { /* sin almacenamiento */ } }
   toggle() { this.on = !this.on; try { localStorage.setItem('voces', this.on ? 'si' : 'no'); } catch { /* */ } if (!this.on) this.stop(); }
   setGuide(on) { this.guide = on; try { localStorage.setItem('narrador', on ? 'si' : 'no'); } catch { /* */ } if (!on) this.drop((p) => p.kind === 'i' || p.kind === 'n'); }
   /** Quita de la cola, y de los altavoces, lo que cumpla la condición. */
@@ -27,13 +27,15 @@ export class Voices {
   lesson(key) { if (!this.guide) return; const id = 'g_' + key; if (!GUIDE[key]) return; this.drop((p) => p.id !== id); this.said.delete(id); this.say(id, true); }
   /** El narrador. now: aunque ya esté sonando otra cosa. */
   narr(key, now) { if (!this.guide || !GUIDE[key]) return; if (now) this.drop(() => true); this.say('g_' + key, true); }
-  /** Grabaciones originales, o su doblaje al castellano. */
-  setDub(on) { this.dub = !!on; try { localStorage.setItem('doblaje', on ? 'si' : 'no'); } catch { /* */ } this.stop(); }
+  /** Grabaciones originales (false), su doblaje al castellano (true), o el doblaje con la voz auténtica por debajo, como en un documental ('fondo'). */
+  setDub(on) { this.dub = on === 'fondo' ? on : !!on; try { localStorage.setItem('doblaje', on === 'fondo' ? on : on ? 'si' : 'no'); } catch { /* */ } this.stop(); }
   dubbed(p) { return this.dub && DUBS[p.id]; }
   /** Segundo en que se oye la cifra. */
-  at(p) { const D = this.dubbed(p); return D ? D[2] || 0 : p.o; }
+  at(p) { const D = this.dubbed(p); return D ? (D[2] ? D[2] + this.late : 0) : p.o; }
+  /** Con la original de fondo, el doblaje entra un poco después. */
+  get late() { return this.dub === 'fondo' ? 0.8 : 0; }
   /** Archivo, rótulo y cifra según el idioma elegido. */
-  take(p) { const D = this.dubbed(p), n = SAID[p.id]; return D ? { file: 'd_' + p.id, v: [p.id, D[0], p.v[2], p.v[3] + ' (doblaje)', D[1], ''], said: n && D[2] ? [D[2], n[1]] : null } : { file: p.id, v: p.v, said: n }; }
+  take(p) { const D = this.dubbed(p), n = SAID[p.id]; return D ? { file: 'd_' + p.id, under: this.dub === 'fondo' ? p.id : null, v: [p.id, D[0], p.v[2], p.v[3] + ' (doblaje)', D[1], ''], said: n && D[2] ? [D[2] + this.late, n[1]] : null } : { file: p.id, v: p.v, said: n }; }
   /** Empieza otra misión, o se retrocede: lo ya pasado no se repite. */
   reset(craft, id, altered) { this.stop(); this.fic = !!altered || invented(id); this.drama = new Drama(craft); this.wreck = false; this.said = new Set(); this.id = id; this.n0 = this.lit = undefined; this.top = 0; this.fresh = true; this.n1202 = 0; this.tig = null; this.peak = 0; this.wait = 0; this.fail = craft?.agc.erasable[this.reg]; }
   stop() { this.queue = []; clearTimeout(this.timer); try { this.playing?.src?.stop(); } catch { /* ya parado */ } this.playing = null; this.caption(null); }
@@ -47,7 +49,7 @@ export class Voices {
   next() {
     if (this.hold?.()) return; // en cámara rápida: espera a que el tiempo se calme
     if (this.playing || !this.on || !this.sound.ready) return; let q; do q = this.queue.shift(); while (q && (q.keep ? q.long && performance.now() - q.t > 14000 : performance.now() - q.t > (q.long ? 2500 : 5000) || this.off(q.p))); if (!q) return;
-    const me = (this.playing = { t0: performance.now(), p: q.p, id: q.p.id, level: q.level }), k = this.take(q.p); this.load(k.file).then((buf) => { if (this.playing !== me) return; me.src = this.sound.voice(buf); this.caption(q.p.kind === 'i' ? null : k.v, q.solo ? null : k.said); this.timer = setTimeout(() => { this.playing = null; this.caption(null); this.next(); }, buf.duration * 1000 + (/^f_[hs]_/.test(q.p.id) ? 40 : 300)); }).catch(() => { if (this.playing === me) this.playing = null; });
+    const me = (this.playing = { t0: performance.now(), p: q.p, id: q.p.id, level: q.level }), k = this.take(q.p); let low = null; (k.under ? this.load(k.under).then((b) => { low = b; }, () => {}).then(() => this.load(k.file)) : this.load(k.file)).then((buf) => { if (this.playing !== me) return; const w = low ? this.late : 0; me.src = this.sound.voice(buf, w, low); this.caption(q.p.kind === 'i' ? null : k.v, q.solo ? null : k.said); this.timer = setTimeout(() => { this.playing = null; this.caption(null); this.next(); }, (buf.duration + w) * 1000 + (/^f_[hs]_/.test(q.p.id) ? 40 : 300)); }).catch(() => { if (this.playing === me) this.playing = null; });
   }
   /** Si la cifra ya no coincidiría con la nave, mejor callar. */
   off(p) { return (p.kind === 'h' || p.kind === 'v') && this.at(p) > 0 && Math.abs(this.ahead(p) - p.at) > Math.max(12, p.at * 0.06); }

@@ -271,6 +271,12 @@ Los paseos montan los instrumentos que llevó cada vuelo (`SITES`, en `acts.js`)
 
 `ui/listen.js` baja el tiempo a 1× mientras alguien habla y lo devuelve poco a poco a 4× o 16×. Las alturas y velocidades se anuncian con la antelación que tarda en frenar. `test/listen.js` lo prueba con un reloj simulado, y `test/fps.js` comprueba que la tripulación automática vuela igual a 20, 60 y 120 pasos por segundo.
 
+## El amerizaje y el rescate
+
+`sim/rescue.js` lleva el reloj del rescate y `ui/splashview.js` lo dibuja: estable I o estable II según el vuelo real, los tres flotadores, los buceadores, el collarín, la balsa y el helicóptero. Las horas salen de *Apollo by the Numbers* (NASA SP-4029), del informe de la misión del Apolo 13 y del de la Task Force 130; las marcadas con `~` en el código no constan ahí y están estimadas. Los flotadores siguen la nota técnica NASA TN D-7081, y el collarín, la pieza del Apolo 11 que guarda el Smithsonian. Lo prueba `test/rescue.js`.
+
+El doblaje puede sonar con la grabación auténtica por debajo. Las voces dobladas son sintéticas y no imitan a nadie.
+
 ## Narrador e instructora
 
 `ui/narrator.js` cuenta los vuelos reales donde no hay grabaciones y calla en cuanto el vuelo se aparta de la historia. La instructora lee los pasos de las lecciones. Son voces sintéticas de catálogo que genera `tools/make-guide-voices.py`: Kokoro (Apache 2.0) y Piper sharvard (CC BY 3.0).

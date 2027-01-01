@@ -1,6 +1,7 @@
 import * as T from '../../vendor/three.module.min.js';
 import { rotateBasis, unit, dot, cross, mulS, add, sub, len } from '../sim/math.js';
 import { geo, surface, gravity, OMEGA_EARTH } from '../sim/earth.js';
+import { SplashView } from './splashview.js';
 import { csmAntenna, turn, inside, csmReach } from './antennas.js';
 import { Kit, box, cyl, ball, lathe, canvasTex, plume, descentStage, ascentStage, csmModel, brokenBay, moonBall } from './view3d.js';
 
@@ -10,7 +11,7 @@ import { Kit, box, cyl, ball, lathe, canvasTex, plume, descentStage, ascentStage
  */
 const { PI, sin, cos, min, max, sqrt, exp, hypot, abs, tan } = Math;
 const V = (v) => new T.Vector3(v[1], v[0], -v[2]);          // v = [arriba, norte, adelante]
-const REF = 103, CSM_REF = 99.7, PAD_Y = 14;                 // estación del punto de referencia, desde la base del cohete
+const BURNT = new T.Color(0x7a5a40), REF = 103, CSM_REF = 99.7, PAD_Y = 14;                 // estación del punto de referencia, desde la base del cohete
 const clamp01 = (x) => max(0, min(1, x)), smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 const SKY_F = `
@@ -138,7 +139,7 @@ export class EarthView {
     // plasma: una envoltura brillante que arrastra la cápsula
     this.pl = [plume(2.4, 5.5, 26, 0xff7a3a), plume(2.05, 2.6, 9, 0xffd9b0), plume(1.4, 9, 60, 0xff4f5a)]; this.plg = new T.Group(); this.plg.add(...this.pl); S.add(this.plg); this.shock = new T.Sprite(new T.SpriteMaterial({ map: host.tex, color: 0xffa070, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })); S.add(this.shock); this.flash = this.shock.clone(); this.flash.material = this.shock.material.clone(); S.add(this.flash);
     this.dr = [0, 1].map(() => chuteMesh(2.4, 16, ['#f2f0ea'])); this.mn = [0, 1, 2].map(() => chuteMesh(11, 24, ['#e0592a', '#f3f1ec'])); S.add(...this.dr, ...this.mn);
-    this.sea = new T.Mesh(new T.CircleGeometry(26, 48).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: 0x0d1c2b, transparent: true, alphaMap: canvasTex(128, 128, (g) => { const q = g.createRadialGradient(64, 64, 8, 64, 64, 64); q.addColorStop(0, '#fff'); q.addColorStop(0.25, '#fff'); q.addColorStop(1, '#000'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); }), toneMapped: false })); this.sea.visible = false; this.sea.renderOrder = 1; S.add(this.sea);
+    this.spl = null;
     this.puffs = new Puffs(S, host.tex); this.reset();
     fetch('data/earth.json').then((x) => x.json()).then((d) => { this.u.uW.value = flip(paint(2048, 1024, [-180, -90, 180, 90], unpack(d.world, d.k))); this.u.uN.value = flip(paint(2048, 2048, d.box, unpack(d.near, d.nk), true)); this.u.uB.value.set(...d.box); quad.visible = true; });
   }
@@ -150,7 +151,7 @@ export class EarthView {
     // ejes locales: arriba, norte y adelante
     const fw = ph === 'launch' ? (c.lframe || c.imu.platform)[0] : c.landed ? cross(u, c.pole).map((x) => -x) : c.v, a = unit(sub(fw, mulS(u, dot(fw, u)))), n = cross(a, u), loc = (v) => [dot(v, u), dot(v, n), dot(v, a)], P3 = (v) => V(loc(v)), B = c.body.map(loc);
     const quat = (b) => { const m = b.map(loc); return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(V(m[1]), V(m[0]), V(m[2]).negate())); }, tq = quat(c.body), rel = (p) => P3(sub(p, r));
-    const sunL = P3(c.sun).normalize(), sunH = sunL.y; this.sun.target.position.set(0, 0, 0);
+    const sunL = P3(c.sun).normalize().applyAxisAngle(P3(c.pole).normalize(), -OMEGA_EARTH * (c.rec?.T || 0)), sunH = sunL.y; this.sun.target.position.set(0, 0, 0);
     const day = smooth(-0.12 - alt / 2.5e6, 0.1, sunH), sky = exp(-alt / 11000) * day; this.sun.intensity = 3.9 * day * (0.78 + 0.22 * (1 - sky)); this.hemi.intensity = 0.6 + 1.3 * sky + 0.2 * day; this.hemi.color.setRGB(0.45 + 0.1 * sky, 0.6 + 0.12 * sky, 0.9); this.hemi.groundColor.setRGB(0.28, 0.33, 0.38);
     const X = P3(c.body[0]), S = c.stack, ab = c.abortT != null, cap = S === 'CM', dock = ph === 'dock' || ph === 'rte' || ph === 'coast';
     // cohete
@@ -159,7 +160,7 @@ export class EarthView {
     const thr = c.engines ? c.throttle : 0, fl = 0.92 + 0.08 * Math.random(), set = (m, k) => { m.visible = k > 0.004; m.material.uniforms.k.value = k; m.material.uniforms.t.value = wall; }, press = exp(-alt / 9000), en = c.engines / 5;
     set(this.f1[0], S === 'S1' ? thr * (0.35 + 0.65 * press) * fl * (0.6 + 0.4 * en) : 0); set(this.f1[1], S === 'S1' ? thr * fl : 0); set(this.f1[2], S === 'S1' ? thr * 0.42 * (1 - press) * fl : 0); this.f1[0].scale.set(1 + 1.6 * (1 - press), 1 + 0.6 * (1 - press), 1 + 1.6 * (1 - press)); const cut = ph === 'launch' && !cap ? min(1, max(0.12, (alt - REF + 6) / 95)) : 1; this.f1[0].scale.y *= cut; this.f1[1].scale.y = max(0.3, cut); set(this.f2, S === 'S2' ? min(1, thr) * 0.42 * fl * (0.5 + en / 2) : 0); set(this.f4, S === 'S4' ? thr * 0.42 * fl : 0);
     // cápsula y torre de escape
-    this.cmg.visible = cap && !c.destroyed; this.cmg.quaternion.copy(tq); this.cl.visible = !!c.les; const ls = c.les && c.thrust ? min(1, c.thrust / 500000) : 0; for (const f of this.lf) set(f, ls * fl); if (ph === 'entry') { const v = clamp01((c.peakG || 0) / 3); this.cm.children.forEach((m) => { if (m.material.name !== 'q') { m.material = m.material.clone(); m.material.name = 'q'; m.userData.c = m.material.color.clone(); } m.material.color.copy(m.userData.c).multiplyScalar(1 - 0.55 * v); }); }
+    this.cmg.visible = cap && !c.destroyed; this.cmg.quaternion.copy(tq); this.cl.visible = !!c.les; const ls = c.les && c.thrust ? min(1, c.thrust / 500000) : 0; for (const f of this.lf) set(f, ls * fl); if (ph === 'entry') { const v = clamp01((c.peakG || 0) / 3); this.cm.children.forEach((m) => { if (m.material.name !== 'q') { m.material = m.material.clone(); m.material.name = 'q'; m.userData.c = m.material.color.clone(); } m.material.color.copy(m.userData.c).multiplyScalar(1 - 0.5 * v).lerp(BURNT, 0.55 * v); }); }
     // nave suelta y tercera etapa con el módulo lunar
     this.csm.visible = dock && S === 'CSM' && !c.destroyed; this.csm.quaternion.copy(tq); if (this.csm.visible) { const d = inside(new T.Vector3(0, -1, 0), tq), ok = csmReach(d); turn(this.hga, d, dt, ok, 9); c.link = ok ? this.hga.aim.angleTo(d) < 0.09 ? 'sigue a la Tierra' : 'desplegándose' : 'la tapa la nave'; } else c.link = null; this.lm2.visible = !!c.extracted; set(this.sps, S === 'CSM' && c.thrust ? (c.throttle || 0) * 0.5 * fl : 0); this.sj.forEach((p, i) => { const q = max(c.jetLevel[i], (c.fired >> i) & 1 ? 0.8 : 0, this.jg[i] * 0.8); this.jg[i] = q; set(p, q > 0.06 ? min(1, q) * 0.7 : 0); });
     const tg = c.target; this.s4b.visible = dock && tg?.kind === 'sivb'; if (this.s4b.visible) { const q = quat(tg.body), ax = P3(tg.body[0]), o = rel(tg.r).addScaledVector(ax, -(CSM_REF - 16.85)); this.s4b.quaternion.copy(q); this.s4b.position.copy(o); this.s4l.visible = !c.extracted; }
@@ -190,8 +191,7 @@ export class EarthView {
     const heat = cap && !c.destroyed ? clamp01(c.heat * 0.85) : 0, va = P3(c.groundAir()), vd = va.clone().normalize(); this.plg.visible = heat > 0.02; this.plg.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), vd); this.plg.position.copy(vd).multiplyScalar(1.3); set(this.pl[0], heat * 0.65 * fl); set(this.pl[1], heat * 0.6 * fl); set(this.pl[2], heat * 0.35 * fl); this.shock.visible = heat > 0.02; this.shock.position.copy(vd).multiplyScalar(2.2); this.shock.scale.setScalar(11 + 5 * heat); this.shock.material.opacity = heat * (0.75 + 0.2 * Math.random());
     // paracaídas
     const ch = c.chute, up3 = new T.Vector3(0, 1, 0), hang = (m, k, tx, tz) => { m.visible = k > 0.01; if (!m.visible) return; m.scale.set(sqrt(k), 0.9 + 0.1 * k, sqrt(k)); m.rotation.set(tz, 0, -tx); m.position.copy(X).multiplyScalar(2.3); }; const sw = sin(wall * 0.7) * 0.6; this.dr.forEach((m, i) => hang(m, ch?.drogue || 0, (i ? 0.38 : -0.38) + sw * 0.06, sw * 0.05)); this.mn.forEach((m, i) => hang(m, c.fail.chute && i === 2 ? 0.02 * (ch?.main || 0) : ch?.main || 0, sin(i * 2.094 + 0.5) * 0.5 * sqrt(ch?.main || 0) + sw * 0.04, cos(i * 2.094 + 0.5) * 0.5 * sqrt(ch?.main || 0)));
-    if (c.landed && !c.destroyed) { this.cmg.rotation.set(sin(wall * 0.9) * 0.09, 0.5, sin(wall * 0.7 + 1) * 0.11); this.cmg.position.y = -alt + 0.55 + sin(wall * 1.1) * 0.35; } else this.cmg.position.set(0, 0, 0);
-    this.sea.visible = !!c.landed && !c.destroyed; this.sea.position.y = -alt; if (this.sea.visible) this.sea.material.color.setRGB(0.006 + 0.01 * day, 0.012 + 0.05 * day, 0.024 + 0.09 * day);
+    this.calm = 0; if (c.landed && !c.destroyed && c.rec) { if (!this.spl) this.s.add((this.spl = new SplashView()).g); this.calm = this.spl.draw(c.rec, this.cmg, -alt, wall, sunL, max(0.08, smooth(-0.13, 0.09, sunH))); } else { this.cmg.position.set(0, 0, 0); if (this.spl) this.spl.g.visible = false; }
     // destello del abandono o del choque
     const bt = c.destroyed ? t - (c.touchdown?.t ?? t) : this.boom !== null && tg ? t - this.boom : -1; this.flash.visible = bt >= 0 && bt < 2.5; if (this.flash.visible) { this.flash.scale.setScalar(c.destroyed ? 60 + 200 * bt : 700); this.flash.material.opacity = exp(-bt * 2); this.flash.position.copy(c.destroyed ? new T.Vector3() : rel(tg.r)); }
     if (c.destroyed && this.dead !== c.touchdown?.t) { this.dead = c.touchdown?.t; for (let i = 0; i < 120; i++) { const d = new T.Vector3().randomDirection(), s = 5 + Math.random() * 60; d.y = abs(d.y) * (alt < 500 ? 1 : 1); this.puffs.add({ x: d.clone().multiplyScalar(4).toArray(), v: d.multiplyScalar(s).toArray(), drag: 0.9, s0: 9, s1: 60, a: 0.9, life: 3 + Math.random() * 8, c: [1, 0.7, 0.3], c1: [0.12, 0.11, 0.1], cf: 3 }); } }
@@ -216,8 +216,8 @@ export class EarthView {
 
   camera(c, H, alt, X, tq, B, tg, P3, rel, padr, dt, vd) {
     const cam = this.cam, W = H.w, h = H.h, mode = H.mode, auto = mode === 'auto', S = c.stack, cap = S === 'CM', dock = c.phase === 'dock' || c.phase === 'rte' || c.phase === 'coast'; cam.clearViewOffset(); cam.aspect = W / h; cam.up.set(0, 1, 0); const wide = max(W / h < 1.2 ? 1.12 : 1, S === 'CSM' || S === 'CM' ? 1.12 * h / W : 0) * (1 + (H.inset || 0) / h);
-    const st = cap ? 0 : dock ? (S === 'CSM' ? 0 : -8) : { S1: 38 - REF, S2: 70 - REF, S4: 86 - REF }[S], D0 = cap ? (c.chute && !c.chute.cut ? 92 : c.les ? 26 : 11) : dock ? (S === 'CSM' ? 24 : 46) : { S1: 250, S2: 128, S4: 62 }[S]; this.foc ??= [st, D0]; const k = 1 - exp(-max(dt, 0.004) * 0.9); this.foc[0] += (st - this.foc[0]) * k; this.foc[1] += (D0 - this.foc[1]) * k;
-    const foc = X.clone().multiplyScalar(this.foc[0]); if (c.chute && !c.chute.cut) foc.y += 19; let D = this.foc[1] * H.zoom * wide, info = { focus: foc };
+    const st = cap ? 0 : dock ? (S === 'CSM' ? 0 : -8) : { S1: 38 - REF, S2: 70 - REF, S4: 86 - REF }[S], D0 = cap && this.calm ? this.calm : cap ? (c.chute && !c.chute.cut ? 92 : c.les ? 26 : 11) : dock ? (S === 'CSM' ? 24 : 46) : { S1: 250, S2: 128, S4: 62 }[S]; this.foc ??= [st, D0]; const k = 1 - exp(-max(dt, 0.004) * 0.9); this.foc[0] += (st - this.foc[0]) * k; this.foc[1] += (D0 - this.foc[1]) * k;
+    const foc = X.clone().multiplyScalar(this.foc[0]); if (c.chute && !c.chute.cut) foc.y += 19; if (this.calm) foc.y += 0.6 + 2.6 * (this.spl.near || 0); let D = this.foc[1] * H.zoom * wide, info = { focus: foc };
     const pr = dock || c.target?.kind === 'lm' ? c.probe?.() : null, near = pr && !c.docked && pr.ang < 40;
     if (mode === 'window' || (auto && near && this.manual)) {
       if (dock && S === 'CSM') { const e = new T.Vector3(0, 6.2, 0.9).applyQuaternion(tq); cam.position.copy(e); cam.up.copy(P3(c.body[2])).negate(); cam.lookAt(e.clone().add(X)); cam.fov = 44; cam.near = 0.3; info.window = () => reticle(H.o.g, W, h, pr); this.csm.visible = false; }
@@ -230,7 +230,7 @@ export class EarthView {
       const pu = P3(unit(padr)), tele = mode === 'ground' && alt > 1500, base = rel(padr).addScaledVector(pu, -REF - PAD_Y + 2), az = H.az + 0.55, dist = tele ? 5200 : (300 + 160 * smooth(-10, 12, c.met)) * min(2.2, H.zoom); cam.position.copy(base).add(new T.Vector3(sin(az) * dist, tele ? 30 : 9 + 30 * max(0, H.el), cos(az) * dist)); const look = foc.clone().addScaledVector(X, -8), d = cam.position.distanceTo(look); cam.fov = max(1.1, min(46, 2 * Math.atan(86 / d) * 180 / PI * (tele ? 1.1 : 1.02) * (W / h < 1.3 ? 1 : 1))); cam.lookAt(look);
       const sh = c.engines ? 0.0014 : 0; cam.rotateZ((Math.random() - 0.5) * sh); cam.rotateX((Math.random() - 0.5) * sh); cam.far = 60000; const cx = W < 600 ? (W < h * 0.8 ? 0.03 : 0.1) : 0.05; cam.setViewOffset(W, h, -cx * W, -0.45 * (H.inset || 0), W, h); cam.updateProjectionMatrix(); return info;
     }
-    const e = new T.Vector3(sin(H.az) * cos(H.el), sin(H.el), cos(H.az) * cos(H.el)).multiplyScalar(D); if (c.phase === 'dock' && S === 'CSM' && pr && !c.docked) { const mid = rel(tg.r).multiplyScalar(0.42 * clamp01(1 - pr.range / 400)); foc.copy(mid); e.multiplyScalar(1 + min(2.4, pr.range / 38)); info.focus = foc; } cam.position.copy(foc).add(e); cam.position.y = max(cam.position.y, -alt + (c.landed ? 1.6 : 2.5)); cam.fov = 42; cam.lookAt(foc); const s2 = (c.engines && S !== 'CSM' ? 0.0012 : 0) + min(0.004, (c.gload > 1.5 && cap ? c.gload : 0) * 0.0005); cam.rotateZ((Math.random() - 0.5) * s2); cam.rotateX((Math.random() - 0.5) * s2);
+    const e = new T.Vector3(sin(H.az) * cos(H.el), sin(H.el), cos(H.az) * cos(H.el)).multiplyScalar(D); if (c.phase === 'dock' && S === 'CSM' && pr && !c.docked) { const mid = rel(tg.r).multiplyScalar(0.42 * clamp01(1 - pr.range / 400)); foc.copy(mid); e.multiplyScalar(1 + min(2.4, pr.range / 38)); info.focus = foc; } cam.position.copy(foc).add(e); cam.position.y = max(cam.position.y, -alt + (c.landed ? 1.1 : 2.5)); cam.fov = 42; cam.lookAt(foc); const s2 = (c.engines && S !== 'CSM' ? 0.0012 : 0) + min(0.004, (c.gload > 1.5 && cap ? c.gload : 0) * 0.0005); cam.rotateZ((Math.random() - 0.5) * s2); cam.rotateX((Math.random() - 0.5) * s2);
     const cx = W < 600 ? (W < h * 0.8 ? 0.03 : 0.1) : 0.05; cam.setViewOffset(W, h, -cx * W, -0.45 * (H.inset || 0), W, h); cam.updateProjectionMatrix(); return info;
   }
 }
