@@ -273,9 +273,15 @@ Los paseos montan los instrumentos que llevó cada vuelo (`SITES`, en `acts.js`)
 
 ## El amerizaje y el rescate
 
-`sim/rescue.js` lleva el reloj del rescate y `ui/splashview.js` lo dibuja: estable I o estable II según el vuelo real, los tres flotadores, los buceadores, el collarín, la balsa y el helicóptero. Las horas salen de *Apollo by the Numbers* (NASA SP-4029), del informe de la misión del Apolo 13 y del de la Task Force 130; las marcadas con `~` en el código no constan ahí y están estimadas. Los flotadores siguen la nota técnica NASA TN D-7081, y el collarín, la pieza del Apolo 11 que guarda el Smithsonian. Lo prueba `test/rescue.js`.
+`sim/rescue.js` lleva el reloj del rescate y `ui/splashview.js` lo dibuja: estable I o estable II según el vuelo real, los tres flotadores, los buceadores, el collarín, la balsa, el helicóptero, el barco y la grúa. Las horas salen de *Apollo by the Numbers* (NASA SP-4029), del informe de la misión del Apolo 13 y del de la Task Force 130; las marcadas con `~` en el código no constan ahí y están estimadas. Los flotadores siguen la nota técnica NASA TN D-7081, y el collarín, la pieza del Apolo 11 que guarda el Smithsonian. Lo prueba `test/rescue.js`.
 
 El doblaje puede sonar con la grabación auténtica por debajo. Las voces dobladas son sintéticas y no imitan a nadie.
+
+## El camino a la Luna
+
+`ui/road.js` es una cronología del Sputnik al Apolo 11, con los cohetes a escala y los dos discursos de Kennedy. Los vídeos son de la NASA, de dominio público, y se cargan al pulsarlos desde [Internet Archive](https://archive.org/details/NIX-LV-1998-00007) y [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:President_Kennedy%27s_Speech_at_Rice_University.ogv); sin conexión queda la traducción.
+
+`ui/pioneer.js` tiene tres misiones sin ordenador del Apolo, con su física en `sim/pioneer.js`: la Liberty Bell 7 (`#camino/lb7`), el encuentro de la Gemini 6 con las ecuaciones de Clohessy-Wiltshire (`#camino/g6`) y el giro de la Gemini 8 (`#camino/g8`). Los tiempos del agua y del giro están comprimidos. Lo prueba `test/pioneer.js`.
 
 ## Narrador e instructora
 

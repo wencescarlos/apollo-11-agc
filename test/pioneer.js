@@ -1,0 +1,16 @@
+// Los tres momentos anteriores al Apolo: se ganan haciendo lo que hicieron, y se pierden haciendo lo contrario.
+import { Spin, Chase6, Swim, solve, drift } from '../public/js/sim/pioneer.js';
+let bad = 0; const ok = (t, v, x) => { if (!v) bad++; console.log(v ? 'bien ' : 'MAL  ', t.padEnd(44), x ?? ''); };
+const spin = (f) => { const S = new Spin(); for (let i = 0; i < 6000 && !S.over; i++) { f(S); S.step(0.05); } return S; }, tell = (S) => `${S.over}, ${S.t.toFixed(0)} s, giro máximo ${S.top.toFixed(0)}°/s, RCS ${S.left.toFixed(0)} %, nota ${S.points.toFixed(1)}`;
+let S = spin((q) => { q.hold = q.t < 35 || q.rcs; if (q.t > 35) q.undock(); if (q.t > 72) { q.oams = false; q.rcs = true; } }); ok('Gemini 8, como Armstrong', S.over === 'a salvo' && S.left < 45 && S.left > 8 && S.top > 220, tell(S));
+S = spin((q) => { q.hold = q.rcs; if (q.t > 10) { q.undock(); q.oams = false; q.rcs = true; } }); ok('Gemini 8, sabiendo ya qué falla', S.over === 'a salvo' && S.left > 80, tell(S));
+S = spin(() => {}); ok('Gemini 8, sin tocar nada', S.over === 'rotas', tell(S)); S = spin((q) => { if (q.t > 20) q.undock(); }); ok('Gemini 8, solo soltarse', S.over === 'inconsciente', tell(S)); S = spin((q) => { q.hold = true; if (q.t > 20) { q.undock(); q.rcs = true; } }); ok('Gemini 8, sin apagar el OAMS', S.over !== 'a salvo', tell(S));
+{ const s = [-38000, -9000, 15, 0], [a, b] = solve(s, 1960), e = drift([s[0], s[1], s[2] + a, s[3] + b], 1960); ok('encuentro: el impulso pedido llega', Math.hypot(e[0], e[1]) < 1, `${a.toFixed(1)} y ${b.toFixed(1)} m/s`); }
+const chase = (f) => { const C = new Chase6(); for (let i = 0; i < 40000 && !C.over; i++) { f(C); C.step(C.d > 3000 ? 2 : 0.5); } return C; }, say = (C) => `${C.over}, ${(C.t / 60).toFixed(0)} min, ${C.used.toFixed(0)} m/s, lo más cerca ${C.best.toFixed(0)} m, nota ${C.points.toFixed(1)}`;
+let C = chase((c) => { if (c.t < 600) return; c.commit(); const [a, b] = c.wants, p = c.pulse; if (Math.abs(a) > p * 0.6) c.burn(Math.sign(a), 0); if (Math.abs(b) > p * 0.6) c.burn(0, Math.sign(b)); }); ok('encuentro, con el ordenador', C.over === 'juntas' && C.used < 60, say(C));
+C = chase((c) => { if (c.t < 400) c.burn(1, 0); }); ok('encuentro, acelerando hacia ella', C.over !== 'juntas', say(C));
+const swim = (f) => { const W = new Swim(); let n = 0; for (let i = 0; i < 4000 && !W.over; i++) { f(W, n++); W.step(0.05); } return W; }, how = (W) => `${W.over}, ${W.t.toFixed(0)} s, aire ${(W.air * 100).toFixed(0)} %, fuerzas ${(W.force * 100).toFixed(0)} %, nota ${W.points.toFixed(1)}`;
+let W = swim((w, i) => { if (w.t > 3) w.exit(); if (w.t > 8) w.close(); if (w.ring && i % 9 === 0 && w.force > 0.1) w.stroke(); }); ok('Liberty Bell 7, con cabeza', W.over === 'a salvo' && W.points > 7, how(W));
+W = swim((w, i) => { if (w.t > 3) w.exit(); if (w.t > 45) w.close(); if (w.ring && i % 9 === 0 && w.force > 0.1) w.stroke(); }); ok('Liberty Bell 7, como Grissom', W.over === 'a salvo' && W.points < 7.4, how(W));
+W = swim((w, i) => { if (w.t > 3) w.exit(); if (i % 6 === 0) w.stroke(); }); ok('Liberty Bell 7, nadando sin parar', W.over === 'ahogado', how(W)); W = swim(() => {}); ok('Liberty Bell 7, sin salir', W.over === 'dentro', how(W));
+process.exit(bad ? 1 : 0);

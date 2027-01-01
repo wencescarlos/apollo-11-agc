@@ -22,7 +22,7 @@ export function narrate(V, c, d, past) {
     const k = /loi$/.test(id) ? 'loi' : 'tei'; if (!past) say(k + '0', t > 2 && m.sps === undefined); if (m.sps !== undefined && c.thrust > 1000) { say(k + '1', c.met > m.sps + 2); if (k === 'loi') say('loi2', c.met > m.sps + 95); } say(k === 'loi' ? 'loi3' : 'tei2', !!c.ended && c.met > c.ended + 2);
   } else if (c.phase === 'entry') {
     const G = c.gload || 0; V.top = Math.max(V.top && !past ? V.top : 0, G); if (!past) say(F === 13 ? 'e13' : 'e0', t > 3 && G < 0.05); say('e1', m.g05 !== undefined || G > 0.05); say('e2', G > 1.5); say('e3', V.top > 4 && G < 2.4 && !c.chute); say('e4', m.drogue !== undefined); say('e5', !!c.chute?.mt && c.t > c.chute.mt + 9); say('e6', !!c.landed && !c.destroyed && c.t > c.touchdown.t + 2);
-    if (c.rec?.S.real) { const { S, T } = c.rec; say('r_over', S.over && T > 9); say('r_up', !S.over && T > 9); say('r_bags', T > S.bag + 2); say('r_flip', S.over && T > S.up + 1); say('r_dawn', !!S.dawn && T > S.up + 120); say('r_swim', T > S.swim + 2); say('r_collar', T > S.collar); say(S.grey ? 'r_grey' : 'r_out', T > S.hatch + 3); say('r_ship', T >= S.ship); }
+    if (c.rec?.S.real) { const { S, T } = c.rec; say('r_over', S.over && T > 9); say('r_up', !S.over && T > 9); say('r_bags', T > S.bag + 2); say('r_flip', S.over && T > S.up + 1); say('r_dawn', !!S.dawn && T > S.up + 120); say('r_swim', T > S.swim + 2); say('r_collar', T > S.collar); say(S.grey ? 'r_grey' : 'r_out', T > S.hatch + 3); say('r_ship', T >= S.ship); say('r_dock', T >= S.dock + 20); say('r_lift', T >= S.lift); say(S.mqf ? 'r_mqf' : 'r_deck', T >= S.deck); }
   }
 }
 function lunar(V, c, d, id, F, t, say, past) {
